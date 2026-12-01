@@ -1,0 +1,97 @@
+name: AI Global Stock Briefing Pipeline
+
+on:
+  schedule:
+    # 1) ตลาดญี่ปุ่น (TSE) และฮ่องกง (HK) - รันเวลา 15:30 น. เวลาไทย (08:30 UTC) จันทร์-ศุกร์
+    - cron: '30 8 * * 1-5'
+
+    # 2) ตลาดไทย (SET และ mai) - รันเวลา 17:30 น. เวลาไทย (10:30 UTC) จันทร์-ศุกร์
+    - cron: '30 10 * * 1-5'
+
+    # 3) ตลาดสหรัฐฯ (US) - รันเวลา 05:00 น. เวลาไทย (22:00 UTC ของวันก่อนหน้า) คืนวันจันทร์-ศุกร์ (เช้าวันอังคาร-เสาร์ เวลาไทย)
+    - cron: '0 22 * * 1-5'
+
+    # 4) สรุปรายสัปดาห์ (Weekly Digest) - รันเวลา 09:00 น. เวลาไทย (02:00 UTC) ทุกวันเสาร์
+    - cron: '0 2 * * 6'
+
+  # เปิดให้กดสั่งรันด้วยตัวเอง (Manual Trigger) เพื่อทดสอบได้ตลอดเวลา
+  workflow_dispatch:
+    inputs:
+      market_group:
+        description: 'เลือกกลุ่มตลาดที่ต้องการรัน (ALL, TSE_HK, SET_MAI, US)'
+        required: true
+        default: 'ALL'
+        type: choice
+        options:
+          - ALL
+          - TSE_HK
+          - SET_MAI
+          - US
+      briefing_type:
+        description: 'ประเภทรายงาน (daily หรือ weekly)'
+        required: true
+        default: 'daily'
+        type: choice
+        options:
+          - daily
+          - weekly
+
+# ป้องกันไม่ให้ Workflow รันซ้อนทับกันหากรอบก่อนหน้ายังทำงานไม่เสร็จ
+concurrency:
+  group: stock-briefing-pipeline-${{ github.event.schedule || github.event.inputs.market_group || 'manual' }}
+  cancel-in-progress: false
+
+jobs:
+  run-stock-pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: 3. Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 4. Determine Market Group & Briefing Type
+        id: config
+        run: |
+          if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
+            echo "market_group=${{ github.event.inputs.market_group }}" >> $GITHUB_OUTPUT
+            echo "briefing_type=${{ github.event.inputs.briefing_type }}" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.schedule }}" == "30 8 * * 1-5" ]; then
+            echo "market_group=TSE_HK" >> $GITHUB_OUTPUT
+            echo "briefing_type=daily" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.schedule }}" == "30 10 * * 1-5" ]; then
+            echo "market_group=SET_MAI" >> $GITHUB_OUTPUT
+            echo "briefing_type=daily" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.schedule }}" == "0 22 * * 1-5" ]; then
+            echo "market_group=US" >> $GITHUB_OUTPUT
+            echo "briefing_type=daily" >> $GITHUB_OUTPUT
+          elif [ "${{ github.event.schedule }}" == "0 2 * * 6" ]; then
+            echo "market_group=ALL" >> $GITHUB_OUTPUT
+            echo "briefing_type=weekly" >> $GITHUB_OUTPUT
+          else
+            echo "market_group=ALL" >> $GITHUB_OUTPUT
+            echo "briefing_type=daily" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 5. Run Stock Briefing Pipeline
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
+          MARKET_GROUP: ${{ steps.config.outputs.market_group }}
+          BRIEFING_TYPE: ${{ steps.config.outputs.briefing_type }}
+        run: |
+          echo "Running MARKET_GROUP=$MARKET_GROUP | BRIEFING_TYPE=$BRIEFING_TYPE"
+          python stock_briefing_pipeline.py
