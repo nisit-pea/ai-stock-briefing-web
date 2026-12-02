@@ -692,4 +692,164 @@ def send_line_briefing(
         if 200 <= resp.status_code < 300:
             print(f"\n[LINE] ส่งแจ้งเตือนสำเร็จ ({len(message_chunks)} ข้อความ)")
         else:
-            print(f"\n[LINE Error] HTTP
+            print(f"\n[LINE Error] HTTP {resp.status_code}: {resp.text}")
+    except Exception as line_err:
+        print(f"\n[LINE Exception] {line_err}")
+
+
+# ==============================================================================
+# 7. Main Pipeline Execution
+# ==============================================================================
+def main():
+    now_bkk = datetime.now(TZ_BANGKOK)
+    today_bkk_str = now_bkk.strftime("%Y-%m-%d")
+    job_name = f"{BRIEFING_TYPE}_{MARKET_GROUP.lower()}"
+
+    print(f"=== เริ่มรัน Pipeline: {job_name} | วันที่ {today_bkk_str} (เวลาไทย) ===")
+    log_id = start_pipeline_log(job_name, MARKET_GROUP)
+
+    tickers_processed = 0
+    total_news_fetched = 0
+    briefings_created = 0
+    briefing_results: List[Dict[str, Any]] = []
+    errors = []
+
+    try:
+        target_markets = get_target_markets(MARKET_GROUP)
+
+        # 1) ตรวจสอบวันหยุดรายตลาด (เฉพาะรอบ daily)
+        active_markets = []
+        for m in target_markets:
+            if BRIEFING_TYPE == "daily" and is_market_holiday(m, today_bkk_str):
+                print(f"  [Holiday Skip] ตลาด {m} หยุดทำการวันที่ {today_bkk_str}")
+            else:
+                active_markets.append(m)
+
+        if not active_markets:
+            finish_pipeline_log(log_id, "skipped_holiday", 0, 0, 0, "All target markets are on holiday")
+            print("=== ข้ามการทำงานเนื่องจากเป็นวันหยุดของทุกตลาดเป้าหมาย ===")
+            return
+
+        # 2) โหลดสวิตช์แหล่งข่าวที่เปิดใช้งานจาก news_sources
+        src_res = supabase.table("news_sources").select("source_key").eq("is_enabled", True).execute()
+        enabled_sources = {row["source_key"] for row in src_res.data}
+
+        # 3) โหลดรายชื่อหุ้นที่ Active ในตลาดเป้าหมาย
+        tickers_res = (
+            supabase.table("watchlist_tickers")
+            .select("*")
+            .eq("is_active", True)
+            .in_("market", active_markets)
+            .execute()
+        )
+        tickers = tickers_res.data
+        print(f"พบหุ้นที่ต้องประมวลผลทั้งหมด {len(tickers)} ตัว ในตลาด {active_markets}")
+
+        for ticker in tickers:
+            symbol = ticker["symbol"]
+            print(f"\n>>> กำลังประมวลผล: {symbol} ({ticker['market']})")
+            try:
+                # 3.0) ตรวจสอบและอัปเดตชื่อบริษัทให้ครบถ้วน
+                resolve_and_save_company_name(ticker)
+
+                # 3.1) ดึงราคาปิด (เฉพาะรอบ daily)
+                latest_price = None
+                if BRIEFING_TYPE == "daily":
+                    latest_price = fetch_and_save_price(ticker)
+                    if latest_price:
+                        chg_log = f" ({latest_price['change_pct']:+.2f}%)" if latest_price.get("change_pct") is not None else ""
+                        print(f"  [Price] บันทึกราคา {latest_price['close_price']}{chg_log} ({latest_price['data_source']})")
+
+                # 3.2) ดึงข่าวสาร
+                articles = fetch_and_save_news(ticker, enabled_sources)
+                total_news_fetched += len(articles)
+                print(f"  [News] พบข่าวสำหรับวิเคราะห์ {len(articles)} รายการ")
+
+                # 3.3) สรุปผลด้วย Gemini API
+                summary_data, used_model = summarize_with_gemini(ticker, latest_price, articles)
+
+                # จัดเตรียมรายการอ้างอิงรวม
+                references = [
+                    {"title": a["title"], "url": a["url"], "source": a["source_key"]}
+                    for a in articles
+                ]
+
+                briefing_payload = {
+                    "ticker_id": ticker["id"],
+                    "briefing_type": BRIEFING_TYPE,
+                    "briefing_date": today_bkk_str,
+                    "has_major_news": summary_data["has_major_news"],
+                    "headline_th": summary_data["headline_th"],
+                    "key_developments_json": summary_data.get("key_developments", []),
+                    "analyst_view_th": summary_data.get("analyst_view_th", ""),
+                    "portfolio_action_note_th": summary_data.get("portfolio_action_note_th", ""),
+                    "bull_case_th": summary_data.get("bull_case_th", "-"),
+                    "bear_case_th": summary_data.get("bear_case_th", "-"),
+                    "sentiment": summary_data.get("sentiment", "Neutral"),
+                    "model_name": used_model,
+                    "prompt_version": PROMPT_VERSION,
+                    "references_json": references,
+                }
+
+                supabase.table("stock_briefings").upsert(
+                    briefing_payload, on_conflict="ticker_id,briefing_type,briefing_date"
+                ).execute()
+
+                # อัปเดตสถานะข่าวว่าสรุปแล้ว
+                if articles:
+                    art_ids = [a["id"] for a in articles]
+                    supabase.table("raw_news_articles").update({"is_summarized": True}).in_("id", art_ids).execute()
+
+                price_summary = get_latest_price_with_change(ticker["id"], latest_price)
+                briefing_results.append({
+                    "symbol": symbol,
+                    "company_name": ticker.get("company_name") or symbol,
+                    "market": ticker["market"],
+                    "currency": ticker["currency"],
+                    "close_price": price_summary["close_price"] if price_summary else None,
+                    "change_pct": price_summary.get("change_pct") if price_summary else None,
+                    "has_major_news": summary_data["has_major_news"],
+                    "headline_th": summary_data["headline_th"],
+                    "key_developments": summary_data.get("key_developments", []),
+                    "portfolio_action_note_th": summary_data.get("portfolio_action_note_th", ""),
+                    "sentiment": summary_data.get("sentiment", "Neutral"),
+                })
+
+                briefings_created += 1
+                tickers_processed += 1
+                print(f"  [AI Briefing] สำเร็จ ({used_model}) -> {summary_data['headline_th']}")
+
+                # หน่วงเวลา 2 วินาทีเพื่อป้องกัน Rate Limit ของ Gemini Free Tier (RPM)
+                time.sleep(2)
+
+            except Exception as ticker_err:
+                err_msg = f"{symbol}: {ticker_err}"
+                errors.append(err_msg)
+                print(f"  [ERROR] {err_msg}")
+
+        final_status = "success" if not errors else ("partial_success" if briefings_created > 0 else "failed")
+        finish_pipeline_log(
+            log_id,
+            final_status,
+            tickers_processed,
+            total_news_fetched,
+            briefings_created,
+            "; ".join(errors) if errors else None,
+        )
+
+        # ส่งสรุปเข้า LINE Messaging API
+        send_line_briefing(MARKET_GROUP, BRIEFING_TYPE, today_bkk_str, briefing_results)
+
+        print(f"\n=== เสร็จสิ้น Pipeline: {final_status} | สรุปสำเร็จ {briefings_created}/{len(tickers)} ตัว ===")
+
+        if final_status == "failed":
+            sys.exit(1)  # แจ้ง GitHub Actions ว่า Workflow ล้มเหลวเพื่อส่งแจ้งเตือน
+
+    except Exception as fatal_err:
+        finish_pipeline_log(log_id, "failed", tickers_processed, total_news_fetched, briefings_created, str(fatal_err))
+        print(f"\n=== FATAL ERROR: {fatal_err} ===")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
