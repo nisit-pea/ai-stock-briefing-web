@@ -15,6 +15,7 @@ import {
   formatNumber,
   formatPrice,
   normalizeReferences,
+  toFiniteNumber,
 } from '../lib/formatters';
 import { DeltaPill, MarketBadge, SentimentBadge } from './Badges';
 
@@ -43,6 +44,10 @@ export function BriefingModal({ stock, onClose }) {
   const bullCase = briefing?.bull_case_th?.trim() || null;
   const bearCase = briefing?.bear_case_th?.trim() || null;
   const references = normalizeReferences(briefing?.references_json);
+  const rawUpside = toFiniteNumber(stock?.target_upside);
+  const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
+  const rawDownside = toFiniteNumber(stock?.target_downside);
+  const targetDownside = rawDownside !== null && rawDownside > 0 ? rawDownside : null;
 
   return (
     <div
@@ -115,13 +120,22 @@ export function BriefingModal({ stock, onClose }) {
             </div>
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                ราคาเป้าหมาย
+                เป้าหมาย (Up / Down)
               </span>
-              <span className="mt-1 block text-base font-semibold text-[#0284C7]">
-                {stock.target_price !== null
-                  ? formatPrice(stock.target_price, stock.currency)
-                  : '—'}
-              </span>
+              <div className="mt-1 space-y-0.5 text-sm font-semibold">
+                <span className="block text-[#047857]">
+                  Up:{' '}
+                  {targetUpside !== null
+                    ? formatPrice(targetUpside, stock.currency)
+                    : '—'}
+                </span>
+                <span className="block text-[#C2410C]">
+                  Down:{' '}
+                  {targetDownside !== null
+                    ? formatPrice(targetDownside, stock.currency)
+                    : '—'}
+                </span>
+              </div>
             </div>
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">

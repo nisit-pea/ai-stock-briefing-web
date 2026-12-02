@@ -65,7 +65,7 @@ export function useDashboardData(session, briefingType) {
           supabase
             .from('watchlist_tickers')
             .select(
-              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, target_price, portfolio_status, is_active, updated_at'
+              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, target_upside, target_downside, portfolio_status, is_active, updated_at'
             )
             .order('symbol', { ascending: true }),
           supabase
@@ -185,7 +185,8 @@ export function useDashboardData(session, briefingType) {
           const currency = ticker?.currency ?? latestPriceObj?.currency ?? null;
           const holdingAmount = toFiniteNumber(ticker?.holding_amount);
           const avgCost = toFiniteNumber(ticker?.avg_cost);
-          const targetPrice = toFiniteNumber(ticker?.target_price);
+          const targetUpside = toFiniteNumber(ticker?.target_upside);
+          const targetDownside = toFiniteNumber(ticker?.target_downside);
           const briefing = latestBriefingByTickerId.get(ticker.id) ?? null;
           const keyDevelopments = normalizeKeyDevelopments(briefing?.key_developments_json);
           const materialNews = hasMaterialNews(briefing);
@@ -200,7 +201,8 @@ export function useDashboardData(session, briefingType) {
             currency,
             holding_amount: holdingAmount,
             avg_cost: avgCost,
-            target_price: targetPrice,
+            target_upside: targetUpside,
+            target_downside: targetDownside,
             priceHistory: history,
             latestClose,
             latestTradeDate: latestPriceObj?.trade_date ?? null,

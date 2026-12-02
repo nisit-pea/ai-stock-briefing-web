@@ -130,6 +130,10 @@ export function HighlightsSection({
                 const isSelected = stock.id === selectedTickerId;
                 const headline = stock?.briefing?.headline_th?.trim() || 'ไม่มีข่าวสำคัญ';
                 const analystView = stock?.briefing?.analyst_view_th?.trim() || null;
+                const rawUpside = toFiniteNumber(stock?.target_upside);
+                const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
+                const rawDownside = toFiniteNumber(stock?.target_downside);
+                const targetDownside = rawDownside !== null && rawDownside > 0 ? rawDownside : null;
 
                 return (
                   <tr
@@ -171,7 +175,7 @@ export function HighlightsSection({
                       </div>
                     </td>
 
-                    {/* Avg Cost / Target Price */}
+                    {/* Avg Cost / Target Upside & Downside */}
                     <td className="px-4 py-3.5 text-right align-top text-xs tabular-nums">
                       <div className="text-[#475569]">
                         <span className="text-[#94A3B8]">ทุน: </span>
@@ -182,10 +186,18 @@ export function HighlightsSection({
                         </span>
                       </div>
                       <div className="mt-1 text-[#475569]">
-                        <span className="text-[#94A3B8]">เป้า: </span>
-                        <span className="font-medium text-[#0284C7]">
-                          {stock.target_price !== null
-                            ? formatPrice(stock.target_price, stock.currency)
+                        <span className="text-[#94A3B8]">Upside: </span>
+                        <span className="font-medium text-[#047857]">
+                          {targetUpside !== null
+                            ? formatPrice(targetUpside, stock.currency)
+                            : '—'}
+                        </span>
+                      </div>
+                      <div className="mt-1 text-[#475569]">
+                        <span className="text-[#94A3B8]">Downside: </span>
+                        <span className="font-medium text-[#C2410C]">
+                          {targetDownside !== null
+                            ? formatPrice(targetDownside, stock.currency)
                             : '—'}
                         </span>
                       </div>
@@ -242,6 +254,10 @@ export function HighlightsSection({
             const developments = stock?.keyDevelopments ?? [];
             const analystView = stock?.briefing?.analyst_view_th?.trim() || null;
             const actionNote = stock?.briefing?.portfolio_action_note_th?.trim() || null;
+            const rawUpside = toFiniteNumber(stock?.target_upside);
+            const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
+            const rawDownside = toFiniteNumber(stock?.target_downside);
+            const targetDownside = rawDownside !== null && rawDownside > 0 ? rawDownside : null;
 
             return (
               <article
@@ -268,7 +284,7 @@ export function HighlightsSection({
                     <SentimentBadge sentiment={stock?.briefing?.sentiment} compact />
                   </div>
 
-                  {/* Price + Avg Cost + Target Price Strip */}
+                  {/* Price + Avg Cost + Target Upside/Downside Strip */}
                   <div className="mt-3.5 grid grid-cols-3 gap-2 rounded border border-[#F1F5F9] bg-[#F8FAFC] p-2.5 text-xs tabular-nums">
                     <div>
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
@@ -293,11 +309,16 @@ export function HighlightsSection({
                     </div>
                     <div>
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
-                        ราคาเป้าหมาย
+                        เป้าหมาย (Up / Down)
                       </span>
-                      <span className="mt-0.5 block font-semibold text-[#0284C7]">
-                        {stock.target_price !== null
-                          ? formatPrice(stock.target_price, stock.currency)
+                      <span className="mt-0.5 block font-semibold text-[#047857]">
+                        {targetUpside !== null
+                          ? formatPrice(targetUpside, stock.currency)
+                          : '—'}
+                      </span>
+                      <span className="mt-0.5 block font-semibold text-[#C2410C]">
+                        {targetDownside !== null
+                          ? formatPrice(targetDownside, stock.currency)
                           : '—'}
                       </span>
                     </div>

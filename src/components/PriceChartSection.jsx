@@ -3,12 +3,13 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from 'recharts';
-import { Flame, LineChart as LineChartIcon, Loader2, Target, TrendingUp } from 'lucide-react';
+import { Flame, LineChart as LineChartIcon, Loader2, TrendingUp } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import {
   formatCompactNumber,
@@ -218,7 +219,7 @@ export function PriceChartSection({
     return ((last - first) / first) * 100;
   }, [history]);
 
-  // Unrealized P&L vs avg_cost and Upside vs target_price
+  // Unrealized P&L vs avg_cost, Target Upside, and Target Downside
   const vsAvgCostPct = useMemo(() => {
     const close = displayLatestClose;
     const avg = toFiniteNumber(selectedStock?.avg_cost);
@@ -226,12 +227,53 @@ export function PriceChartSection({
     return ((close - avg) / avg) * 100;
   }, [displayLatestClose, selectedStock?.avg_cost]);
 
-  const vsTargetPct = useMemo(() => {
+  const targetUpside = useMemo(() => {
+    const val = toFiniteNumber(selectedStock?.target_upside);
+    return val !== null && val > 0 ? val : null;
+  }, [selectedStock?.target_upside]);
+
+  const targetDownside = useMemo(() => {
+    const val = toFiniteNumber(selectedStock?.target_downside);
+    return val !== null && val > 0 ? val : null;
+  }, [selectedStock?.target_downside]);
+
+  const vsUpsidePct = useMemo(() => {
     const close = displayLatestClose;
-    const target = toFiniteNumber(selectedStock?.target_price);
-    if (close === null || target === null || close <= 0) return null;
-    return ((target - close) / close) * 100;
-  }, [displayLatestClose, selectedStock?.target_price]);
+    if (close === null || targetUpside === null || close <= 0) return null;
+    return ((targetUpside - close) / close) * 100;
+  }, [displayLatestClose, targetUpside]);
+
+  const vsDownsidePct = useMemo(() => {
+    const close = displayLatestClose;
+    if (close === null || targetDownside === null || close <= 0) return null;
+    return ((targetDownside - close) / close) * 100;
+  }, [displayLatestClose, targetDownside]);
+
+  // Auto-scale Y-axis domain to encompass price history, target_upside, and target_downside
+  const yAxisDomain = useMemo(() => {
+    const values = history
+      .map((point) => point.close_price)
+      .filter((val) => val !== null && Number.isFinite(val));
+
+    if (targetUpside !== null) values.push(targetUpside);
+    if (targetDownside !== null) values.push(targetDownside);
+
+    if (values.length === 0) return ['auto', 'auto'];
+
+    const minVal = Math.min(...values);
+    const maxVal = Math.max(...values);
+
+    if (minVal === maxVal) {
+      const pad = minVal === 0 ? 1 : Math.abs(minVal) * 0.05;
+      return [Math.max(0, minVal - pad), maxVal + pad];
+    }
+
+    const pad = (maxVal - minVal) * 0.08;
+    const domainMin = minVal >= 0 ? Math.max(0, minVal - pad) : minVal - pad;
+    const domainMax = maxVal + pad;
+
+    return [domainMin, domainMax];
+  }, [history, targetUpside, targetDownside]);
 
   return (
     <section aria-label="กราฟราคาปิดย้อนหลัง 120 วัน" className="card-executive p-5 sm:p-6">
@@ -372,23 +414,52 @@ export function PriceChartSection({
             </div>
           )}
 
-          {selectedStock.target_price !== null && (
+          {targetUpside !== null && (
             <div className="border-l border-[#E2E8F0] pl-5">
-              <p className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
-                <Target className="h-3 w-3" />
-                ราคาเป้าหมาย (Target)
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#64748B]">
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-3 border-t-2 border-dashed border-[#10B981]"
+                />
+                Target Upside
               </p>
               <div className="mt-1 flex items-center gap-2 tabular-nums">
-                <span className="text-sm font-semibold text-[#0F172A]">
-                  {formatPrice(selectedStock.target_price, selectedStock.currency)}
+                <span className="text-sm font-semibold text-[#047857]">
+                  {formatPrice(targetUpside, selectedStock.currency)}
                 </span>
-                {vsTargetPct !== null && (
+                {vsUpsidePct !== null && (
                   <span
                     className={`text-xs font-semibold ${
-                      vsTargetPct >= 0 ? 'text-[#0284C7]' : 'text-[#BE123C]'
+                      vsUpsidePct >= 0 ? 'text-[#047857]' : 'text-[#BE123C]'
                     }`}
                   >
-                    (Upside {formatPercent(vsTargetPct)})
+                    (Upside {formatPercent(vsUpsidePct)})
+                  </span>
+                )}
+              </div>
+            </div>
+          )}
+
+          {targetDownside !== null && (
+            <div className="border-l border-[#E2E8F0] pl-5">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#64748B]">
+                <span
+                  aria-hidden="true"
+                  className="inline-block w-3 border-t-2 border-dashed border-[#F97316]"
+                />
+                Target Downside
+              </p>
+              <div className="mt-1 flex items-center gap-2 tabular-nums">
+                <span className="text-sm font-semibold text-[#C2410C]">
+                  {formatPrice(targetDownside, selectedStock.currency)}
+                </span>
+                {vsDownsidePct !== null && (
+                  <span
+                    className={`text-xs font-semibold ${
+                      vsDownsidePct <= 0 ? 'text-[#EA580C]' : 'text-[#047857]'
+                    }`}
+                  >
+                    (Downside {formatPercent(vsDownsidePct)})
                   </span>
                 )}
               </div>
@@ -425,7 +496,7 @@ export function PriceChartSection({
                 minTickGap={36}
               />
               <YAxis
-                domain={['auto', 'auto']}
+                domain={yAxisDomain}
                 padding={{ top: 12, bottom: 12 }}
                 orientation="right"
                 tickFormatter={(val) =>
@@ -445,6 +516,38 @@ export function PriceChartSection({
                 content={<ChartTooltip currency={selectedStock?.currency} />}
                 cursor={{ stroke: '#CBD5E1', strokeWidth: 1, strokeDasharray: '3 3' }}
               />
+              {targetUpside !== null && (
+                <ReferenceLine
+                  y={targetUpside}
+                  stroke="#10B981"
+                  strokeDasharray="5 4"
+                  strokeWidth={1.5}
+                  ifOverflow="extendDomain"
+                  label={{
+                    value: `Target Upside ${formatPrice(targetUpside, selectedStock?.currency)}`,
+                    position: 'insideTopLeft',
+                    fill: '#047857',
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                />
+              )}
+              {targetDownside !== null && (
+                <ReferenceLine
+                  y={targetDownside}
+                  stroke="#F97316"
+                  strokeDasharray="5 4"
+                  strokeWidth={1.5}
+                  ifOverflow="extendDomain"
+                  label={{
+                    value: `Target Downside ${formatPrice(targetDownside, selectedStock?.currency)}`,
+                    position: 'insideBottomLeft',
+                    fill: '#C2410C',
+                    fontSize: 11,
+                    fontWeight: 600,
+                  }}
+                />
+              )}
               <Area
                 type="monotone"
                 dataKey="close_price"
