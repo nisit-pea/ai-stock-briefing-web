@@ -37,6 +37,17 @@ gemini_client = genai.Client(api_key=GEMINI_API_KEY)
 HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
 TZ_BANGKOK = timezone(timedelta(hours=7))
 
+# ชื่อบริษัทสำรองสำหรับหุ้นที่ Yahoo Finance มักไม่คืนค่าหรือคืนค่าไม่สมบูรณ์
+CUSTOM_COMPANY_NAMES: Dict[str, str] = {
+    "88TH": "88(Thailand) Public Company Limited",
+    "AUCT": "Union Auction Public Company Limited",
+    "ICN": "Information and Communication Networks Public Company Limited",
+    "KIAT": "Kiattana Transport Public Company Limited",
+    "0818": "Hi Sun Technology (China) Limited",
+    "1522": "BII Railway Transportation Technology Holdings Company Limited",
+    "6324": "Harmonic Drive Systems Inc.",
+}
+
 
 # ==============================================================================
 # 2. โครงสร้าง Structured Output สำหรับ Gemini API (บังคับ Schema ชัดเจน)
@@ -121,6 +132,64 @@ def finish_pipeline_log(
         "error_message": error_message,
         "finished_at": datetime.now(timezone.utc).isoformat(),
     }).eq("id", log_id).execute()
+
+
+# ==============================================================================
+# 3.5 อัปเดตชื่อบริษัท (company_name) ให้ครบทุกตัวใน watchlist_tickers
+# ==============================================================================
+def resolve_and_save_company_name(ticker: Dict[str, Any]) -> Optional[str]:
+    symbol = str(ticker.get("symbol") or "").strip().upper()
+    current_name = str(ticker.get("company_name") or "").strip()
+    is_dr = bool(ticker.get("is_dr"))
+    price_symbol = ticker.get("price_symbol") or symbol
+    news_symbol = ticker.get("news_symbol") or symbol
+    market = ticker.get("market")
+
+    resolved_name: Optional[str] = None
+
+    # 1) ใช้ชื่อที่กำหนดไว้เฉพาะสำหรับหุ้นที่ Yahoo Finance ดึงไม่ครบ
+    if symbol in CUSTOM_COMPANY_NAMES:
+        resolved_name = CUSTOM_COMPANY_NAMES[symbol]
+    # 2) หากในฐานข้อมูลมีชื่อบริษัทที่สมบูรณ์อยู่แล้วให้ใช้ค่าเดิม
+    elif current_name and current_name != "-" and current_name.upper() != symbol:
+        return current_name
+    # 3) ดึงชื่อบริษัทจาก Yahoo Finance (หุ้น DR ดึงจากหุ้นแม่ news_symbol)
+    else:
+        lookup_symbol = news_symbol if is_dr else price_symbol
+        try:
+            info = yf.Ticker(lookup_symbol).info or {}
+            raw_name = (info.get("longName") or info.get("shortName") or "").strip()
+            if raw_name and raw_name != "-" and raw_name.upper() != lookup_symbol.upper():
+                resolved_name = f"{raw_name} (DR)" if is_dr and "(DR)" not in raw_name.upper() else raw_name
+        except Exception as e:
+            print(f"  [CompanyName-Yahoo Warning] {lookup_symbol}: {e}")
+
+        # 4) ตัวสำรองสำหรับหุ้น US ผ่าน Finnhub Profile
+        if not resolved_name and FINNHUB_API_KEY and (market == "US" or (is_dr and not news_symbol.endswith((".HK", ".T")))):
+            try:
+                resp = requests.get(
+                    "https://finnhub.io/api/v1/stock/profile2",
+                    params={"symbol": news_symbol, "token": FINNHUB_API_KEY},
+                    timeout=10,
+                )
+                if resp.status_code == 200:
+                    fh_name = (resp.json().get("name") or "").strip()
+                    if fh_name:
+                        resolved_name = f"{fh_name} (DR)" if is_dr and "(DR)" not in fh_name.upper() else fh_name
+            except Exception as e:
+                print(f"  [CompanyName-Finnhub Warning] {news_symbol}: {e}")
+
+    if resolved_name and resolved_name != current_name:
+        try:
+            supabase.table("watchlist_tickers").update({
+                "company_name": resolved_name
+            }).eq("id", ticker["id"]).execute()
+            ticker["company_name"] = resolved_name
+            print(f"  [CompanyName] อัปเดตชื่อบริษัท -> {resolved_name}")
+        except Exception as e:
+            print(f"  [CompanyName-DB Error] {symbol}: {e}")
+
+    return ticker.get("company_name")
 
 
 # ==============================================================================
@@ -378,10 +447,18 @@ def summarize_with_gemini(
         if latest_price
         else "ไม่มีข้อมูลราคาล่าสุด"
     )
+
+    target_parts = []
+    if ticker.get("target_upside"):
+        target_parts.append(f"Target Upside {ticker['target_upside']} {ticker['currency']}")
+    if ticker.get("target_downside"):
+        target_parts.append(f"Target Downside {ticker['target_downside']} {ticker['currency']}")
+    target_text = ", ".join(target_parts) if target_parts else "-"
+
     portfolio_info = (
         f"จำนวนถือครอง: {ticker['holding_amount']} หุ้น | "
         f"ต้นทุนเฉลี่ย (Cost): {ticker['avg_cost']} {ticker['currency']} | "
-        f"ราคาเป้าหมาย (Target): {ticker['target_price']} {ticker['currency']} | "
+        f"เป้าหมายราคา: {target_text} | "
         f"สถานะ: {ticker.get('portfolio_status') or '-'}"
     )
 
@@ -477,6 +554,9 @@ def main():
             symbol = ticker["symbol"]
             print(f"\n>>> กำลังประมวลผล: {symbol} ({ticker['market']})")
             try:
+                # 3.0) ตรวจสอบและอัปเดตชื่อบริษัทให้ครบถ้วน
+                resolve_and_save_company_name(ticker)
+
                 # 3.1) ดึงราคาปิด (เฉพาะรอบ daily)
                 latest_price = None
                 if BRIEFING_TYPE == "daily":
