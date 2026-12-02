@@ -1,0 +1,115 @@
+import { EyeOff, Search, X } from 'lucide-react';
+import { MARKET_FILTERS } from '../lib/formatters';
+
+export function FilterBar({
+  briefingType,
+  onBriefingTypeChange,
+  selectedMarket,
+  onMarketChange,
+  searchQuery,
+  onSearchChange,
+  hideNoMajorNews,
+  onHideNoMajorNewsChange,
+  totalCount,
+  filteredCount,
+}) {
+  return (
+    <section
+      aria-label="ตัวกรองข้อมูลหุ้น"
+      className="card-executive flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between"
+    >
+      {/* Left: Briefing Type + Market Filter */}
+      <div className="flex flex-wrap items-center gap-3">
+        {/* Briefing Type Segmented Control */}
+        <div
+          role="group"
+          aria-label="ประเภทรายงาน"
+          className="inline-flex rounded border border-[#E2E8F0] bg-[#F8FAFC] p-0.5"
+        >
+          {[
+            { value: 'daily', label: 'Daily (รายวัน)' },
+            { value: 'weekly', label: 'Weekly (รายสัปดาห์)' },
+          ].map((option) => {
+            const active = briefingType === option.value;
+            return (
+              <button
+                key={option.value}
+                type="button"
+                onClick={() => onBriefingTypeChange(option.value)}
+                className={`cursor-pointer rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'bg-[#0284C7] text-white shadow-xs'
+                    : 'text-[#64748B] hover:text-[#0F172A]'
+                }`}
+              >
+                {option.label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Market Filter Pills */}
+        <div role="group" aria-label="กรองตามตลาด" className="flex flex-wrap items-center gap-1.5">
+          {MARKET_FILTERS.map((market) => {
+            const active = selectedMarket === market;
+            return (
+              <button
+                key={market}
+                type="button"
+                onClick={() => onMarketChange(market)}
+                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  active
+                    ? 'border-[#0284C7] bg-[#0284C7] text-white'
+                    : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A]'
+                }`}
+              >
+                {market}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Right: Search + Hide No Major News Toggle */}
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-initial">
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8]" />
+          <input
+            type="text"
+            value={searchQuery}
+            onChange={(e) => onSearchChange(e.target.value)}
+            placeholder="ค้นหา Symbol หรือชื่อบริษัท..."
+            aria-label="ค้นหาชื่อหุ้นหรือ Symbol"
+            className="input-executive w-full py-1.5 pl-8 pr-8 text-xs"
+          />
+          {searchQuery && (
+            <button
+              type="button"
+              onClick={() => onSearchChange('')}
+              aria-label="ล้างคำค้นหา"
+              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[#94A3B8] hover:text-[#0F172A]"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Toggle: ซ่อนหุ้นที่ไม่มีข่าวสำคัญ */}
+        <label className="inline-flex cursor-pointer select-none items-center gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#334155] transition-colors hover:border-[#CBD5E1]">
+          <input
+            type="checkbox"
+            checked={hideNoMajorNews}
+            onChange={(e) => onHideNoMajorNewsChange(e.target.checked)}
+            className="h-3.5 w-3.5 cursor-pointer rounded border-[#CBD5E1] accent-[#0284C7]"
+          />
+          <EyeOff className="h-3.5 w-3.5 text-[#64748B]" />
+          <span>ซ่อนหุ้นที่ไม่มีข่าวสำคัญ</span>
+        </label>
+
+        <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
+          แสดง {filteredCount} / {totalCount} ตัว
+        </span>
+      </div>
+    </section>
+  );
+}

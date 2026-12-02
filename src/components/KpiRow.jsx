@@ -1,0 +1,179 @@
+import { BarChart2, Briefcase, Layers, Newspaper } from 'lucide-react';
+import {
+  formatDateTH,
+  formatNumber,
+  formatPrice,
+  getSentimentMeta,
+} from '../lib/formatters';
+import { DeltaPill } from './Badges';
+
+export function KpiRow({
+  stocks,
+  filteredStocks,
+  briefingType,
+  portfolioTotalsByCurrency,
+  setIndexData,
+}) {
+  const totalTracked = stocks.length;
+  const uniqueMarkets = new Set(
+    stocks.map((s) => String(s?.market ?? '').trim()).filter(Boolean)
+  ).size;
+
+  const materialNewsStocks = stocks.filter((s) => s?.hasMaterialNews);
+  const materialNewsCount = materialNewsStocks.length;
+
+  let positiveCount = 0;
+  let negativeCount = 0;
+  let neutralCount = 0;
+  for (const s of materialNewsStocks) {
+    const key = getSentimentMeta(s?.briefing?.sentiment).key;
+    if (key === 'positive') positiveCount += 1;
+    else if (key === 'negative') negativeCount += 1;
+    else neutralCount += 1;
+  }
+
+  const primaryPortfolio = portfolioTotalsByCurrency?.[0] ?? null;
+  const extraPortfolios = portfolioTotalsByCurrency?.slice(1) ?? [];
+
+  const hasSetIndex = Boolean(setIndexData && setIndexData.latestClose !== null);
+
+  return (
+    <section aria-label="สรุปตัวชี้วัดหลัก" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {/* KPI 1: จำนวนหุ้นที่ติดตาม */}
+      <div className="card-executive flex flex-col justify-between p-5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
+            จำนวนหุ้นที่ติดตาม
+          </span>
+          <span className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7]">
+            <Layers className="h-3.5 w-3.5" />
+          </span>
+        </div>
+        <div className="mt-3 flex items-baseline gap-2">
+          <span className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#0F172A] tabular-nums">
+            {totalTracked}
+          </span>
+          <span className="text-xs font-medium text-[#64748B]">หลักทรัพย์</span>
+        </div>
+        <div className="mt-3 flex items-center justify-between border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
+          <span>ครอบคลุม {uniqueMarkets} ตลาด</span>
+          <span>กำลังแสดง {filteredStocks.length} ตัว</span>
+        </div>
+      </div>
+
+      {/* KPI 2: ข่าวสำคัญวันนี้ / สัปดาห์นี้ */}
+      <div className="card-executive flex flex-col justify-between p-5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
+            {briefingType === 'weekly' ? 'ข่าวสำคัญรายสัปดาห์' : 'ข่าวสำคัญวันนี้'}
+          </span>
+          <span className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7]">
+            <Newspaper className="h-3.5 w-3.5" />
+          </span>
+        </div>
+        <div className="mt-3 flex items-baseline gap-2">
+          <span className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#0F172A] tabular-nums">
+            {materialNewsCount}
+          </span>
+          <span className="text-xs font-medium text-[#64748B]">หุ้นที่มีข่าวสำคัญ</span>
+        </div>
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-[#F1F5F9] pt-2.5 text-[11px] tabular-nums">
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2 py-0.5 font-semibold text-[#047857]">
+            บวก {positiveCount}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-2 py-0.5 font-semibold text-[#BE123C]">
+            ลบ {negativeCount}
+          </span>
+          <span className="inline-flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 font-semibold text-[#475569]">
+            กลาง {neutralCount}
+          </span>
+        </div>
+      </div>
+
+      {/* KPI 3: มูลค่าพอร์ตรวม */}
+      <div className="card-executive flex flex-col justify-between p-5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
+            มูลค่าพอร์ตรวม
+          </span>
+          <span className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7]">
+            <Briefcase className="h-3.5 w-3.5" />
+          </span>
+        </div>
+        <div className="mt-3">
+          {primaryPortfolio ? (
+            <div className="font-display truncate text-[26px] font-semibold leading-8 tracking-tight text-[#0F172A] tabular-nums">
+              {formatPrice(
+                primaryPortfolio.total,
+                primaryPortfolio.currency === 'UNKNOWN' ? '' : primaryPortfolio.currency
+              )}
+            </div>
+          ) : (
+            <div className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#94A3B8] tabular-nums">
+              —
+            </div>
+          )}
+        </div>
+        <div className="mt-3 border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
+          {primaryPortfolio ? (
+            extraPortfolios.length > 0 ? (
+              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
+                {extraPortfolios.map((item) => (
+                  <span key={item.currency} className="font-medium text-[#475569]">
+                    +{' '}
+                    {formatPrice(
+                      item.total,
+                      item.currency === 'UNKNOWN' ? '' : item.currency
+                    )}
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <span>คำนวณจากจำนวนหุ้นที่ถือ × ราคาปิดล่าสุด ({primaryPortfolio.currency})</span>
+            )
+          ) : (
+            <span>ยังไม่มีข้อมูลจำนวนหุ้นที่ถือครองในฐานข้อมูล</span>
+          )}
+        </div>
+      </div>
+
+      {/* KPI 4: ดัชนี SET Index */}
+      <div className="card-executive flex flex-col justify-between p-5">
+        <div className="flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
+            ดัชนี SET Index
+          </span>
+          <span className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7]">
+            <BarChart2 className="h-3.5 w-3.5" />
+          </span>
+        </div>
+        <div className="mt-3 flex items-center justify-between gap-2">
+          {hasSetIndex ? (
+            <>
+              <span className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#0F172A] tabular-nums">
+                {formatNumber(setIndexData.latestClose, 2)}
+              </span>
+              <DeltaPill valuePct={setIndexData.change1dPct} size="sm" />
+            </>
+          ) : (
+            <span className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#94A3B8] tabular-nums">
+              —
+            </span>
+          )}
+        </div>
+        <div className="mt-3 border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
+          {hasSetIndex ? (
+            <span>
+              อัปเดตล่าสุด {formatDateTH(setIndexData.latestTradeDate)}
+              {setIndexData.change1d !== null
+                ? ` (${setIndexData.change1d > 0 ? '+' : ''}${formatNumber(setIndexData.change1d, 2)} จุด)`
+                : ''}
+            </span>
+          ) : (
+            <span>ไม่พบข้อมูลดัชนี SET ในฐานข้อมูล</span>
+          )}
+        </div>
+      </div>
+    </section>
+  );
+}

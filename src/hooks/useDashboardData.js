@@ -1,0 +1,263 @@
+import { useCallback, useEffect, useState } from 'react';
+import { supabase } from '../lib/supabase';
+import {
+  hasMaterialNews,
+  isSetIndexTicker,
+  normalizeKeyDevelopments,
+  toFiniteNumber,
+} from '../lib/formatters';
+
+const PAGE_SIZE = 1000;
+const MAX_PAGES = 25;
+const PRICE_LOOKBACK_DAYS = 210; // Covers >= 120 trading days across US/SET/HK/TSE calendars
+const MAX_CHART_TRADING_DAYS = 120;
+
+function subtractDaysFromDateString(dateStr, days) {
+  const parts = String(dateStr ?? '').split('-');
+  if (parts.length !== 3) return null;
+  const d = new Date(Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2])));
+  if (Number.isNaN(d.getTime())) return null;
+  d.setUTCDate(d.getUTCDate() - days);
+  return d.toISOString().slice(0, 10);
+}
+
+async function fetchPaginatedRows(buildQuery) {
+  const allRows = [];
+  for (let page = 0; page < MAX_PAGES; page += 1) {
+    const from = page * PAGE_SIZE;
+    const to = from + PAGE_SIZE - 1;
+    const { data, error } = await buildQuery().range(from, to);
+    if (error) throw error;
+    const rows = Array.isArray(data) ? data : [];
+    allRows.push(...rows);
+    if (rows.length < PAGE_SIZE) break;
+  }
+  return allRows;
+}
+
+export function useDashboardData(session, briefingType) {
+  const [stocks, setStocks] = useState([]);
+  const [setIndexData, setSetIndexData] = useState(null);
+  const [latestPipelineLog, setLatestPipelineLog] = useState(null);
+  const [portfolioTotalsByCurrency, setPortfolioTotalsByCurrency] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [error, setError] = useState(null);
+  const [lastFetchedAt, setLastFetchedAt] = useState(null);
+
+  const fetchAll = useCallback(
+    async ({ isRefresh = false } = {}) => {
+      if (!session || !supabase) {
+        setLoading(false);
+        return;
+      }
+
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      setError(null);
+
+      try {
+        // 1. Fetch watchlist tickers, latest pipeline run log, and latest trade_date in parallel
+        const [tickersRes, pipelineRes, latestPriceDateRes] = await Promise.all([
+          supabase
+            .from('watchlist_tickers')
+            .select(
+              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, target_price, portfolio_status, is_active, updated_at'
+            )
+            .order('symbol', { ascending: true }),
+          supabase
+            .from('pipeline_run_logs')
+            .select(
+              'id, job_name, market_group, status, tickers_processed, news_fetched_count, briefings_created_count, error_message, started_at, finished_at'
+            )
+            .order('started_at', { ascending: false })
+            .limit(1),
+          supabase
+            .from('stock_prices')
+            .select('trade_date')
+            .order('trade_date', { ascending: false })
+            .limit(1),
+        ]);
+
+        if (tickersRes.error) throw tickersRes.error;
+        if (pipelineRes.error) throw pipelineRes.error;
+        if (latestPriceDateRes.error) throw latestPriceDateRes.error;
+
+        const rawTickers = Array.isArray(tickersRes.data) ? tickersRes.data : [];
+        const activeTickers = rawTickers.filter((t) => t?.is_active !== false);
+        const latestLog = pipelineRes.data?.[0] ?? null;
+        const latestTradeDate = latestPriceDateRes.data?.[0]?.trade_date ?? null;
+        const cutoffDate = latestTradeDate
+          ? subtractDaysFromDateString(latestTradeDate, PRICE_LOOKBACK_DAYS)
+          : null;
+
+        // 2. Fetch stock_prices (paginated for 120-day window) and stock_briefings for selected briefing_type
+        const [priceRows, briefingRows] = await Promise.all([
+          cutoffDate
+            ? fetchPaginatedRows(() =>
+                supabase
+                  .from('stock_prices')
+                  .select(
+                    'id, ticker_id, trade_date, currency, open_price, high_price, low_price, close_price, volume, data_source'
+                  )
+                  .gte('trade_date', cutoffDate)
+                  .order('trade_date', { ascending: true })
+                  .order('id', { ascending: true })
+              )
+            : Promise.resolve([]),
+          fetchPaginatedRows(() =>
+            supabase
+              .from('stock_briefings')
+              .select(
+                'id, ticker_id, briefing_type, briefing_date, has_major_news, headline_th, key_developments_json, analyst_view_th, portfolio_action_note_th, bull_case_th, bear_case_th, sentiment, model_name, prompt_version, references_json, created_at'
+              )
+              .eq('briefing_type', briefingType)
+              .order('briefing_date', { ascending: false })
+              .order('created_at', { ascending: false })
+              .order('id', { ascending: true })
+          ),
+        ]);
+
+        // 3. Group prices by ticker_id (keep latest 120 trading days sorted ascending)
+        const pricesByTickerId = new Map();
+        for (const row of priceRows) {
+          const tid = row?.ticker_id;
+          if (!tid) continue;
+          const closeNum = toFiniteNumber(row?.close_price);
+          if (closeNum === null) continue;
+          if (!pricesByTickerId.has(tid)) {
+            pricesByTickerId.set(tid, []);
+          }
+          pricesByTickerId.get(tid).push({
+            trade_date: row.trade_date,
+            currency: row?.currency ?? null,
+            open_price: toFiniteNumber(row?.open_price),
+            high_price: toFiniteNumber(row?.high_price),
+            low_price: toFiniteNumber(row?.low_price),
+            close_price: closeNum,
+            volume: toFiniteNumber(row?.volume),
+            data_source: row?.data_source ?? null,
+          });
+        }
+
+        // Deduplicate by trade_date per ticker and trim to 120 latest trading days
+        for (const [tid, list] of pricesByTickerId.entries()) {
+          const dedupedMap = new Map();
+          for (const item of list) {
+            dedupedMap.set(item.trade_date, item);
+          }
+          const sorted = Array.from(dedupedMap.values()).sort((a, b) =>
+            String(a.trade_date).localeCompare(String(b.trade_date))
+          );
+          pricesByTickerId.set(tid, sorted.slice(-MAX_CHART_TRADING_DAYS));
+        }
+
+        // 4. Pick the latest briefing per ticker_id (already ordered by briefing_date desc, created_at desc)
+        const latestBriefingByTickerId = new Map();
+        for (const b of briefingRows) {
+          const tid = b?.ticker_id;
+          if (!tid || latestBriefingByTickerId.has(tid)) continue;
+          latestBriefingByTickerId.set(tid, b);
+        }
+
+        // 5. Enrich each active ticker with prices, 1-day delta, and briefing
+        let detectedSetIndex = null;
+        const currencyTotalsMap = new Map();
+        const enrichedStocks = [];
+
+        for (const ticker of activeTickers) {
+          const history = pricesByTickerId.get(ticker.id) ?? [];
+          const latestPriceObj = history.length > 0 ? history[history.length - 1] : null;
+          const prevPriceObj = history.length > 1 ? history[history.length - 2] : null;
+
+          const latestClose = latestPriceObj?.close_price ?? null;
+          const prevClose = prevPriceObj?.close_price ?? null;
+          const change1d =
+            latestClose !== null && prevClose !== null ? latestClose - prevClose : null;
+          const change1dPct =
+            change1d !== null && prevClose !== null && prevClose !== 0
+              ? (change1d / prevClose) * 100
+              : null;
+
+          const currency = ticker?.currency ?? latestPriceObj?.currency ?? null;
+          const holdingAmount = toFiniteNumber(ticker?.holding_amount);
+          const avgCost = toFiniteNumber(ticker?.avg_cost);
+          const targetPrice = toFiniteNumber(ticker?.target_price);
+          const briefing = latestBriefingByTickerId.get(ticker.id) ?? null;
+          const keyDevelopments = normalizeKeyDevelopments(briefing?.key_developments_json);
+          const materialNews = hasMaterialNews(briefing);
+
+          const positionValue =
+            holdingAmount !== null && holdingAmount > 0 && latestClose !== null
+              ? holdingAmount * latestClose
+              : null;
+
+          const enrichedItem = {
+            ...ticker,
+            currency,
+            holding_amount: holdingAmount,
+            avg_cost: avgCost,
+            target_price: targetPrice,
+            priceHistory: history,
+            latestClose,
+            latestTradeDate: latestPriceObj?.trade_date ?? null,
+            prevClose,
+            change1d,
+            change1dPct,
+            positionValue,
+            briefing,
+            keyDevelopments,
+            hasMaterialNews: materialNews,
+          };
+
+          if (isSetIndexTicker(ticker) && !detectedSetIndex) {
+            detectedSetIndex = enrichedItem;
+          }
+
+          if (positionValue !== null && !isSetIndexTicker(ticker)) {
+            const curKey = (currency ?? 'UNKNOWN').toUpperCase();
+            currencyTotalsMap.set(curKey, (currencyTotalsMap.get(curKey) ?? 0) + positionValue);
+          }
+
+          enrichedStocks.push(enrichedItem);
+        }
+
+        const totalsList = Array.from(currencyTotalsMap.entries())
+          .map(([currency, total]) => ({ currency, total }))
+          .sort((a, b) => b.total - a.total);
+
+        setStocks(enrichedStocks);
+        setSetIndexData(detectedSetIndex);
+        setLatestPipelineLog(latestLog);
+        setPortfolioTotalsByCurrency(totalsList);
+        setLastFetchedAt(new Date().toISOString());
+      } catch (err) {
+        console.error('Failed to fetch dashboard data:', err);
+        setError(err?.message ?? 'ไม่สามารถโหลดข้อมูลจาก Supabase ได้');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [session, briefingType]
+  );
+
+  useEffect(() => {
+    fetchAll({ isRefresh: false });
+  }, [fetchAll]);
+
+  return {
+    stocks,
+    setIndexData,
+    latestPipelineLog,
+    portfolioTotalsByCurrency,
+    loading,
+    refreshing,
+    error,
+    lastFetchedAt,
+    refetch: () => fetchAll({ isRefresh: true }),
+  };
+}
