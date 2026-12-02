@@ -92,6 +92,8 @@ jobs:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           MARKET_GROUP: ${{ steps.config.outputs.market_group }}
           BRIEFING_TYPE: ${{ steps.config.outputs.briefing_type }}
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
         run: |
           echo "Running MARKET_GROUP=$MARKET_GROUP | BRIEFING_TYPE=$BRIEFING_TYPE"
           python stock_briefing_pipeline.py
