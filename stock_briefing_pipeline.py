@@ -1,0 +1,560 @@
+import os
+import sys
+import json
+import time
+import urllib.parse
+from datetime import datetime, timedelta, timezone
+from typing import Optional, List, Dict, Any
+
+import requests
+import feedparser
+import yfinance as yf
+from supabase import create_client, Client
+from google import genai
+from google.genai import types
+from pydantic import BaseModel, Field
+
+# ==============================================================================
+# 1. การตั้งค่า Environment Variables & Clients
+# ==============================================================================
+SUPABASE_URL = os.environ["SUPABASE_URL"]
+SUPABASE_SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
+GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
+FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "")
+
+# ตัวแปรควบคุมการรันจาก GitHub Actions (เช่น 'TSE_HK', 'SET_MAI', 'US', 'ALL')
+MARKET_GROUP = os.getenv("MARKET_GROUP", "ALL")
+BRIEFING_TYPE = os.getenv("BRIEFING_TYPE", "daily")  # 'daily' หรือ 'weekly'
+PROMPT_VERSION = "v1.0"
+
+# โมเดลหลักและโมเดลสำรอง (อ้างอิง Google AI Studio Free Tier)
+PRIMARY_GEMINI_MODEL = os.getenv("GEMINI_PRIMARY_MODEL", "gemini-2.5-flash")
+FALLBACK_GEMINI_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+
+supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
+gemini_client = genai.Client(api_key=GEMINI_API_KEY)
+
+HEADERS = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64)"}
+TZ_BANGKOK = timezone(timedelta(hours=7))
+
+
+# ==============================================================================
+# 2. โครงสร้าง Structured Output สำหรับ Gemini API (บังคับ Schema ชัดเจน)
+# ==============================================================================
+class KeyDevelopmentItem(BaseModel):
+    point_th: str = Field(description="สรุปประเด็นข่าวสำคัญเป็นภาษาไทย กระชับ ตรงประเด็น ห้ามแต่งตัวเลขเอง")
+    source_title: str = Field(description="หัวข้อข่าวต้นฉบับที่ใช้อ้างอิง")
+    source_url: str = Field(description="URL ของข่าวต้นฉบับจากรายการที่ส่งให้เท่านั้น")
+
+
+class StockBriefingSchema(BaseModel):
+    has_major_news: bool = Field(
+        description="true หากมีข่าวสารที่มีนัยสำคัญเกี่ยวกับบริษัทนี้โดยตรง, false หากไม่มีข่าวใหม่หรือมีแต่ข่าวทั่วไปที่ไม่เกี่ยวกับบริษัท"
+    )
+    headline_th: str = Field(
+        description="พาดหัวสรุปสั้นๆ ภาษาไทย (หาก has_major_news เป็น false ให้ตอบว่า 'ไม่มีข่าวสำคัญ')"
+    )
+    key_developments: List[KeyDevelopmentItem] = Field(
+        description="รายการประเด็นข่าวสำคัญพร้อมลิงก์อ้างอิงรายประเด็น (ว่างได้หากไม่มีข่าวสำคัญ)"
+    )
+    analyst_view_th: str = Field(
+        description="สรุปมุมมองนักวิเคราะห์หรือเป้าหมายราคาที่ปรากฏในข่าวเท่านั้น หากไม่มีในข่าวให้ระบุว่า 'ไม่มีข้อมูลความเห็นนักวิเคราะห์ในรอบข่าวนี้'"
+    )
+    portfolio_action_note_th: str = Field(
+        description="ข้อสังเกตเชิงเปรียบเทียบกับข้อมูลพอร์ต (Cost/Target) ที่ส่งให้ โดยอ้างอิงเฉพาะตัวเลขจริงที่ส่งให้ ห้ามคำนวณตัวเลขใหม่เอง"
+    )
+    bull_case_th: str = Field(description="ปัจจัยหนุนจากข่าว (หากไม่มีข่าวสำคัญให้ระบุ '-')")
+    bear_case_th: str = Field(description="ปัจจัยเสี่ยงจากข่าว (หากไม่มีข่าวสำคัญให้ระบุ '-')")
+    sentiment: str = Field(description="ต้องเป็นหนึ่งในสามค่านี้เท่านั้น: 'Bullish', 'Neutral', 'Bearish'")
+
+
+# ==============================================================================
+# 3. ฟังก์ชันจัดการวันหยุดตลาดและบันทึก Log
+# ==============================================================================
+def get_target_markets(market_group: str) -> List[str]:
+    mapping = {
+        "TSE_HK": ["TSE", "HK"],
+        "SET_MAI": ["SET", "mai"],
+        "US": ["US"],
+        "ALL": ["SET", "mai", "US", "TSE", "HK"],
+    }
+    return mapping.get(market_group, ["SET", "mai", "US", "TSE", "HK"])
+
+
+def is_market_holiday(market: str, check_date_str: str) -> bool:
+    res = (
+        supabase.table("market_holidays")
+        .select("id")
+        .eq("market", market)
+        .eq("holiday_date", check_date_str)
+        .execute()
+    )
+    return len(res.data) > 0
+
+
+def start_pipeline_log(job_name: str, market_group: str) -> str:
+    res = (
+        supabase.table("pipeline_run_logs")
+        .insert({
+            "job_name": job_name,
+            "market_group": market_group,
+            "status": "running",
+        })
+        .execute()
+    )
+    return res.data[0]["id"]
+
+
+def finish_pipeline_log(
+    log_id: str,
+    status: str,
+    tickers_processed: int,
+    news_fetched: int,
+    briefings_created: int,
+    error_message: Optional[str] = None,
+):
+    supabase.table("pipeline_run_logs").update({
+        "status": status,
+        "tickers_processed": tickers_processed,
+        "news_fetched_count": news_fetched,
+        "briefings_created_count": briefings_created,
+        "error_message": error_message,
+        "finished_at": datetime.now(timezone.utc).isoformat(),
+    }).eq("id", log_id).execute()
+
+
+# ==============================================================================
+# 4. Data Adapters: ดึงราคาปิด (Yahoo Finance + Finnhub Quote Fallback)
+# ==============================================================================
+def fetch_and_save_price(ticker: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+    ticker_id = ticker["id"]
+    market = ticker["market"]
+    currency = ticker["currency"]
+    price_symbol = ticker["price_symbol"]
+    news_symbol = ticker["news_symbol"]
+
+    price_record = None
+
+    # สำหรับตลาด US ใช้ Finnhub Quote เป็นตัวหลัก (อัปเดตไวกว่าในช่วงเช้าเวลาไทย)
+    if market == "US" and FINNHUB_API_KEY:
+        price_record = _fetch_finnhub_quote(news_symbol, currency)
+
+    # ใช้ Yahoo Finance เป็นหลักสำหรับตลาดอื่น และเป็นตัวสำรองสำหรับ US
+    if not price_record:
+        price_record = _fetch_yahoo_history(price_symbol, currency)
+
+    # หาก Yahoo ล้มเหลวในตลาด US ให้ลอง Finnhub Quote อีกรอบ
+    if not price_record and market == "US" and FINNHUB_API_KEY:
+        price_record = _fetch_finnhub_quote(news_symbol, currency)
+
+    if price_record:
+        payload = {
+            "ticker_id": ticker_id,
+            **price_record,
+        }
+        supabase.table("stock_prices").upsert(
+            payload, on_conflict="ticker_id,trade_date"
+        ).execute()
+
+    return price_record
+
+
+def _fetch_yahoo_history(price_symbol: str, currency: str) -> Optional[Dict[str, Any]]:
+    try:
+        hist = yf.Ticker(price_symbol).history(period="5d")
+        if hist.empty or "Close" not in hist.columns:
+            return None
+        hist = hist.dropna(subset=["Close"])
+        if hist.empty:
+            return None
+        last = hist.iloc[-1]
+        trade_date = hist.index[-1].strftime("%Y-%m-%d")
+        return {
+            "trade_date": trade_date,
+            "currency": currency,
+            "open_price": round(float(last["Open"]), 4) if last.get("Open") else None,
+            "high_price": round(float(last["High"]), 4) if last.get("High") else None,
+            "low_price": round(float(last["Low"]), 4) if last.get("Low") else None,
+            "close_price": round(float(last["Close"]), 4),
+            "volume": int(last["Volume"]) if last.get("Volume") else 0,
+            "data_source": "yahoo_finance",
+        }
+    except Exception as e:
+        print(f"  [Price-Yahoo Error] {price_symbol}: {e}")
+        return None
+
+
+def _fetch_finnhub_quote(symbol: str, currency: str) -> Optional[Dict[str, Any]]:
+    try:
+        resp = requests.get(
+            "https://finnhub.io/api/v1/quote",
+            params={"symbol": symbol, "token": FINNHUB_API_KEY},
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return None
+        data = resp.json()
+        close_p = data.get("c")
+        ts = data.get("t")
+        if not close_p or close_p == 0 or not ts:
+            return None
+        trade_date = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+        return {
+            "trade_date": trade_date,
+            "currency": currency,
+            "open_price": round(float(data.get("o", 0)), 4) or None,
+            "high_price": round(float(data.get("h", 0)), 4) or None,
+            "low_price": round(float(data.get("l", 0)), 4) or None,
+            "close_price": round(float(close_p), 4),
+            "volume": 0,
+            "data_source": "finnhub_quote",
+        }
+    except Exception as e:
+        print(f"  [Price-Finnhub Error] {symbol}: {e}")
+        return None
+
+
+# ==============================================================================
+# 5. Data Adapters: ดึงข่าวสาร (Google News RSS + Finnhub US News)
+# ==============================================================================
+def fetch_and_save_news(ticker: Dict[str, Any], enabled_sources: set) -> List[Dict[str, Any]]:
+    ticker_id = ticker["id"]
+    market = ticker["market"]
+    news_symbol = ticker["news_symbol"]
+    is_dr = ticker["is_dr"]
+    time_window = "when:7d" if BRIEFING_TYPE == "weekly" else "when:2d"
+
+    collected_articles = []
+
+    # 1) Google News RSS
+    if "google_news_rss" in enabled_sources:
+        gn_items = _fetch_google_news(ticker, time_window)
+        collected_articles.extend(gn_items)
+
+    # 2) Finnhub Company News (เฉพาะหุ้น US และหุ้น DR ที่อ้างอิงหุ้นแม่ฝั่ง US)
+    is_us_underlying = (market == "US") or (is_dr and not news_symbol.endswith(".HK") and not news_symbol.endswith(".T"))
+    if "finnhub_free" in enabled_sources and is_us_underlying and FINNHUB_API_KEY:
+        fh_items = _fetch_finnhub_news(news_symbol)
+        collected_articles.extend(fh_items)
+
+    # บันทึกลง raw_news_articles (ข้าม URL ที่ซ้ำอัตโนมัติ)
+    for art in collected_articles:
+        try:
+            supabase.table("raw_news_articles").upsert(
+                {
+                    "ticker_id": ticker_id,
+                    "source_key": art["source_key"],
+                    "title": art["title"],
+                    "url": art["url"],
+                    "snippet": art.get("snippet", ""),
+                    "published_at": art["published_at"],
+                },
+                on_conflict="url",
+                ignore_duplicates=True,
+            ).execute()
+        except Exception:
+            pass
+
+    # ดึงข่าวล่าสุดในรอบเพื่อส่งให้ Gemini วิเคราะห์
+    days_back = 7 if BRIEFING_TYPE == "weekly" else 2
+    cutoff_iso = (datetime.now(timezone.utc) - timedelta(days=days_back)).isoformat()
+    recent_res = (
+        supabase.table("raw_news_articles")
+        .select("id, source_key, title, url, snippet, published_at")
+        .eq("ticker_id", ticker_id)
+        .gte("published_at", cutoff_iso)
+        .order("published_at", desc=True)
+        .limit(12)
+        .execute()
+    )
+    return recent_res.data
+
+
+def _fetch_google_news(ticker: Dict[str, Any], time_window: str) -> List[Dict[str, Any]]:
+    market = ticker["market"]
+    is_dr = ticker["is_dr"]
+    news_symbol = ticker["news_symbol"]
+    base_query = ticker.get("search_keywords") or f'"{news_symbol}"'
+
+    # กำหนดภาษาและภูมิภาคตามตลาดของหุ้นแม่
+    if market in ("SET", "mai") and not is_dr:
+        hl, gl, ceid = ("th", "TH", "TH:th")
+        query = f"({base_query}) หุ้น {time_window}"
+    elif market == "TSE" or news_symbol.endswith(".T"):
+        hl, gl, ceid = ("ja", "JP", "JP:ja")
+        query = f"({base_query}) {time_window}"
+    elif market == "HK" or news_symbol.endswith(".HK"):
+        hl, gl, ceid = ("en", "HK", "HK:en")
+        query = f"({base_query}) {time_window}"
+    else:
+        hl, gl, ceid = ("en-US", "US", "US:en")
+        query = f"({base_query}) stock {time_window}"
+
+    url = f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl={hl}&gl={gl}&ceid={ceid}"
+    articles = []
+    try:
+        resp = requests.get(url, headers=HEADERS, timeout=10)
+        feed = feedparser.parse(resp.content)
+        for entry in feed.entries[:8]:
+            pub_struct = entry.get("published_parsed")
+            pub_dt = (
+                datetime(*pub_struct[:6], tzinfo=timezone.utc)
+                if pub_struct
+                else datetime.now(timezone.utc)
+            )
+            articles.append({
+                "source_key": "google_news_rss",
+                "title": entry.get("title", "").strip(),
+                "url": entry.get("link", "").strip(),
+                "snippet": entry.get("summary", "")[:500],
+                "published_at": pub_dt.isoformat(),
+            })
+    except Exception as e:
+        print(f"  [Google RSS Error] {ticker['symbol']}: {e}")
+    return articles
+
+
+def _fetch_finnhub_news(symbol: str) -> List[Dict[str, Any]]:
+    days_back = 7 if BRIEFING_TYPE == "weekly" else 2
+    to_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    from_date = (datetime.now(timezone.utc) - timedelta(days=days_back)).strftime("%Y-%m-%d")
+    articles = []
+    try:
+        resp = requests.get(
+            "https://finnhub.io/api/v1/company-news",
+            params={"symbol": symbol, "from": from_date, "to": to_date, "token": FINNHUB_API_KEY},
+            timeout=10,
+        )
+        if resp.status_code != 200:
+            return []
+        for item in resp.json()[:8]:
+            if not item.get("url") or not item.get("headline"):
+                continue
+            pub_dt = datetime.fromtimestamp(item["datetime"], tz=timezone.utc)
+            articles.append({
+                "source_key": "finnhub_free",
+                "title": f"{item['headline']} ({item.get('source', 'Finnhub')})",
+                "url": item["url"],
+                "snippet": item.get("summary", "")[:500],
+                "published_at": pub_dt.isoformat(),
+            })
+    except Exception as e:
+        print(f"  [Finnhub News Error] {symbol}: {e}")
+    return articles
+
+
+# ==============================================================================
+# 6. AI Summarizer: สรุปข่าวด้วย Gemini API (Guardrails + Retry + Fallback)
+# ==============================================================================
+SYSTEM_INSTRUCTION = """คุณคือนักวิเคราะห์การลงทุนอาวุโสที่สรุปข่าวหุ้นรอบโลกเป็นภาษาไทยให้เจ้าของพอร์ตอ่าน
+กฎเหล็กที่ต้องปฏิบัติตามอย่างเคร่งครัด:
+1. ห้ามคิดหรือคำนวณตัวเลขขึ้นมาเองเด็ดขาด (Zero Hallucination): ตัวเลขราคา, % การเปลี่ยนแปลง, ต้นทุน (Cost) และราคาเป้าหมาย (Target) ต้องอ้างอิงเฉพาะตัวเลขที่ปรากฏในข้อมูลพอร์ตหรือเนื้อหาข่าวที่ส่งให้เท่านั้น
+2. คัดกรองเฉพาะข่าวที่เกี่ยวข้องกับบริษัทนี้โดยตรง หากข่าวที่ส่งมาเป็นข่าวตลาดรวมที่ไม่เกี่ยวกับบริษัทนี้ หรือไม่มีข่าวใหม่ที่มีนัยสำคัญ ให้ตั้งค่า has_major_news = false และตั้ง headline_th = "ไม่มีข่าวสำคัญ"
+3. ทุกประเด็นใน key_developments ต้องผูก source_url ที่ตรงกับรายการข่าวต้นฉบับที่ส่งให้เท่านั้น ห้ามสร้าง URL เอง
+4. หากข่าวต้นฉบับเป็นภาษาญี่ปุ่น จีน หรืออังกฤษ ให้แปลและสรุปเป็นภาษาไทยที่เข้าใจง่าย กระชับ เป็นกลาง และเป็นมืออาชีพ
+5. ห้ามให้คำแนะนำชี้นำให้ซื้อหรือขาย ให้เขียนในลักษณะข้อสังเกตเชิงข้อมูลเทียบกับต้นทุนและราคาเป้าหมายในพอร์ตเท่านั้น"""
+
+
+def summarize_with_gemini(
+    ticker: Dict[str, Any],
+    latest_price: Optional[Dict[str, Any]],
+    articles: List[Dict[str, Any]],
+) -> tuple[Dict[str, Any], str]:
+    # กรณีไม่มีข่าวเลย ไม่ต้องเปลืองโควตาเรียก Gemini API
+    if not articles:
+        return {
+            "has_major_news": False,
+            "headline_th": "ไม่มีข่าวสำคัญ",
+            "key_developments": [],
+            "analyst_view_th": "ไม่มีข้อมูลความเห็นนักวิเคราะห์ในรอบข่าวนี้",
+            "portfolio_action_note_th": "ไม่มีข่าวใหม่ที่มีนัยสำคัญต่อสถานะพอร์ตปัจจุบัน",
+            "bull_case_th": "-",
+            "bear_case_th": "-",
+            "sentiment": "Neutral",
+        }, "rule_based_no_news"
+
+    price_info = (
+        f"ราคาล่าสุด: {latest_price['close_price']} {ticker['currency']} (ณ วันที่ {latest_price['trade_date']})"
+        if latest_price
+        else "ไม่มีข้อมูลราคาล่าสุด"
+    )
+    portfolio_info = (
+        f"จำนวนถือครอง: {ticker['holding_amount']} หุ้น | "
+        f"ต้นทุนเฉลี่ย (Cost): {ticker['avg_cost']} {ticker['currency']} | "
+        f"ราคาเป้าหมาย (Target): {ticker['target_price']} {ticker['currency']} | "
+        f"สถานะ: {ticker.get('portfolio_status') or '-'}"
+    )
+
+    news_text_lines = []
+    for idx, art in enumerate(articles, 1):
+        news_text_lines.append(
+            f"[{idx}] หัวข้อ: {art['title']}\n    URL: {art['url']}\n    เนื้อหาย่อ: {art.get('snippet', '')}"
+        )
+
+    user_prompt = f"""สรุปข้อมูลหุ้นต่อไปนี้สำหรับรอบรายงานแบบ {BRIEFING_TYPE}:
+- บริษัท: {ticker.get('company_name') or ticker['symbol']} (รหัส: {ticker['symbol']}, ตลาด: {ticker['market']})
+- ข้อมูลราคา: {price_info}
+- ข้อมูลพอร์ตส่วนตัว: {portfolio_info}
+
+รายการข่าวต้นฉบับ:
+{chr(10).join(news_text_lines)}
+"""
+
+    models_to_try = [PRIMARY_GEMINI_MODEL, FALLBACK_GEMINI_MODEL]
+    last_error = None
+
+    for model_name in models_to_try:
+        for attempt in range(2):  # Retry สูงสุด 2 ครั้งต่อโมเดล
+            try:
+                response = gemini_client.models.generate_content(
+                    model=model_name,
+                    contents=user_prompt,
+                    config=types.GenerateContentConfig(
+                        system_instruction=SYSTEM_INSTRUCTION,
+                        response_mime_type="application/json",
+                        response_schema=StockBriefingSchema,
+                        temperature=0.1,
+                    ),
+                )
+                parsed = json.loads(response.text)
+                return parsed, model_name
+            except Exception as e:
+                last_error = e
+                print(f"  [Gemini Retry] {ticker['symbol']} ({model_name} attempt {attempt+1}): {e}")
+                time.sleep(3 * (attempt + 1))
+
+    raise RuntimeError(f"Gemini failed for {ticker['symbol']}: {last_error}")
+
+
+# ==============================================================================
+# 7. Main Pipeline Execution
+# ==============================================================================
+def main():
+    now_bkk = datetime.now(TZ_BANGKOK)
+    today_bkk_str = now_bkk.strftime("%Y-%m-%d")
+    job_name = f"{BRIEFING_TYPE}_{MARKET_GROUP.lower()}"
+
+    print(f"=== เริ่มรัน Pipeline: {job_name} | วันที่ {today_bkk_str} (เวลาไทย) ===")
+    log_id = start_pipeline_log(job_name, MARKET_GROUP)
+
+    tickers_processed = 0
+    total_news_fetched = 0
+    briefings_created = 0
+    errors = []
+
+    try:
+        target_markets = get_target_markets(MARKET_GROUP)
+
+        # 1) ตรวจสอบวันหยุดรายตลาด (เฉพาะรอบ daily)
+        active_markets = []
+        for m in target_markets:
+            if BRIEFING_TYPE == "daily" and is_market_holiday(m, today_bkk_str):
+                print(f"  [Holiday Skip] ตลาด {m} หยุดทำการวันที่ {today_bkk_str}")
+            else:
+                active_markets.append(m)
+
+        if not active_markets:
+            finish_pipeline_log(log_id, "skipped_holiday", 0, 0, 0, "All target markets are on holiday")
+            print("=== ข้ามการทำงานเนื่องจากเป็นวันหยุดของทุกตลาดเป้าหมาย ===")
+            return
+
+        # 2) โหลดสวิตช์แหล่งข่าวที่เปิดใช้งานจาก news_sources
+        src_res = supabase.table("news_sources").select("source_key").eq("is_enabled", True).execute()
+        enabled_sources = {row["source_key"] for row in src_res.data}
+
+        # 3) โหลดรายชื่อหุ้นที่ Active ในตลาดเป้าหมาย
+        tickers_res = (
+            supabase.table("watchlist_tickers")
+            .select("*")
+            .eq("is_active", True)
+            .in_("market", active_markets)
+            .execute()
+        )
+        tickers = tickers_res.data
+        print(f"พบหุ้นที่ต้องประมวลผลทั้งหมด {len(tickers)} ตัว ในตลาด {active_markets}")
+
+        for ticker in tickers:
+            symbol = ticker["symbol"]
+            print(f"\n>>> กำลังประมวลผล: {symbol} ({ticker['market']})")
+            try:
+                # 3.1) ดึงราคาปิด (เฉพาะรอบ daily)
+                latest_price = None
+                if BRIEFING_TYPE == "daily":
+                    latest_price = fetch_and_save_price(ticker)
+                    if latest_price:
+                        print(f"  [Price] บันทึกราคา {latest_price['close_price']} ({latest_price['data_source']})")
+
+                # 3.2) ดึงข่าวสาร
+                articles = fetch_and_save_news(ticker, enabled_sources)
+                total_news_fetched += len(articles)
+                print(f"  [News] พบข่าวสำหรับวิเคราะห์ {len(articles)} รายการ")
+
+                # 3.3) สรุปผลด้วย Gemini API
+                summary_data, used_model = summarize_with_gemini(ticker, latest_price, articles)
+
+                # จัดเตรียมรายการอ้างอิงรวม
+                references = [
+                    {"title": a["title"], "url": a["url"], "source": a["source_key"]}
+                    for a in articles
+                ]
+
+                briefing_payload = {
+                    "ticker_id": ticker["id"],
+                    "briefing_type": BRIEFING_TYPE,
+                    "briefing_date": today_bkk_str,
+                    "has_major_news": summary_data["has_major_news"],
+                    "headline_th": summary_data["headline_th"],
+                    "key_developments_json": summary_data.get("key_developments", []),
+                    "analyst_view_th": summary_data.get("analyst_view_th", ""),
+                    "portfolio_action_note_th": summary_data.get("portfolio_action_note_th", ""),
+                    "bull_case_th": summary_data.get("bull_case_th", "-"),
+                    "bear_case_th": summary_data.get("bear_case_th", "-"),
+                    "sentiment": summary_data.get("sentiment", "Neutral"),
+                    "model_name": used_model,
+                    "prompt_version": PROMPT_VERSION,
+                    "references_json": references,
+                }
+
+                supabase.table("stock_briefings").upsert(
+                    briefing_payload, on_conflict="ticker_id,briefing_type,briefing_date"
+                ).execute()
+
+                # อัปเดตสถานะข่าวว่าสรุปแล้ว
+                if articles:
+                    art_ids = [a["id"] for a in articles]
+                    supabase.table("raw_news_articles").update({"is_summarized": True}).in_("id", art_ids).execute()
+
+                briefings_created += 1
+                tickers_processed += 1
+                print(f"  [AI Briefing] สำเร็จ ({used_model}) -> {summary_data['headline_th']}")
+
+                # หน่วงเวลา 2 วินาทีเพื่อป้องกัน Rate Limit ของ Gemini Free Tier (RPM)
+                time.sleep(2)
+
+            except Exception as ticker_err:
+                err_msg = f"{symbol}: {ticker_err}"
+                errors.append(err_msg)
+                print(f"  [ERROR] {err_msg}")
+
+        final_status = "success" if not errors else ("partial_success" if briefings_created > 0 else "failed")
+        finish_pipeline_log(
+            log_id,
+            final_status,
+            tickers_processed,
+            total_news_fetched,
+            briefings_created,
+            "; ".join(errors) if errors else None,
+        )
+        print(f"\n=== เสร็จสิ้น Pipeline: {final_status} | สรุปสำเร็จ {briefings_created}/{len(tickers)} ตัว ===")
+
+        if final_status == "failed":
+            sys.exit(1)  # แจ้ง GitHub Actions ว่า Workflow ล้มเหลวเพื่อส่งแจ้งเตือน
+
+    except Exception as fatal_err:
+        finish_pipeline_log(log_id, "failed", tickers_processed, total_news_fetched, briefings_created, str(fatal_err))
+        print(f"\n=== FATAL ERROR: {fatal_err} ===")
+        sys.exit(1)
+
+
+if __name__ == "__main__":
+    main()
