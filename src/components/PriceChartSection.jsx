@@ -96,6 +96,7 @@ export function PriceChartSection({
   selectedTickerId,
   topMoverId,
   onSelectTicker,
+  hideTickerSelector = false,
 }) {
   const selectedStock = useMemo(
     () => stocks.find((s) => s.id === selectedTickerId) ?? stocks[0] ?? null,
@@ -311,38 +312,40 @@ export function PriceChartSection({
         </div>
 
         {/* Ticker Selector Dropdown */}
-        <div className="w-full sm:w-80 lg:w-72">
-          <label
-            htmlFor="chart-ticker-select"
-            className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]"
-          >
-            เลือกหุ้นที่ต้องการดูกราฟ
-          </label>
-          <select
-            id="chart-ticker-select"
-            value={selectedStock?.id ?? ''}
-            onChange={(e) => onSelectTicker(e.target.value)}
-            disabled={stocks.length === 0}
-            className="input-executive w-full cursor-pointer px-3 py-2 text-xs font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-60"
-          >
-            {stocks.length === 0 ? (
-              <option value="">ไม่มีรายการหุ้น</option>
-            ) : (
-              stocks.map((item) => {
-                const pctText =
-                  item.change1dPct !== null ? ` (${formatPercent(item.change1dPct)})` : '';
-                const topTag = item.id === topMoverId ? ' ★ Top Mover' : '';
-                return (
-                  <option key={item.id} value={item.id}>
-                    {item.symbol} [{item.market ?? 'N/A'}] — {item.company_name ?? ''}
-                    {pctText}
-                    {topTag}
-                  </option>
-                );
-              })
-            )}
-          </select>
-        </div>
+        {!hideTickerSelector && (
+          <div className="w-full sm:w-80 lg:w-72">
+            <label
+              htmlFor="chart-ticker-select"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]"
+            >
+              เลือกหุ้นที่ต้องการดูกราฟ
+            </label>
+            <select
+              id="chart-ticker-select"
+              value={selectedStock?.id ?? ''}
+              onChange={(e) => onSelectTicker(e.target.value)}
+              disabled={stocks.length === 0}
+              className="input-executive w-full cursor-pointer px-3 py-2 text-xs font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              {stocks.length === 0 ? (
+                <option value="">ไม่มีรายการหุ้น</option>
+              ) : (
+                stocks.map((item) => {
+                  const pctText =
+                    item.change1dPct !== null ? ` (${formatPercent(item.change1dPct)})` : '';
+                  const topTag = item.id === topMoverId ? ' ★ Top Mover' : '';
+                  return (
+                    <option key={item.id} value={item.id}>
+                      {item.symbol} [{item.market ?? 'N/A'}] — {item.company_name ?? ''}
+                      {pctText}
+                      {topTag}
+                    </option>
+                  );
+                })
+              )}
+            </select>
+          </div>
+        )}
       </div>
 
       {/* Selected Ticker Telemetry Row */}

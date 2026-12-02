@@ -10,6 +10,7 @@ import { KpiRow } from './components/KpiRow';
 import { PriceChartSection } from './components/PriceChartSection';
 import { HighlightsSection } from './components/HighlightsSection';
 import { BriefingModal } from './components/BriefingModal';
+import { StockDetailView } from './components/StockDetailView';
 
 function DashboardSkeleton() {
   return (
@@ -45,6 +46,7 @@ function Dashboard({ session }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [hideNoMajorNews, setHideNoMajorNews] = useState(false);
   const [selectedTickerId, setSelectedTickerId] = useState(null);
+  const [selectedDetailTicker, setSelectedDetailTicker] = useState(null);
   const [modalStockId, setModalStockId] = useState(null);
 
   const {
@@ -113,10 +115,25 @@ function Dashboard({ session }) {
     return topMoverId;
   }, [filteredStocks, stocks, selectedTickerId, topMoverId]);
 
+  const selectedDetailStock = useMemo(
+    () =>
+      selectedDetailTicker
+        ? stocks.find((s) => s.id === selectedDetailTicker) ?? null
+        : null,
+    [stocks, selectedDetailTicker]
+  );
+
   const modalStock = useMemo(
     () => (modalStockId ? stocks.find((s) => s.id === modalStockId) ?? null : null),
     [stocks, modalStockId]
   );
+
+  const handleOpenDetail = (stock) => {
+    if (!stock?.id) return;
+    setSelectedTickerId(stock.id);
+    setSelectedDetailTicker(stock.id);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const handleSignOut = async () => {
     if (!supabase) return;
@@ -134,70 +151,80 @@ function Dashboard({ session }) {
       />
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {/* Filter Bar */}
-        <FilterBar
-          briefingType={briefingType}
-          onBriefingTypeChange={setBriefingType}
-          selectedMarket={selectedMarket}
-          onMarketChange={setSelectedMarket}
-          searchQuery={searchQuery}
-          onSearchChange={setSearchQuery}
-          hideNoMajorNews={hideNoMajorNews}
-          onHideNoMajorNewsChange={setHideNoMajorNews}
-          totalCount={stocks.length}
-          filteredCount={filteredStocks.length}
-        />
-
-        {/* Error Alert */}
-        {error && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm text-[#BE123C]"
-          >
-            <div className="flex items-center gap-2.5">
-              <AlertCircle className="h-4 w-4 shrink-0" />
-              <span>เกิดข้อผิดพลาดในการดึงข้อมูล: {error}</span>
-            </div>
-            <button
-              type="button"
-              onClick={refetch}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2]"
-            >
-              <RefreshCw className="h-3.5 w-3.5" />
-              <span>ลองใหม่</span>
-            </button>
-          </div>
-        )}
-
-        {loading ? (
-          <DashboardSkeleton />
+        {selectedDetailStock && !loading ? (
+          <StockDetailView
+            stock={selectedDetailStock}
+            onBack={() => setSelectedDetailTicker(null)}
+          />
         ) : (
           <>
-            {/* Row 1: 4 Executive KPI Cards */}
-            <KpiRow
-              stocks={stocks}
-              filteredStocks={filteredStocks}
+            {/* Filter Bar */}
+            <FilterBar
               briefingType={briefingType}
-              portfolioTotalsByCurrency={portfolioTotalsByCurrency}
-              setIndexData={setIndexData}
+              onBriefingTypeChange={setBriefingType}
+              selectedMarket={selectedMarket}
+              onMarketChange={setSelectedMarket}
+              searchQuery={searchQuery}
+              onSearchChange={setSearchQuery}
+              hideNoMajorNews={hideNoMajorNews}
+              onHideNoMajorNewsChange={setHideNoMajorNews}
+              totalCount={stocks.length}
+              filteredCount={filteredStocks.length}
             />
 
-            {/* Row 2: 120-Day Close Price Line Chart (Recharts) */}
-            <PriceChartSection
-              stocks={filteredStocks.length > 0 ? filteredStocks : stocks}
-              selectedTickerId={activeChartTickerId}
-              topMoverId={topMoverId}
-              onSelectTicker={setSelectedTickerId}
-            />
+            {/* Error Alert */}
+            {error && (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm text-[#BE123C]"
+              >
+                <div className="flex items-center gap-2.5">
+                  <AlertCircle className="h-4 w-4 shrink-0" />
+                  <span>เกิดข้อผิดพลาดในการดึงข้อมูล: {error}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={refetch}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2]"
+                >
+                  <RefreshCw className="h-3.5 w-3.5" />
+                  <span>ลองใหม่</span>
+                </button>
+              </div>
+            )}
 
-            {/* Row 3: Top 5 Highlights Table + All Stock Briefing Cards View */}
-            <HighlightsSection
-              filteredStocks={filteredStocks}
-              selectedTickerId={activeChartTickerId}
-              briefingType={briefingType}
-              onSelectTicker={setSelectedTickerId}
-              onOpenModal={(stock) => setModalStockId(stock.id)}
-            />
+            {loading ? (
+              <DashboardSkeleton />
+            ) : (
+              <>
+                {/* Row 1: 4 Executive KPI Cards */}
+                <KpiRow
+                  stocks={stocks}
+                  filteredStocks={filteredStocks}
+                  briefingType={briefingType}
+                  portfolioTotalsByCurrency={portfolioTotalsByCurrency}
+                  setIndexData={setIndexData}
+                />
+
+                {/* Row 2: 120-Day Close Price Line Chart (Recharts) */}
+                <PriceChartSection
+                  stocks={filteredStocks.length > 0 ? filteredStocks : stocks}
+                  selectedTickerId={activeChartTickerId}
+                  topMoverId={topMoverId}
+                  onSelectTicker={setSelectedTickerId}
+                />
+
+                {/* Row 3: Top 5 Highlights Table + All Stock Briefing Cards View */}
+                <HighlightsSection
+                  filteredStocks={filteredStocks}
+                  selectedTickerId={activeChartTickerId}
+                  briefingType={briefingType}
+                  onSelectTicker={setSelectedTickerId}
+                  onOpenDetail={handleOpenDetail}
+                  onOpenModal={(stock) => setModalStockId(stock.id)}
+                />
+              </>
+            )}
           </>
         )}
       </main>

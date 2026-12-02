@@ -1,0 +1,487 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  BarChart3,
+  Briefcase,
+  Calendar,
+  ExternalLink,
+  Inbox,
+  Loader2,
+  Newspaper,
+  RefreshCw,
+  Sparkles,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import {
+  formatDateTH,
+  formatNumber,
+  formatPercent,
+  formatPrice,
+  hasMaterialNews,
+  normalizeKeyDevelopments,
+  normalizeReferences,
+  toFiniteNumber,
+} from '../lib/formatters';
+import { DeltaPill, MarketBadge, SentimentBadge } from './Badges';
+import { PriceChartSection } from './PriceChartSection';
+
+const MAX_BRIEFING_HISTORY = 30;
+
+function formatMarketCap(value, currency) {
+  const num = toFiniteNumber(value);
+  if (num === null || num <= 0) return '—';
+
+  let formatted;
+  if (num >= 1e12) {
+    formatted = `${formatNumber(num / 1e12, 2)}T`;
+  } else if (num >= 1e9) {
+    formatted = `${formatNumber(num / 1e9, 2)}B`;
+  } else if (num >= 1e6) {
+    formatted = `${formatNumber(num / 1e6, 2)}M`;
+  } else {
+    formatted = new Intl.NumberFormat('en-US', {
+      maximumFractionDigits: 2,
+    }).format(num);
+  }
+
+  const cur = String(currency ?? '').trim().toUpperCase();
+  const prefixMap = {
+    USD: '$',
+    THB: '฿',
+    HKD: 'HK$',
+    JPY: '¥',
+    EUR: '€',
+    GBP: '£',
+  };
+  const prefix = prefixMap[cur];
+  return prefix ? `${prefix}${formatted}` : cur ? `${formatted} ${cur}` : formatted;
+}
+
+export function StockDetailView({ stock, onBack }) {
+  const [briefings, setBriefings] = useState([]);
+  const [loadingBriefings, setLoadingBriefings] = useState(true);
+  const [briefingsError, setBriefingsError] = useState(null);
+
+  const singleStockList = useMemo(() => (stock ? [stock] : []), [stock]);
+
+  const fetchBriefingHistory = useCallback(async () => {
+    const tickerId = stock?.id ?? null;
+    if (!tickerId || !supabase) {
+      setBriefings([]);
+      setLoadingBriefings(false);
+      setBriefingsError(null);
+      return;
+    }
+
+    setLoadingBriefings(true);
+    setBriefingsError(null);
+
+    try {
+      const { data, error } = await supabase
+        .from('stock_briefings')
+        .select(
+          'id, ticker_id, briefing_type, briefing_date, has_major_news, headline_th, key_developments_json, analyst_view_th, portfolio_action_note_th, bull_case_th, bear_case_th, sentiment, model_name, prompt_version, references_json, created_at'
+        )
+        .eq('ticker_id', tickerId)
+        .order('briefing_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(MAX_BRIEFING_HISTORY);
+
+      if (error) throw error;
+      setBriefings(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.error('Failed to fetch stock_briefings history:', err);
+      setBriefings([]);
+      setBriefingsError(err?.message ?? 'ไม่สามารถโหลดประวัติข่าวและบทวิเคราะห์ได้');
+    } finally {
+      setLoadingBriefings(false);
+    }
+  }, [stock?.id]);
+
+  useEffect(() => {
+    fetchBriefingHistory();
+  }, [fetchBriefingHistory]);
+
+  if (!stock) return null;
+
+  const latestClose = toFiniteNumber(stock?.latestClose);
+  const holdingAmount = toFiniteNumber(stock?.holding_amount);
+  const avgCost = toFiniteNumber(stock?.avg_cost);
+  const peRatio = toFiniteNumber(stock?.pe_ratio);
+  const pbvRatio = toFiniteNumber(stock?.pbv_ratio);
+  const dividendYield = toFiniteNumber(stock?.dividend_yield);
+  const marketCap = toFiniteNumber(stock?.market_cap);
+
+  const rawUpside = toFiniteNumber(stock?.target_upside);
+  const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
+
+  const rawDownside = toFiniteNumber(stock?.target_downside);
+  const targetDownside = rawDownside !== null && rawDownside > 0 ? rawDownside : null;
+
+  const vsUpsidePct =
+    latestClose !== null && latestClose > 0 && targetUpside !== null
+      ? ((targetUpside - latestClose) / latestClose) * 100
+      : null;
+
+  const vsDownsidePct =
+    latestClose !== null && latestClose > 0 && targetDownside !== null
+      ? ((targetDownside - latestClose) / latestClose) * 100
+      : null;
+
+  return (
+    <div className="space-y-6">
+      {/* Top Back Action */}
+      <div>
+        <button
+          type="button"
+          onClick={onBack}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7]"
+        >
+          ← กลับหน้าภาพรวม
+        </button>
+      </div>
+
+      {/* Header: Company Name, Symbol, Market Badge, Latest Close & 1D % */}
+      <section aria-label="ข้อมูลหลักของหุ้น" className="card-executive p-5 sm:p-6">
+        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+                {stock.symbol}
+              </h1>
+              <MarketBadge market={stock.market} />
+              {stock.sector && (
+                <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-[#475569]">
+                  {stock.sector}
+                </span>
+              )}
+            </div>
+            <p className="mt-1.5 text-sm font-medium text-[#475569] sm:text-base">
+              {stock.company_name?.trim() || '—'}
+            </p>
+          </div>
+
+          <div className="sm:text-right">
+            <p className="text-[11px] font-medium text-[#64748B]">
+              ราคาปิดล่าสุด
+              {stock.latestTradeDate ? ` (${formatDateTH(stock.latestTradeDate)})` : ''}
+            </p>
+            <div className="mt-1 flex flex-wrap items-center gap-2.5 sm:justify-end">
+              <span className="font-display text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums sm:text-3xl">
+                {formatPrice(latestClose, stock.currency)}
+              </span>
+              <DeltaPill valuePct={stock.change1dPct} size="md" />
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Row 1: Full-width 120-Day Price Chart with Target Upside & Downside Reference Lines */}
+      <PriceChartSection
+        stocks={singleStockList}
+        selectedTickerId={stock.id}
+        topMoverId={null}
+        onSelectTicker={() => {}}
+        hideTickerSelector
+      />
+
+      {/* Row 2: Financial Statistics & Portfolio Position Grid (2-4 Columns) */}
+      <section aria-label="สถิติทางการเงินและข้อมูลพอร์ต" className="card-executive p-5 sm:p-6">
+        <div className="mb-4 flex items-center gap-2 border-b border-[#F1F5F9] pb-3">
+          <BarChart3 className="h-4 w-4 text-[#0284C7]" />
+          <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A]">
+            สถิติทางการเงินและข้อมูลพอร์ต
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+          <div className="col-span-2 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              ชื่อบริษัท
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {stock.company_name?.trim() || '—'}
+            </p>
+          </div>
+
+          <div className="col-span-2 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Sector
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {stock.sector?.trim() || '—'}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Market Cap
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {formatMarketCap(marketCap, stock.currency)}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              P/E
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {peRatio !== null ? `${formatNumber(peRatio, 2)}x` : '—'}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              P/BV
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {pbvRatio !== null ? `${formatNumber(pbvRatio, 2)}x` : '—'}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              Dividend %
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {dividendYield !== null ? `${formatNumber(dividendYield, 2)}%` : '—'}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              จำนวนหุ้นที่ถือ
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {holdingAmount !== null
+                ? formatNumber(holdingAmount, Number.isInteger(holdingAmount) ? 0 : 2)
+                : '—'}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              ราคาทุนเฉลี่ย
+            </p>
+            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+              {avgCost !== null ? formatPrice(avgCost, stock.currency) : '—'}
+            </p>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <span
+                aria-hidden="true"
+                className="inline-block w-3 border-t-2 border-dashed border-[#10B981]"
+              />
+              Target Upside
+            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
+              <span className="text-sm font-semibold text-[#047857]">
+                {targetUpside !== null ? formatPrice(targetUpside, stock.currency) : '—'}
+              </span>
+              {targetUpside !== null && vsUpsidePct !== null && (
+                <span
+                  className={`text-xs font-semibold ${
+                    vsUpsidePct >= 0 ? 'text-[#047857]' : 'text-[#BE123C]'
+                  }`}
+                >
+                  ({formatPercent(vsUpsidePct)})
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <span
+                aria-hidden="true"
+                className="inline-block w-3 border-t-2 border-dashed border-[#F97316]"
+              />
+              Target Downside
+            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
+              <span className="text-sm font-semibold text-[#C2410C]">
+                {targetDownside !== null ? formatPrice(targetDownside, stock.currency) : '—'}
+              </span>
+              {targetDownside !== null && vsDownsidePct !== null && (
+                <span
+                  className={`text-xs font-semibold ${
+                    vsDownsidePct <= 0 ? 'text-[#EA580C]' : 'text-[#047857]'
+                  }`}
+                >
+                  ({formatPercent(vsDownsidePct)})
+                </span>
+              )}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Row 3: Historical News & Analyst Briefings (Latest 30 Records) */}
+      <section aria-label="ประวัติข่าวและบทวิเคราะห์ย้อนหลัง" className="card-executive overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-4 sm:px-6">
+          <div className="flex items-center gap-2">
+            <Newspaper className="h-4 w-4 text-[#0284C7]" />
+            <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A]">
+              ประวัติข่าวและบทวิเคราะห์ย้อนหลัง
+            </h2>
+            {!loadingBriefings && !briefingsError && (
+              <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#475569] tabular-nums">
+                {briefings.length} รายการล่าสุด
+              </span>
+            )}
+          </div>
+        </div>
+
+        {loadingBriefings ? (
+          <div className="flex items-center justify-center gap-2.5 px-6 py-12 text-xs font-medium text-[#64748B]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7]" />
+            <span>กำลังโหลดประวัติข่าวและบทวิเคราะห์...</span>
+          </div>
+        ) : briefingsError ? (
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FFF1F2] px-6 py-5 text-sm text-[#BE123C]">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="h-4 w-4 shrink-0" />
+              <span>เกิดข้อผิดพลาดในการโหลดประวัติข่าว: {briefingsError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={fetchBriefingHistory}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" />
+              <span>ลองใหม่</span>
+            </button>
+          </div>
+        ) : briefings.length === 0 ? (
+          <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
+            <Inbox className="mb-2.5 h-8 w-8 text-[#94A3B8]" />
+            <p className="text-sm font-semibold text-[#334155]">
+              ยังไม่มีประวัติข่าวและบทวิเคราะห์สำหรับ {stock.symbol}
+            </p>
+            <p className="mt-1 text-xs text-[#64748B]">
+              ระบบจะแสดงรายการอัตโนมัติเมื่อมีข้อมูลบันทึกในตาราง stock_briefings
+            </p>
+          </div>
+        ) : (
+          <div className="divide-y divide-[#F1F5F9]">
+            {briefings.map((item) => {
+              const headline = item?.headline_th?.trim() || 'ไม่มีข่าวสำคัญ';
+              const analystView = item?.analyst_view_th?.trim() || null;
+              const actionNote = item?.portfolio_action_note_th?.trim() || null;
+              const developments = normalizeKeyDevelopments(item?.key_developments_json);
+              const references = normalizeReferences(item?.references_json);
+              const material = hasMaterialNews(item);
+
+              return (
+                <article key={item.id} className="px-5 py-4 sm:px-6">
+                  {/* Meta row: Date, Briefing Type, Sentiment */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#475569] tabular-nums">
+                        <Calendar className="h-3.5 w-3.5 text-[#94A3B8]" />
+                        {formatDateTH(item.briefing_date)}
+                      </span>
+                      {item.briefing_type && (
+                        <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                          {item.briefing_type === 'weekly'
+                            ? 'รายสัปดาห์'
+                            : item.briefing_type === 'daily'
+                              ? 'รายวัน'
+                              : item.briefing_type}
+                        </span>
+                      )}
+                    </div>
+                    <SentimentBadge sentiment={item.sentiment} />
+                  </div>
+
+                  {/* Headline */}
+                  <h3
+                    className={`mt-2 text-sm font-bold leading-snug sm:text-base ${
+                      material ? 'text-[#0F172A]' : 'text-[#64748B]'
+                    }`}
+                  >
+                    {headline}
+                  </h3>
+
+                  {/* Key Developments */}
+                  {developments.length > 0 && (
+                    <ul className="mt-2.5 space-y-1 text-xs leading-relaxed text-[#334155]">
+                      {developments.map((point, idx) => (
+                        <li key={idx} className="flex items-start gap-2">
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0284C7]" />
+                          <span>{point}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+
+                  {/* Thai Analyst View Summary */}
+                  {analystView && (
+                    <div className="mt-3 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] p-3 text-xs">
+                      <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#475569]">
+                        <Sparkles className="h-3 w-3 text-[#0284C7]" />
+                        สรุปบทวิเคราะห์
+                      </p>
+                      <p className="whitespace-pre-line leading-relaxed text-[#1E293B]">
+                        {analystView}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Portfolio Action Note (if present) */}
+                  {actionNote && (
+                    <div className="mt-2.5 rounded-lg border border-[#BAE6FD]/70 bg-[#F0F9FF] p-3 text-xs">
+                      <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#0369A1]">
+                        <Briefcase className="h-3 w-3" />
+                        แนวทางบริหารพอร์ต
+                      </p>
+                      <p className="whitespace-pre-line leading-relaxed text-[#0C4A6E]">
+                        {actionNote}
+                      </p>
+                    </div>
+                  )}
+
+                  {/* Original News Source Links */}
+                  {references.length > 0 && (
+                    <div className="mt-3 flex flex-wrap items-center gap-2">
+                      {references.map((ref, idx) =>
+                        ref.url ? (
+                          <a
+                            key={idx}
+                            href={ref.url}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex max-w-full items-center gap-1 rounded border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0284C7] transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF]"
+                          >
+                            <ExternalLink className="h-3 w-3 shrink-0" />
+                            <span className="truncate max-w-[280px] sm:max-w-[420px]">
+                              {ref.title}
+                            </span>
+                            {ref.source && (
+                              <span className="shrink-0 text-[#64748B]">({ref.source})</span>
+                            )}
+                          </a>
+                        ) : (
+                          <span
+                            key={idx}
+                            className="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#475569]"
+                          >
+                            <span>{ref.title}</span>
+                            {ref.source && <span className="text-[#94A3B8]">({ref.source})</span>}
+                          </span>
+                        )
+                      )}
+                    </div>
+                  )}
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

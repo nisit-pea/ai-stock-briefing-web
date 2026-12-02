@@ -23,6 +23,7 @@ export function HighlightsSection({
   selectedTickerId,
   briefingType,
   onSelectTicker,
+  onOpenDetail,
   onOpenModal,
 }) {
   const [viewMode, setViewMode] = useState('table'); // 'table' (Top 5 Highlights) | 'cards' (All Stock Cards)
@@ -138,7 +139,7 @@ export function HighlightsSection({
                 return (
                   <tr
                     key={stock.id}
-                    onClick={() => onSelectTicker(stock.id)}
+                    onClick={() => (onOpenDetail ? onOpenDetail(stock) : onSelectTicker(stock.id))}
                     className={`cursor-pointer transition-colors ${
                       isSelected ? 'bg-[#F0F9FF]/80' : 'bg-white hover:bg-[#F8FAFC]'
                     }`}
@@ -262,7 +263,7 @@ export function HighlightsSection({
             return (
               <article
                 key={stock.id}
-                onClick={() => onSelectTicker(stock.id)}
+                onClick={() => (onOpenDetail ? onOpenDetail(stock) : onSelectTicker(stock.id))}
                 className={`card-executive flex cursor-pointer flex-col justify-between p-5 transition-all hover:border-[#CBD5E1] ${
                   isSelected ? 'ring-2 ring-[#0284C7]/35 border-[#0284C7]' : ''
                 }`}
