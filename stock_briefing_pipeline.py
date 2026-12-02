@@ -222,15 +222,61 @@ def fetch_and_save_price(ticker: Dict[str, Any]) -> Optional[Dict[str, Any]]:
         price_record = _fetch_finnhub_quote(news_symbol, currency)
 
     if price_record:
+        db_fields = {k: v for k, v in price_record.items() if k != "change_pct"}
         payload = {
             "ticker_id": ticker_id,
-            **price_record,
+            **db_fields,
         }
         supabase.table("stock_prices").upsert(
             payload, on_conflict="ticker_id,trade_date"
         ).execute()
 
     return price_record
+
+
+def get_latest_price_with_change(
+    ticker_id: str, latest_price: Optional[Dict[str, Any]]
+) -> Optional[Dict[str, Any]]:
+    # หากมีราคาปิดและ % เปลี่ยนแปลงครบแล้วให้คืนค่าทันที
+    if (
+        latest_price
+        and latest_price.get("close_price") is not None
+        and latest_price.get("change_pct") is not None
+    ):
+        return latest_price
+
+    # ดึงราคาปิด 2 วันทำการล่าสุดจาก stock_prices (รองรับรอบ weekly หรือกรณีข้อมูลวันก่อนหน้า)
+    try:
+        res = (
+            supabase.table("stock_prices")
+            .select("trade_date, currency, close_price")
+            .eq("ticker_id", ticker_id)
+            .order("trade_date", desc=True)
+            .limit(2)
+            .execute()
+        )
+        rows = res.data or []
+        if not rows:
+            return latest_price
+
+        current_close = float(rows[0]["close_price"])
+        change_pct = None
+        if len(rows) >= 2:
+            prev_close = float(rows[1]["close_price"])
+            if prev_close > 0:
+                change_pct = round(((current_close - prev_close) / prev_close) * 100, 2)
+
+        merged = dict(latest_price) if latest_price else {
+            "trade_date": rows[0]["trade_date"],
+            "currency": rows[0]["currency"],
+            "close_price": current_close,
+        }
+        if merged.get("close_price") is None:
+            merged["close_price"] = current_close
+        merged["change_pct"] = change_pct
+        return merged
+    except Exception:
+        return latest_price
 
 
 def _fetch_yahoo_history(price_symbol: str, currency: str) -> Optional[Dict[str, Any]]:
@@ -242,6 +288,13 @@ def _fetch_yahoo_history(price_symbol: str, currency: str) -> Optional[Dict[str,
         if hist.empty:
             return None
         last = hist.iloc[-1]
+        close_p = float(last["Close"])
+        change_pct = None
+        if len(hist) >= 2:
+            prev_close = float(hist.iloc[-2]["Close"])
+            if prev_close > 0:
+                change_pct = round(((close_p - prev_close) / prev_close) * 100, 2)
+
         trade_date = hist.index[-1].strftime("%Y-%m-%d")
         return {
             "trade_date": trade_date,
@@ -249,7 +302,8 @@ def _fetch_yahoo_history(price_symbol: str, currency: str) -> Optional[Dict[str,
             "open_price": round(float(last["Open"]), 4) if last.get("Open") else None,
             "high_price": round(float(last["High"]), 4) if last.get("High") else None,
             "low_price": round(float(last["Low"]), 4) if last.get("Low") else None,
-            "close_price": round(float(last["Close"]), 4),
+            "close_price": round(close_p, 4),
+            "change_pct": change_pct,
             "volume": int(last["Volume"]) if last.get("Volume") else 0,
             "data_source": "yahoo_finance",
         }
@@ -272,6 +326,14 @@ def _fetch_finnhub_quote(symbol: str, currency: str) -> Optional[Dict[str, Any]]
         ts = data.get("t")
         if not close_p or close_p == 0 or not ts:
             return None
+
+        change_pct = None
+        if data.get("dp") is not None:
+            change_pct = round(float(data["dp"]), 2)
+        elif data.get("pc") and float(data["pc"]) > 0:
+            prev_c = float(data["pc"])
+            change_pct = round(((float(close_p) - prev_c) / prev_c) * 100, 2)
+
         trade_date = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
         return {
             "trade_date": trade_date,
@@ -280,6 +342,7 @@ def _fetch_finnhub_quote(symbol: str, currency: str) -> Optional[Dict[str, Any]]
             "high_price": round(float(data.get("h", 0)), 4) or None,
             "low_price": round(float(data.get("l", 0)), 4) or None,
             "close_price": round(float(close_p), 4),
+            "change_pct": change_pct,
             "volume": 0,
             "data_source": "finnhub_quote",
         }
@@ -535,6 +598,22 @@ def _split_line_messages(text: str, max_len: int = 4500) -> List[str]:
     return chunks[:5]  # LINE Push API ส่งได้สูงสุด 5 ข้อความต่อ 1 Request
 
 
+def _format_price_summary(item: Dict[str, Any]) -> str:
+    close_price = item.get("close_price")
+    if close_price is None:
+        return "ไม่มีข้อมูลราคา"
+
+    currency = item.get("currency", "")
+    change_pct = item.get("change_pct")
+    if change_pct is None:
+        return f"ปิด {close_price} {currency}".strip()
+    if change_pct > 0:
+        return f"ปิด {close_price} {currency} (📈 +{change_pct:.2f}%)"
+    if change_pct < 0:
+        return f"ปิด {close_price} {currency} (📉 {change_pct:.2f}%)"
+    return f"ปิด {close_price} {currency} (0.00%)"
+
+
 def send_line_briefing(
     market_group: str,
     briefing_type: str,
@@ -551,7 +630,7 @@ def send_line_briefing(
 
     report_label = "สรุปรายสัปดาห์" if briefing_type == "weekly" else "สรุปประจำวัน"
     major_items = [r for r in results if r.get("has_major_news")]
-    quiet_symbols = [r["symbol"] for r in results if not r.get("has_major_news")]
+    quiet_items = [r for r in results if not r.get("has_major_news")]
 
     sentiment_map = {
         "Bullish": "🟢 บวก",
@@ -569,12 +648,8 @@ def send_line_briefing(
     if major_items:
         for item in major_items:
             badge = sentiment_map.get(item.get("sentiment", "Neutral"), "⚪ กลาง")
-            price_text = (
-                f" | ปิด {item['close_price']} {item['currency']}"
-                if item.get("close_price") is not None
-                else ""
-            )
-            lines.append(f"\n📌 {item['symbol']} ({item['market']}) {badge}{price_text}")
+            price_text = _format_price_summary(item)
+            lines.append(f"\n📌 {item['symbol']} ({item['market']}) {badge} | {price_text}")
             lines.append(f"• {item['headline_th']}")
 
             devs = item.get("key_developments") or []
@@ -589,8 +664,11 @@ def send_line_briefing(
     else:
         lines.append("\n✅ รอบนี้ไม่มีข่าวสำคัญที่มีนัยสำคัญต่อหุ้นในพอร์ต")
 
-    if quiet_symbols:
-        lines.append(f"\n💤 ไม่มีข่าวสำคัญ ({len(quiet_symbols)} ตัว): {', '.join(quiet_symbols)}")
+    if quiet_items:
+        lines.append(f"\n💤 ไม่มีข่าวสำคัญ ({len(quiet_items)} ตัว):")
+        for item in quiet_items:
+            price_text = _format_price_summary(item)
+            lines.append(f"• {item['symbol']} ({item['market']}): {price_text}")
 
     if DASHBOARD_URL:
         lines.append(f"\n🔗 ดูกราฟและรายละเอียดทั้งหมด:\n{DASHBOARD_URL}")
@@ -614,161 +692,4 @@ def send_line_briefing(
         if 200 <= resp.status_code < 300:
             print(f"\n[LINE] ส่งแจ้งเตือนสำเร็จ ({len(message_chunks)} ข้อความ)")
         else:
-            print(f"\n[LINE Error] HTTP {resp.status_code}: {resp.text}")
-    except Exception as line_err:
-        print(f"\n[LINE Exception] {line_err}")
-
-
-# ==============================================================================
-# 7. Main Pipeline Execution
-# ==============================================================================
-def main():
-    now_bkk = datetime.now(TZ_BANGKOK)
-    today_bkk_str = now_bkk.strftime("%Y-%m-%d")
-    job_name = f"{BRIEFING_TYPE}_{MARKET_GROUP.lower()}"
-
-    print(f"=== เริ่มรัน Pipeline: {job_name} | วันที่ {today_bkk_str} (เวลาไทย) ===")
-    log_id = start_pipeline_log(job_name, MARKET_GROUP)
-
-    tickers_processed = 0
-    total_news_fetched = 0
-    briefings_created = 0
-    briefing_results: List[Dict[str, Any]] = []
-    errors = []
-
-    try:
-        target_markets = get_target_markets(MARKET_GROUP)
-
-        # 1) ตรวจสอบวันหยุดรายตลาด (เฉพาะรอบ daily)
-        active_markets = []
-        for m in target_markets:
-            if BRIEFING_TYPE == "daily" and is_market_holiday(m, today_bkk_str):
-                print(f"  [Holiday Skip] ตลาด {m} หยุดทำการวันที่ {today_bkk_str}")
-            else:
-                active_markets.append(m)
-
-        if not active_markets:
-            finish_pipeline_log(log_id, "skipped_holiday", 0, 0, 0, "All target markets are on holiday")
-            print("=== ข้ามการทำงานเนื่องจากเป็นวันหยุดของทุกตลาดเป้าหมาย ===")
-            return
-
-        # 2) โหลดสวิตช์แหล่งข่าวที่เปิดใช้งานจาก news_sources
-        src_res = supabase.table("news_sources").select("source_key").eq("is_enabled", True).execute()
-        enabled_sources = {row["source_key"] for row in src_res.data}
-
-        # 3) โหลดรายชื่อหุ้นที่ Active ในตลาดเป้าหมาย
-        tickers_res = (
-            supabase.table("watchlist_tickers")
-            .select("*")
-            .eq("is_active", True)
-            .in_("market", active_markets)
-            .execute()
-        )
-        tickers = tickers_res.data
-        print(f"พบหุ้นที่ต้องประมวลผลทั้งหมด {len(tickers)} ตัว ในตลาด {active_markets}")
-
-        for ticker in tickers:
-            symbol = ticker["symbol"]
-            print(f"\n>>> กำลังประมวลผล: {symbol} ({ticker['market']})")
-            try:
-                # 3.0) ตรวจสอบและอัปเดตชื่อบริษัทให้ครบถ้วน
-                resolve_and_save_company_name(ticker)
-
-                # 3.1) ดึงราคาปิด (เฉพาะรอบ daily)
-                latest_price = None
-                if BRIEFING_TYPE == "daily":
-                    latest_price = fetch_and_save_price(ticker)
-                    if latest_price:
-                        print(f"  [Price] บันทึกราคา {latest_price['close_price']} ({latest_price['data_source']})")
-
-                # 3.2) ดึงข่าวสาร
-                articles = fetch_and_save_news(ticker, enabled_sources)
-                total_news_fetched += len(articles)
-                print(f"  [News] พบข่าวสำหรับวิเคราะห์ {len(articles)} รายการ")
-
-                # 3.3) สรุปผลด้วย Gemini API
-                summary_data, used_model = summarize_with_gemini(ticker, latest_price, articles)
-
-                # จัดเตรียมรายการอ้างอิงรวม
-                references = [
-                    {"title": a["title"], "url": a["url"], "source": a["source_key"]}
-                    for a in articles
-                ]
-
-                briefing_payload = {
-                    "ticker_id": ticker["id"],
-                    "briefing_type": BRIEFING_TYPE,
-                    "briefing_date": today_bkk_str,
-                    "has_major_news": summary_data["has_major_news"],
-                    "headline_th": summary_data["headline_th"],
-                    "key_developments_json": summary_data.get("key_developments", []),
-                    "analyst_view_th": summary_data.get("analyst_view_th", ""),
-                    "portfolio_action_note_th": summary_data.get("portfolio_action_note_th", ""),
-                    "bull_case_th": summary_data.get("bull_case_th", "-"),
-                    "bear_case_th": summary_data.get("bear_case_th", "-"),
-                    "sentiment": summary_data.get("sentiment", "Neutral"),
-                    "model_name": used_model,
-                    "prompt_version": PROMPT_VERSION,
-                    "references_json": references,
-                }
-
-                supabase.table("stock_briefings").upsert(
-                    briefing_payload, on_conflict="ticker_id,briefing_type,briefing_date"
-                ).execute()
-
-                # อัปเดตสถานะข่าวว่าสรุปแล้ว
-                if articles:
-                    art_ids = [a["id"] for a in articles]
-                    supabase.table("raw_news_articles").update({"is_summarized": True}).in_("id", art_ids).execute()
-
-                briefing_results.append({
-                    "symbol": symbol,
-                    "company_name": ticker.get("company_name") or symbol,
-                    "market": ticker["market"],
-                    "currency": ticker["currency"],
-                    "close_price": latest_price["close_price"] if latest_price else None,
-                    "has_major_news": summary_data["has_major_news"],
-                    "headline_th": summary_data["headline_th"],
-                    "key_developments": summary_data.get("key_developments", []),
-                    "portfolio_action_note_th": summary_data.get("portfolio_action_note_th", ""),
-                    "sentiment": summary_data.get("sentiment", "Neutral"),
-                })
-
-                briefings_created += 1
-                tickers_processed += 1
-                print(f"  [AI Briefing] สำเร็จ ({used_model}) -> {summary_data['headline_th']}")
-
-                # หน่วงเวลา 2 วินาทีเพื่อป้องกัน Rate Limit ของ Gemini Free Tier (RPM)
-                time.sleep(2)
-
-            except Exception as ticker_err:
-                err_msg = f"{symbol}: {ticker_err}"
-                errors.append(err_msg)
-                print(f"  [ERROR] {err_msg}")
-
-        final_status = "success" if not errors else ("partial_success" if briefings_created > 0 else "failed")
-        finish_pipeline_log(
-            log_id,
-            final_status,
-            tickers_processed,
-            total_news_fetched,
-            briefings_created,
-            "; ".join(errors) if errors else None,
-        )
-
-        # ส่งสรุปเข้า LINE Messaging API
-        send_line_briefing(MARKET_GROUP, BRIEFING_TYPE, today_bkk_str, briefing_results)
-
-        print(f"\n=== เสร็จสิ้น Pipeline: {final_status} | สรุปสำเร็จ {briefings_created}/{len(tickers)} ตัว ===")
-
-        if final_status == "failed":
-            sys.exit(1)  # แจ้ง GitHub Actions ว่า Workflow ล้มเหลวเพื่อส่งแจ้งเตือน
-
-    except Exception as fatal_err:
-        finish_pipeline_log(log_id, "failed", tickers_processed, total_news_fetched, briefings_created, str(fatal_err))
-        print(f"\n=== FATAL ERROR: {fatal_err} ===")
-        sys.exit(1)
-
-
-if __name__ == "__main__":
-    main()
+            print(f"\n[LINE Error] HTTP
