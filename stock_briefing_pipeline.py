@@ -22,6 +22,11 @@ SUPABASE_SERVICE_ROLE_KEY = os.environ["SUPABASE_SERVICE_ROLE_KEY"]
 GEMINI_API_KEY = os.environ["GEMINI_API_KEY"]
 FINNHUB_API_KEY = os.getenv("FINNHUB_API_KEY", "")
 
+# การตั้งค่า LINE Messaging API (ไม่บังคับ หากยังไม่ตั้งค่าจะข้ามการส่ง LINE อัตโนมัติ)
+LINE_CHANNEL_ACCESS_TOKEN = os.getenv("LINE_CHANNEL_ACCESS_TOKEN", "")
+LINE_USER_ID = os.getenv("LINE_USER_ID", "")
+DASHBOARD_URL = os.getenv("DASHBOARD_URL", "https://ai-stock-briefing-web.nisit-pea.workers.dev/")
+
 # ตัวแปรควบคุมการรันจาก GitHub Actions (เช่น 'TSE_HK', 'SET_MAI', 'US', 'ALL')
 MARKET_GROUP = os.getenv("MARKET_GROUP", "ALL")
 BRIEFING_TYPE = os.getenv("BRIEFING_TYPE", "daily")  # 'daily' หรือ 'weekly'
@@ -504,6 +509,117 @@ def summarize_with_gemini(
 
 
 # ==============================================================================
+# 6.5 ส่งสรุปข่าวและราคาผ่าน LINE Messaging API
+# ==============================================================================
+def _split_line_messages(text: str, max_len: int = 4500) -> List[str]:
+    if len(text) <= max_len:
+        return [text]
+
+    chunks: List[str] = []
+    current_lines: List[str] = []
+    current_len = 0
+
+    for line in text.splitlines():
+        line_len = len(line) + 1
+        if current_len + line_len > max_len and current_lines:
+            chunks.append("\n".join(current_lines))
+            current_lines = [line]
+            current_len = line_len
+        else:
+            current_lines.append(line)
+            current_len += line_len
+
+    if current_lines:
+        chunks.append("\n".join(current_lines))
+
+    return chunks[:5]  # LINE Push API ส่งได้สูงสุด 5 ข้อความต่อ 1 Request
+
+
+def send_line_briefing(
+    market_group: str,
+    briefing_type: str,
+    briefing_date_str: str,
+    results: List[Dict[str, Any]],
+) -> None:
+    if not LINE_CHANNEL_ACCESS_TOKEN or not LINE_USER_ID:
+        print("\n[LINE Skip] ยังไม่ได้ตั้งค่า LINE_CHANNEL_ACCESS_TOKEN หรือ LINE_USER_ID")
+        return
+
+    if not results:
+        print("\n[LINE Skip] ไม่มีข้อมูลสรุปสำหรับส่งแจ้งเตือน")
+        return
+
+    report_label = "สรุปรายสัปดาห์" if briefing_type == "weekly" else "สรุปประจำวัน"
+    major_items = [r for r in results if r.get("has_major_news")]
+    quiet_symbols = [r["symbol"] for r in results if not r.get("has_major_news")]
+
+    sentiment_map = {
+        "Bullish": "🟢 บวก",
+        "Bearish": "🔴 ลบ",
+        "Neutral": "⚪ กลาง",
+    }
+
+    lines: List[str] = [
+        f"📊 AI Stock Briefing ({report_label})",
+        f"ตลาด: {market_group} | วันที่: {briefing_date_str}",
+        f"ประมวลผล {len(results)} ตัว | ข่าวสำคัญ {len(major_items)} ตัว",
+        "━━━━━━━━━━━━━━━━━━",
+    ]
+
+    if major_items:
+        for item in major_items:
+            badge = sentiment_map.get(item.get("sentiment", "Neutral"), "⚪ กลาง")
+            price_text = (
+                f" | ปิด {item['close_price']} {item['currency']}"
+                if item.get("close_price") is not None
+                else ""
+            )
+            lines.append(f"\n📌 {item['symbol']} ({item['market']}) {badge}{price_text}")
+            lines.append(f"• {item['headline_th']}")
+
+            devs = item.get("key_developments") or []
+            for dev in devs[:2]:
+                point = dev.get("point_th", "").strip()
+                if point:
+                    lines.append(f"  - {point}")
+
+            note = (item.get("portfolio_action_note_th") or "").strip()
+            if note and note != "ไม่มีข่าวใหม่ที่มีนัยสำคัญต่อสถานะพอร์ตปัจจุบัน":
+                lines.append(f"  💡 พอร์ต: {note}")
+    else:
+        lines.append("\n✅ รอบนี้ไม่มีข่าวสำคัญที่มีนัยสำคัญต่อหุ้นในพอร์ต")
+
+    if quiet_symbols:
+        lines.append(f"\n💤 ไม่มีข่าวสำคัญ ({len(quiet_symbols)} ตัว): {', '.join(quiet_symbols)}")
+
+    if DASHBOARD_URL:
+        lines.append(f"\n🔗 ดูกราฟและรายละเอียดทั้งหมด:\n{DASHBOARD_URL}")
+
+    full_message = "\n".join(lines)
+    message_chunks = _split_line_messages(full_message)
+
+    try:
+        resp = requests.post(
+            "https://api.line.me/v2/bot/message/push",
+            headers={
+                "Content-Type": "application/json",
+                "Authorization": f"Bearer {LINE_CHANNEL_ACCESS_TOKEN}",
+            },
+            json={
+                "to": LINE_USER_ID,
+                "messages": [{"type": "text", "text": chunk} for chunk in message_chunks],
+            },
+            timeout=15,
+        )
+        if 200 <= resp.status_code < 300:
+            print(f"\n[LINE] ส่งแจ้งเตือนสำเร็จ ({len(message_chunks)} ข้อความ)")
+        else:
+            print(f"\n[LINE Error] HTTP {resp.status_code}: {resp.text}")
+    except Exception as line_err:
+        print(f"\n[LINE Exception] {line_err}")
+
+
+# ==============================================================================
 # 7. Main Pipeline Execution
 # ==============================================================================
 def main():
@@ -517,6 +633,7 @@ def main():
     tickers_processed = 0
     total_news_fetched = 0
     briefings_created = 0
+    briefing_results: List[Dict[str, Any]] = []
     errors = []
 
     try:
@@ -604,6 +721,19 @@ def main():
                     art_ids = [a["id"] for a in articles]
                     supabase.table("raw_news_articles").update({"is_summarized": True}).in_("id", art_ids).execute()
 
+                briefing_results.append({
+                    "symbol": symbol,
+                    "company_name": ticker.get("company_name") or symbol,
+                    "market": ticker["market"],
+                    "currency": ticker["currency"],
+                    "close_price": latest_price["close_price"] if latest_price else None,
+                    "has_major_news": summary_data["has_major_news"],
+                    "headline_th": summary_data["headline_th"],
+                    "key_developments": summary_data.get("key_developments", []),
+                    "portfolio_action_note_th": summary_data.get("portfolio_action_note_th", ""),
+                    "sentiment": summary_data.get("sentiment", "Neutral"),
+                })
+
                 briefings_created += 1
                 tickers_processed += 1
                 print(f"  [AI Briefing] สำเร็จ ({used_model}) -> {summary_data['headline_th']}")
@@ -625,6 +755,10 @@ def main():
             briefings_created,
             "; ".join(errors) if errors else None,
         )
+
+        # ส่งสรุปเข้า LINE Messaging API
+        send_line_briefing(MARKET_GROUP, BRIEFING_TYPE, today_bkk_str, briefing_results)
+
         print(f"\n=== เสร็จสิ้น Pipeline: {final_status} | สรุปสำเร็จ {briefings_created}/{len(tickers)} ตัว ===")
 
         if final_status == "failed":
