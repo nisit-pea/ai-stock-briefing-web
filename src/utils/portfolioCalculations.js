@@ -1,7 +1,9 @@
 /**
  * Pure portfolio calculation utilities using real Supabase data only (Zero Mock Data).
- * All calculations enforce single-currency consistency — never summing different currencies
- * or inventing FX rates when no FX table exists in the database.
+ * Converts foreign-currency market values (HKD, USD) to THB using real FX rates from
+ * `portfolio_summary` (`fx_hkd_thb`, `fx_usd_thb`). Never hardcodes or invents FX rates.
+ *
+ * Note: `avg_cost` from `watchlist_tickers` is already stored in THB (`costThb = holding_amount * avg_cost`).
  */
 
 import { formatNumber, isSetIndexTicker, toFiniteNumber } from '../lib/formatters';
@@ -30,6 +32,20 @@ export function isHoldingPosition(stock) {
 export function normalizeCurrencyCode(stock) {
   const raw = String(stock?.currency ?? '').trim().toUpperCase();
   return raw || 'UNKNOWN';
+}
+
+export function resolveFxRateToThb(currency, portfolioSummary) {
+  const cur = String(currency ?? '').trim().toUpperCase();
+  if (cur === 'THB') return 1;
+  if (cur === 'HKD') {
+    const rate = toFiniteNumber(portfolioSummary?.fx_hkd_thb);
+    return rate !== null && rate > 0 ? rate : null;
+  }
+  if (cur === 'USD') {
+    const rate = toFiniteNumber(portfolioSummary?.fx_usd_thb);
+    return rate !== null && rate > 0 ? rate : null;
+  }
+  return null;
 }
 
 export function formatCompactMarketCap(value, currency) {
@@ -97,50 +113,36 @@ export function computeTargetRangeMetrics(latestClose, rawDownside, rawUpside) {
   };
 }
 
-function convertAmount(amount, fromCurrency, targetCurrency, fxRates) {
-  if (amount === null) return null;
-  if (!targetCurrency || fromCurrency === targetCurrency) return amount;
-  if (!fxRates || typeof fxRates !== 'object') return null;
-
-  const directKey = `${fromCurrency}_${targetCurrency}`;
-  const directRate = toFiniteNumber(fxRates?.[directKey] ?? fxRates?.[fromCurrency]);
-  if (directRate !== null && directRate > 0) {
-    return amount * directRate;
-  }
-  return null;
-}
-
-function enrichPositionRow(stock, { isClosed = false, targetCurrency = null, fxRates = null } = {}) {
+function enrichPositionRow(stock, { isClosed = false, portfolioSummary = null } = {}) {
   const currency = normalizeCurrencyCode(stock);
   const holdingAmount = toFiniteNumber(stock?.holding_amount);
   const avgCost = toFiniteNumber(stock?.avg_cost);
   const latestClose = toFiniteNumber(stock?.latestClose);
   const change1dPct = toFiniteNumber(stock?.change1dPct);
 
-  const totalCostNative =
+  // Cost basis in THB (avg_cost from sheet is already stored in THB)
+  const costThb =
     holdingAmount !== null && holdingAmount > 0 && avgCost !== null && avgCost >= 0
       ? holdingAmount * avgCost
       : null;
 
-  const marketValueNative =
+  // Market value in stock's trading currency
+  const marketValueLocal =
     holdingAmount !== null && holdingAmount > 0 && latestClose !== null
       ? holdingAmount * latestClose
       : null;
 
-  const totalCost = targetCurrency
-    ? convertAmount(totalCostNative, currency, targetCurrency, fxRates)
-    : totalCostNative;
+  // Real FX rate from portfolio_summary (null if unavailable — never hardcoded)
+  const fxRate = resolveFxRateToThb(currency, portfolioSummary);
+  const marketValueThb =
+    marketValueLocal !== null && fxRate !== null ? marketValueLocal * fxRate : null;
 
-  const marketValue = targetCurrency
-    ? convertAmount(marketValueNative, currency, targetCurrency, fxRates)
-    : marketValueNative;
-
-  const unrealizedPnl =
-    marketValue !== null && totalCost !== null ? marketValue - totalCost : null;
+  const unrealizedPnlThb =
+    marketValueThb !== null && costThb !== null ? marketValueThb - costThb : null;
 
   const roiPct =
-    unrealizedPnl !== null && totalCost !== null && totalCost > 0
-      ? (unrealizedPnl / totalCost) * 100
+    unrealizedPnlThb !== null && costThb !== null && costThb > 0
+      ? (unrealizedPnlThb / costThb) * 100
       : null;
 
   const peRatio = toFiniteNumber(stock?.pe_ratio);
@@ -164,7 +166,8 @@ function enrichPositionRow(stock, { isClosed = false, targetCurrency = null, fxR
     market: stock?.market ?? null,
     sector: stock?.sector?.trim() || 'ไม่ระบุกลุ่มอุตสาหกรรม',
     currency,
-    displayCurrency: targetCurrency ?? currency,
+    isForeignCurrency: currency !== 'THB' && currency !== 'UNKNOWN',
+    fxRate,
     isDr: Boolean(stock?.is_dr),
     isClosed,
     portfolioStatus: stock?.portfolio_status ?? null,
@@ -172,9 +175,10 @@ function enrichPositionRow(stock, { isClosed = false, targetCurrency = null, fxR
     avgCost,
     latestClose,
     change1dPct,
-    totalCost,
-    marketValue,
-    unrealizedPnl,
+    costThb,
+    marketValueLocal,
+    marketValueThb,
+    unrealizedPnlThb,
     roiPct,
     weightPct: null,
     isOverweight: false,
@@ -189,131 +193,71 @@ function enrichPositionRow(stock, { isClosed = false, targetCurrency = null, fxR
 }
 
 /**
- * Computes complete portfolio analytics from real Supabase stock items.
- * If `fxRates` (real DB rates) is not provided, calculations remain strictly grouped per currency
- * so multi-currency figures are never mixed with invented FX rates.
+ * Computes complete unified THB portfolio analytics using real Supabase `stocks`
+ * and real FX rates from `portfolioSummary` (`fx_hkd_thb`, `fx_usd_thb`).
  */
-export function buildPortfolioAnalytics(stocks, { selectedCurrency = null, fxRates = null } = {}) {
+export function buildPortfolioAnalytics(stocks, { portfolioSummary = null } = {}) {
   const safeStocks = Array.isArray(stocks) ? stocks : [];
 
   const rawHoldings = safeStocks.filter(isHoldingPosition);
   const rawClosed = safeStocks.filter(isClosedPosition);
 
-  // Summarize every currency bucket natively (no FX assumption)
-  const currencyMap = new Map();
-  for (const stock of rawHoldings) {
-    const cur = normalizeCurrencyCode(stock);
-    const row = enrichPositionRow(stock, { isClosed: false });
+  const fxHkdThb = toFiniteNumber(portfolioSummary?.fx_hkd_thb);
+  const fxUsdThb = toFiniteNumber(portfolioSummary?.fx_usd_thb);
 
-    if (!currencyMap.has(cur)) {
-      currencyMap.set(cur, {
-        currency: cur,
-        holdingCount: 0,
-        totalCost: 0,
-        hasAnyCost: false,
-        totalMarketValue: 0,
-        hasAnyValue: false,
-      });
+  const enrichedHoldings = rawHoldings.map((s) =>
+    enrichPositionRow(s, { isClosed: false, portfolioSummary })
+  );
+  const enrichedClosed = rawClosed.map((s) =>
+    enrichPositionRow(s, { isClosed: true, portfolioSummary })
+  );
+
+  let sumCostThb = 0;
+  let hasCostThb = false;
+  let sumMarketValueThb = 0;
+  let hasMarketValueThb = false;
+  let sumUnrealizedPnlThb = 0;
+  let hasUnrealizedPnlThb = false;
+  let sumCostForPnlThb = 0;
+  const missingFxCurrencySet = new Set();
+
+  for (const row of enrichedHoldings) {
+    if (row.costThb !== null) {
+      sumCostThb += row.costThb;
+      hasCostThb = true;
     }
-
-    const bucket = currencyMap.get(cur);
-    bucket.holdingCount += 1;
-    if (row.totalCost !== null) {
-      bucket.totalCost += row.totalCost;
-      bucket.hasAnyCost = true;
+    if (row.marketValueThb !== null) {
+      sumMarketValueThb += row.marketValueThb;
+      hasMarketValueThb = true;
+    } else if (row.marketValueLocal !== null && row.fxRate === null) {
+      missingFxCurrencySet.add(row.currency);
     }
-    if (row.marketValue !== null) {
-      bucket.totalMarketValue += row.marketValue;
-      bucket.hasAnyValue = true;
-    }
-  }
-
-  const currencySummaries = Array.from(currencyMap.values())
-    .map((b) => {
-      const totalCost = b.hasAnyCost ? b.totalCost : null;
-      const totalMarketValue = b.hasAnyValue ? b.totalMarketValue : null;
-      const unrealizedPnl =
-        totalMarketValue !== null && totalCost !== null ? totalMarketValue - totalCost : null;
-      const roiPct =
-        unrealizedPnl !== null && totalCost !== null && totalCost > 0
-          ? (unrealizedPnl / totalCost) * 100
-          : null;
-
-      return {
-        currency: b.currency,
-        holdingCount: b.holdingCount,
-        totalCost,
-        totalMarketValue,
-        unrealizedPnl,
-        roiPct,
-      };
-    })
-    .sort((a, b) => {
-      // Prioritize THB if present and equal count, otherwise sort by holdingCount then market value
-      if (b.holdingCount !== a.holdingCount) return b.holdingCount - a.holdingCount;
-      return (b.totalMarketValue ?? 0) - (a.totalMarketValue ?? 0);
-    });
-
-  const availableCurrencies = currencySummaries.map((c) => c.currency);
-  const hasMultipleCurrencies = availableCurrencies.length > 1;
-  const hasFxRates = Boolean(fxRates && Object.keys(fxRates).length > 0);
-
-  const activeCurrency =
-    selectedCurrency && availableCurrencies.includes(selectedCurrency)
-      ? selectedCurrency
-      : availableCurrencies[0] ?? null;
-
-  // Select holdings matching activeCurrency (or convert all to THB only if real fxRates are supplied)
-  const scopedHoldings = hasFxRates
-    ? rawHoldings.map((s) =>
-        enrichPositionRow(s, { isClosed: false, targetCurrency: 'THB', fxRates })
-      )
-    : rawHoldings
-        .filter((s) => !activeCurrency || normalizeCurrencyCode(s) === activeCurrency)
-        .map((s) => enrichPositionRow(s, { isClosed: false }));
-
-  const scopedClosed = hasFxRates
-    ? rawClosed.map((s) =>
-        enrichPositionRow(s, { isClosed: true, targetCurrency: 'THB', fxRates })
-      )
-    : rawClosed
-        .filter((s) => !activeCurrency || normalizeCurrencyCode(s) === activeCurrency)
-        .map((s) => enrichPositionRow(s, { isClosed: true }));
-
-  const summaryCurrency = hasFxRates ? 'THB' : activeCurrency;
-
-  let sumCost = 0;
-  let hasCost = false;
-  let sumMarketValue = 0;
-  let hasMarketValue = false;
-
-  for (const row of scopedHoldings) {
-    if (row.totalCost !== null) {
-      sumCost += row.totalCost;
-      hasCost = true;
-    }
-    if (row.marketValue !== null) {
-      sumMarketValue += row.marketValue;
-      hasMarketValue = true;
+    if (row.unrealizedPnlThb !== null) {
+      sumUnrealizedPnlThb += row.unrealizedPnlThb;
+      hasUnrealizedPnlThb = true;
+      if (row.costThb !== null) {
+        sumCostForPnlThb += row.costThb;
+      }
     }
   }
 
-  const totalCost = hasCost ? sumCost : null;
-  const totalMarketValue = hasMarketValue ? sumMarketValue : null;
-  const unrealizedPnl =
-    totalMarketValue !== null && totalCost !== null ? totalMarketValue - totalCost : null;
-  const roiPct =
-    unrealizedPnl !== null && totalCost !== null && totalCost > 0
-      ? (unrealizedPnl / totalCost) * 100
+  const totalCostThb = hasCostThb ? sumCostThb : null;
+  const totalMarketValueThb = hasMarketValueThb ? sumMarketValueThb : null;
+  const totalUnrealizedPnlThb = hasUnrealizedPnlThb ? sumUnrealizedPnlThb : null;
+  const totalRoiPct =
+    totalUnrealizedPnlThb !== null && sumCostForPnlThb > 0
+      ? (totalUnrealizedPnlThb / sumCostForPnlThb) * 100
       : null;
 
-  // Compute % weight per holding strictly within matching currency
+  // Compute % weight per holding in unified THB
   let overweightCount = 0;
-  const holdingRows = scopedHoldings
+  const holdingRows = enrichedHoldings
     .map((row) => {
       const weightPct =
-        row.marketValue !== null && totalMarketValue !== null && totalMarketValue > 0
-          ? (row.marketValue / totalMarketValue) * 100
+        row.marketValueThb !== null &&
+        totalMarketValueThb !== null &&
+        totalMarketValueThb > 0
+          ? (row.marketValueThb / totalMarketValueThb) * 100
           : null;
       const isOverweight = weightPct !== null && weightPct > CONCENTRATION_THRESHOLD_PCT;
       if (isOverweight) overweightCount += 1;
@@ -326,34 +270,34 @@ export function buildPortfolioAnalytics(stocks, { selectedCurrency = null, fxRat
     })
     .sort((a, b) => (b.weightPct ?? -1) - (a.weightPct ?? -1));
 
-  // Sector allocation grouped & sorted descending
+  // Sector allocation grouped & sorted descending in THB
   const sectorMap = new Map();
   for (const row of holdingRows) {
     const sectorName = row.sector;
     if (!sectorMap.has(sectorName)) {
       sectorMap.set(sectorName, {
         sector: sectorName,
-        marketValue: 0,
+        marketValueThb: 0,
         count: 0,
       });
     }
     const entry = sectorMap.get(sectorName);
     entry.count += 1;
-    if (row.marketValue !== null) {
-      entry.marketValue += row.marketValue;
+    if (row.marketValueThb !== null) {
+      entry.marketValueThb += row.marketValueThb;
     }
   }
 
   const sectorAllocation = Array.from(sectorMap.values())
-    .filter((item) => item.marketValue > 0)
+    .filter((item) => item.marketValueThb > 0)
     .map((item) => ({
       ...item,
       weightPct:
-        totalMarketValue !== null && totalMarketValue > 0
-          ? (item.marketValue / totalMarketValue) * 100
+        totalMarketValueThb !== null && totalMarketValueThb > 0
+          ? (item.marketValueThb / totalMarketValueThb) * 100
           : 0,
     }))
-    .sort((a, b) => b.marketValue - a.marketValue);
+    .sort((a, b) => b.marketValueThb - a.marketValueThb);
 
   const weightBarData = holdingRows
     .filter((row) => row.weightPct !== null)
@@ -362,30 +306,27 @@ export function buildPortfolioAnalytics(stocks, { selectedCurrency = null, fxRat
       symbol: row.symbol,
       market: row.market,
       weightPct: Number(row.weightPct.toFixed(2)),
-      marketValue: row.marketValue,
-      currency: row.displayCurrency,
+      marketValueThb: row.marketValueThb,
       isOverweight: row.isOverweight,
     }));
 
   return {
-    totalHoldingCountAllCurrencies: rawHoldings.length,
-    totalClosedCountAllCurrencies: rawClosed.length,
-    availableCurrencies,
-    activeCurrency: summaryCurrency,
-    hasMultipleCurrencies,
-    hasFxRates,
-    currencySummaries,
-    activeSummary: {
-      currency: summaryCurrency,
+    fxRates: {
+      fxHkdThb: fxHkdThb !== null && fxHkdThb > 0 ? fxHkdThb : null,
+      fxUsdThb: fxUsdThb !== null && fxUsdThb > 0 ? fxUsdThb : null,
+    },
+    missingFxCurrencies: Array.from(missingFxCurrencySet),
+    summary: {
       holdingCount: holdingRows.length,
-      totalCost,
-      totalMarketValue,
-      unrealizedPnl,
-      roiPct,
+      closedCount: enrichedClosed.length,
+      totalCostThb,
+      totalMarketValueThb,
+      totalUnrealizedPnlThb,
+      totalRoiPct,
       overweightCount,
     },
     holdingRows,
-    closedRows: scopedClosed,
+    closedRows: enrichedClosed,
     sectorAllocation,
     weightBarData,
   };

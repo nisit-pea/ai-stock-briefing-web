@@ -53,13 +53,6 @@ const SECTOR_COLORS = [
   '#64748B',
 ];
 
-function formatSignedPrice(value, currency) {
-  if (value === null || value === undefined || !Number.isFinite(value)) return '-';
-  const prefix = value > 0 ? '+' : value < 0 ? '-' : '';
-  const cur = currency === 'UNKNOWN' ? '' : currency;
-  return `${prefix}${formatPrice(Math.abs(value), cur)}`;
-}
-
 function formatThb(value) {
   const num = toFiniteNumber(value);
   if (num === null) return '-';
@@ -67,7 +60,23 @@ function formatThb(value) {
   return `${sign}฿${formatNumber(Math.abs(num), 2)}`;
 }
 
-function SectorTooltip({ active, payload, currency }) {
+function formatSignedThb(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  const sign = num > 0 ? '+' : num < 0 ? '-' : '';
+  return `${sign}฿${formatNumber(Math.abs(num), 2)}`;
+}
+
+function formatLocalMarketValue(value, currency) {
+  const num = toFiniteNumber(value);
+  if (num === null) return null;
+  const cur = String(currency ?? '').trim().toUpperCase();
+  if (!cur || cur === 'UNKNOWN') return formatNumber(num, 2);
+  const formatted = formatPrice(num, cur);
+  return formatted.endsWith(cur) ? formatted : `${formatted} ${cur}`;
+}
+
+function SectorTooltip({ active, payload }) {
   if (!active || !payload?.length) return null;
   const item = payload[0]?.payload;
   if (!item) return null;
@@ -79,7 +88,7 @@ function SectorTooltip({ active, payload, currency }) {
         <div className="flex items-center justify-between gap-4">
           <span className="text-[#64748B]">มูลค่า</span>
           <span className="font-semibold text-[#0F172A]">
-            {formatPrice(item.marketValue, currency === 'UNKNOWN' ? '' : currency)}
+            {formatThb(item.marketValueThb)}
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
@@ -128,7 +137,7 @@ function WeightTooltip({ active, payload }) {
         <div className="flex items-center justify-between gap-4">
           <span className="text-[#64748B]">มูลค่าตลาด</span>
           <span className="font-semibold text-[#0F172A]">
-            {formatPrice(item.marketValue, item.currency === 'UNKNOWN' ? '' : item.currency)}
+            {formatThb(item.marketValueThb)}
           </span>
         </div>
       </div>
@@ -195,7 +204,6 @@ export function PortfolioDetailModal({
   onClose,
   onSelectStock,
 }) {
-  const [selectedCurrency, setSelectedCurrency] = useState(null);
   const [tableFilter, setTableFilter] = useState('all'); // 'all' | 'overweight' | 'profit' | 'loss'
   const [showClosed, setShowClosed] = useState(false);
   const [showRealizedSection, setShowRealizedSection] = useState(false);
@@ -216,18 +224,14 @@ export function PortfolioDetailModal({
   }, [isOpen, onClose]);
 
   const analytics = useMemo(
-    () => buildPortfolioAnalytics(stocks, { selectedCurrency }),
-    [stocks, selectedCurrency]
+    () => buildPortfolioAnalytics(stocks, { portfolioSummary }),
+    [stocks, portfolioSummary]
   );
 
   const {
-    totalHoldingCountAllCurrencies,
-    availableCurrencies,
-    activeCurrency,
-    hasMultipleCurrencies,
-    hasFxRates,
-    currencySummaries,
-    activeSummary,
+    fxRates,
+    missingFxCurrencies,
+    summary,
     holdingRows,
     closedRows,
     sectorAllocation,
@@ -240,8 +244,8 @@ export function PortfolioDetailModal({
     let loss = 0;
     for (const row of holdingRows) {
       if (row.isOverweight) overweight += 1;
-      if (row.unrealizedPnl !== null && row.unrealizedPnl > 0) profit += 1;
-      if (row.unrealizedPnl !== null && row.unrealizedPnl < 0) loss += 1;
+      if (row.unrealizedPnlThb !== null && row.unrealizedPnlThb > 0) profit += 1;
+      if (row.unrealizedPnlThb !== null && row.unrealizedPnlThb < 0) loss += 1;
     }
     return {
       all: holdingRows.length,
@@ -254,8 +258,8 @@ export function PortfolioDetailModal({
   const displayedRows = useMemo(() => {
     const filteredHoldings = holdingRows.filter((row) => {
       if (tableFilter === 'overweight') return row.isOverweight;
-      if (tableFilter === 'profit') return row.unrealizedPnl !== null && row.unrealizedPnl > 0;
-      if (tableFilter === 'loss') return row.unrealizedPnl !== null && row.unrealizedPnl < 0;
+      if (tableFilter === 'profit') return row.unrealizedPnlThb !== null && row.unrealizedPnlThb > 0;
+      if (tableFilter === 'loss') return row.unrealizedPnlThb !== null && row.unrealizedPnlThb < 0;
       return true;
     });
 
@@ -270,22 +274,25 @@ export function PortfolioDetailModal({
     return Math.max(12, Math.ceil((maxVal + 2) / 5) * 5);
   }, [weightBarData]);
 
-  const otherCurrencySummaries = useMemo(
-    () => currencySummaries.filter((c) => c.currency !== activeCurrency),
-    [currencySummaries, activeCurrency]
-  );
-
   if (!isOpen) return null;
 
-  const displayCur = activeCurrency === 'UNKNOWN' ? '' : activeCurrency ?? '';
   const pnlTone =
-    activeSummary.unrealizedPnl === null
+    summary.totalUnrealizedPnlThb === null
       ? 'text-[#94A3B8]'
-      : activeSummary.unrealizedPnl > 0
+      : summary.totalUnrealizedPnlThb > 0
         ? 'text-[#047857]'
-        : activeSummary.unrealizedPnl < 0
+        : summary.totalUnrealizedPnlThb < 0
           ? 'text-[#BE123C]'
           : 'text-[#0F172A]';
+
+  const fxParts = [];
+  if (fxRates.fxUsdThb !== null) {
+    fxParts.push(`1 USD = ${formatNumber(fxRates.fxUsdThb, 2)} ฿`);
+  }
+  if (fxRates.fxHkdThb !== null) {
+    fxParts.push(`1 HKD = ${formatNumber(fxRates.fxHkdThb, 2)} ฿`);
+  }
+  const fxBadgeText = fxParts.length > 0 ? `FX: ${fxParts.join(' | ')}` : null;
 
   const barChartHeight = Math.max(220, weightBarData.length * 32 + 32);
 
@@ -342,41 +349,28 @@ export function PortfolioDetailModal({
                 Portfolio Detail
               </h2>
               <span className="inline-flex items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1] tabular-nums">
-                Holding {totalHoldingCountAllCurrencies} หลักทรัพย์
+                Holding {summary.holdingCount} หลักทรัพย์
               </span>
-              {activeSummary.overweightCount > 0 && (
+              {summary.overweightCount > 0 && (
                 <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-2.5 py-0.5 text-[11px] font-semibold text-[#BE123C] tabular-nums">
                   <AlertTriangle className="h-3 w-3" />
-                  เกินเกณฑ์ 10% ({activeSummary.overweightCount})
+                  เกินเกณฑ์ 10% ({summary.overweightCount})
+                </span>
+              )}
+              {fxBadgeText && (
+                <span className="inline-flex items-center rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-[#475569] tabular-nums">
+                  {fxBadgeText}
                 </span>
               )}
             </div>
 
-            {hasMultipleCurrencies && !hasFxRates && (
-              <div className="mt-2 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-1 text-[11px] text-[#64748B]">
-                  <Info className="h-3.5 w-3.5 text-[#0284C7]" />
-                  <span>แสดงแยกตามสกุลเงิน (ยังไม่มีตารางอัตราแลกเปลี่ยน FX ในฐานข้อมูล):</span>
+            {missingFxCurrencies.length > 0 && (
+              <div className="mt-2 inline-flex items-center gap-1.5 text-[11px] text-[#B45309]">
+                <Info className="h-3.5 w-3.5 shrink-0" />
+                <span>
+                  ยังไม่พบอัตราแลกเปลี่ยนใน `portfolio_summary` สำหรับสกุลเงิน:{' '}
+                  {missingFxCurrencies.join(', ')} (แสดงค่าเป็น &quot;-&quot; ตามจริง)
                 </span>
-                <div role="group" aria-label="เลือกสกุลเงินพอร์ต" className="inline-flex flex-wrap gap-1">
-                  {availableCurrencies.map((cur) => {
-                    const active = cur === activeCurrency;
-                    return (
-                      <button
-                        key={cur}
-                        type="button"
-                        onClick={() => setSelectedCurrency(cur)}
-                        className={`cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] font-semibold transition-colors ${
-                          active
-                            ? 'border-[#0284C7] bg-[#0284C7] text-white'
-                            : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#475569] hover:border-[#CBD5E1] hover:text-[#0F172A]'
-                        }`}
-                      >
-                        {cur}
-                      </button>
-                    );
-                  })}
-                </div>
               </div>
             )}
           </div>
@@ -409,9 +403,7 @@ export function PortfolioDetailModal({
                 </span>
               </div>
               <div className="mt-2.5 text-right font-display text-2xl font-semibold tracking-tight text-[#0F172A] tabular-nums">
-                {activeSummary.totalCost !== null
-                  ? formatPrice(activeSummary.totalCost, displayCur)
-                  : '-'}
+                {formatThb(summary.totalCostThb)}
               </div>
               <div className="mt-2.5 flex items-center justify-between border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B] tabular-nums">
                 <span>เงินสดคงเหลือ</span>
@@ -430,30 +422,13 @@ export function PortfolioDetailModal({
                 </span>
               </div>
               <div className="mt-2.5 text-right font-display text-2xl font-semibold tracking-tight text-[#0F172A] tabular-nums">
-                {activeSummary.totalMarketValue !== null
-                  ? formatPrice(activeSummary.totalMarketValue, displayCur)
-                  : '-'}
+                {formatThb(summary.totalMarketValueThb)}
               </div>
-              <div className="mt-2.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B] tabular-nums">
-                {otherCurrencySummaries.length > 0 ? (
-                  <div className="flex flex-wrap items-center justify-end gap-x-2 gap-y-0.5">
-                    <span className="text-[#94A3B8]">สกุลอื่น:</span>
-                    {otherCurrencySummaries.map((c) => (
-                      <span key={c.currency} className="font-medium text-[#475569]">
-                        {c.totalMarketValue !== null
-                          ? formatPrice(c.totalMarketValue, c.currency === 'UNKNOWN' ? '' : c.currency)
-                          : '-'}
-                      </span>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="flex items-center justify-between">
-                    <span>หลักทรัพย์ที่ถือครอง</span>
-                    <span className="font-semibold text-[#0F172A]">
-                      {activeSummary.holdingCount} ตัว ({activeCurrency ?? '-'})
-                    </span>
-                  </div>
-                )}
+              <div className="mt-2.5 flex items-center justify-between border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B] tabular-nums">
+                <span>หลักทรัพย์ที่ถือครอง</span>
+                <span className="font-semibold text-[#0F172A]">
+                  {summary.holdingCount} ตัว (THB)
+                </span>
               </div>
             </div>
 
@@ -465,12 +440,12 @@ export function PortfolioDetailModal({
                 </span>
                 <span
                   className={`flex h-7 w-7 items-center justify-center rounded border ${
-                    activeSummary.unrealizedPnl !== null && activeSummary.unrealizedPnl < 0
+                    summary.totalUnrealizedPnlThb !== null && summary.totalUnrealizedPnlThb < 0
                       ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#F43F5E]'
                       : 'border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981]'
                   }`}
                 >
-                  {activeSummary.unrealizedPnl !== null && activeSummary.unrealizedPnl < 0 ? (
+                  {summary.totalUnrealizedPnlThb !== null && summary.totalUnrealizedPnlThb < 0 ? (
                     <TrendingDown className="h-3.5 w-3.5" />
                   ) : (
                     <TrendingUp className="h-3.5 w-3.5" />
@@ -480,11 +455,11 @@ export function PortfolioDetailModal({
               <div
                 className={`mt-2.5 text-right font-display text-2xl font-semibold tracking-tight tabular-nums ${pnlTone}`}
               >
-                {formatSignedPrice(activeSummary.unrealizedPnl, activeCurrency)}
+                {formatSignedThb(summary.totalUnrealizedPnlThb)}
               </div>
               <div className="mt-2.5 flex items-center justify-between border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
                 <span>ROI %</span>
-                <DeltaPill valuePct={activeSummary.roiPct} size="sm" />
+                <DeltaPill valuePct={summary.totalRoiPct} size="sm" />
               </div>
             </div>
 
@@ -533,11 +508,9 @@ export function PortfolioDetailModal({
                     สัดส่วนตามกลุ่มอุตสาหกรรม (Sector Allocation)
                   </h3>
                 </div>
-                {activeCurrency && (
-                  <span className="rounded bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
-                    {activeCurrency}
-                  </span>
-                )}
+                <span className="rounded bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+                  THB
+                </span>
               </div>
 
               {sectorAllocation.length === 0 ? (
@@ -554,7 +527,7 @@ export function PortfolioDetailModal({
                       <PieChart>
                         <Pie
                           data={sectorAllocation}
-                          dataKey="marketValue"
+                          dataKey="marketValueThb"
                           nameKey="sector"
                           cx="50%"
                           cy="50%"
@@ -572,7 +545,7 @@ export function PortfolioDetailModal({
                             />
                           ))}
                         </Pie>
-                        <Tooltip content={<SectorTooltip currency={activeCurrency} />} />
+                        <Tooltip content={<SectorTooltip />} />
                       </PieChart>
                     </ResponsiveContainer>
                   </div>
@@ -780,13 +753,16 @@ export function PortfolioDetailModal({
                   </thead>
                   <tbody className="divide-y divide-[#F1F5F9] text-xs">
                     {displayedRows.map((row) => {
-                      const rowCur = row.displayCurrency === 'UNKNOWN' ? '' : row.displayCurrency;
+                      const localCur = row.currency === 'UNKNOWN' ? '' : row.currency;
+                      const localMarketValueText = row.isForeignCurrency
+                        ? formatLocalMarketValue(row.marketValueLocal, row.currency)
+                        : null;
                       const pnlColor =
-                        row.unrealizedPnl === null
+                        row.unrealizedPnlThb === null
                           ? 'text-[#94A3B8]'
-                          : row.unrealizedPnl > 0
+                          : row.unrealizedPnlThb > 0
                             ? 'text-[#047857]'
-                            : row.unrealizedPnl < 0
+                            : row.unrealizedPnlThb < 0
                               ? 'text-[#BE123C]'
                               : 'text-[#475569]';
 
@@ -832,35 +808,42 @@ export function PortfolioDetailModal({
                               : '-'}
                           </td>
 
-                          {/* 3. Avg Cost / Total Cost */}
+                          {/* 3. Avg Cost / Total Cost (THB) */}
                           <td className="px-3 py-3 text-right align-top tabular-nums">
                             <div className="font-medium text-[#0F172A]">
-                              {row.avgCost !== null ? formatPrice(row.avgCost, rowCur) : '-'}
+                              {formatThb(row.avgCost)}
                             </div>
                             <div className="mt-0.5 text-[11px] text-[#64748B]">
-                              {row.totalCost !== null ? formatPrice(row.totalCost, rowCur) : '-'}
+                              {formatThb(row.costThb)}
                             </div>
                           </td>
 
-                          {/* 4. Latest Close + 1D % */}
+                          {/* 4. Latest Close + 1D % (Local trading currency) */}
                           <td className="px-3 py-3 text-right align-top tabular-nums">
                             <div className="font-semibold text-[#0F172A]">
-                              {row.latestClose !== null ? formatPrice(row.latestClose, rowCur) : '-'}
+                              {row.latestClose !== null ? formatPrice(row.latestClose, localCur) : '-'}
                             </div>
                             <div className="mt-1 flex justify-end">
                               <DeltaPill valuePct={row.change1dPct} size="sm" />
                             </div>
                           </td>
 
-                          {/* 5. Market Value */}
-                          <td className="px-3 py-3 text-right align-top font-semibold text-[#0F172A] tabular-nums">
-                            {row.marketValue !== null ? formatPrice(row.marketValue, rowCur) : '-'}
+                          {/* 5. Market Value (THB + Local Currency subtitle for HKD/USD) */}
+                          <td className="px-3 py-3 text-right align-top tabular-nums">
+                            <div className="font-semibold text-[#0F172A]">
+                              {formatThb(row.marketValueThb)}
+                            </div>
+                            {localMarketValueText && (
+                              <div className="mt-0.5 text-[11px] font-normal text-[#64748B]">
+                                {localMarketValueText}
+                              </div>
+                            )}
                           </td>
 
-                          {/* 6. Unrealized P&L + ROI % */}
+                          {/* 6. Unrealized P&L (THB) + ROI % */}
                           <td className="px-3 py-3 text-right align-top tabular-nums">
                             <div className={`font-semibold ${pnlColor}`}>
-                              {formatSignedPrice(row.unrealizedPnl, row.displayCurrency)}
+                              {formatSignedThb(row.unrealizedPnlThb)}
                             </div>
                             <div className={`mt-0.5 text-[11px] font-semibold ${pnlColor}`}>
                               {row.roiPct !== null ? formatPercent(row.roiPct) : '-'}
@@ -901,7 +884,7 @@ export function PortfolioDetailModal({
                           <td className="px-3 py-3 text-right align-top">
                             <TargetRangeCell
                               targetRange={row.targetRange}
-                              currency={row.displayCurrency}
+                              currency={row.currency}
                             />
                           </td>
 

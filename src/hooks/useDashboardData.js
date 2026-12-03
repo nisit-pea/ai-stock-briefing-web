@@ -84,7 +84,7 @@ export function useDashboardData(session, briefingType) {
           supabase
             .from('portfolio_summary')
             .select(
-              'id, realized_dividend_thb, tax_refund_thb, realized_cg_thb, total_realized_thb, updated_at'
+              'id, realized_dividend_thb, tax_refund_thb, realized_cg_thb, total_realized_thb, fx_hkd_thb, fx_usd_thb, total_cost_thb, total_value_thb, unrealized_pnl_thb, updated_at'
             )
             .eq('id', 'main')
             .maybeSingle(),
@@ -107,6 +107,11 @@ export function useDashboardData(session, briefingType) {
               tax_refund_thb: toFiniteNumber(rawPortfolioSummary?.tax_refund_thb),
               realized_cg_thb: toFiniteNumber(rawPortfolioSummary?.realized_cg_thb),
               total_realized_thb: toFiniteNumber(rawPortfolioSummary?.total_realized_thb),
+              fx_hkd_thb: toFiniteNumber(rawPortfolioSummary?.fx_hkd_thb),
+              fx_usd_thb: toFiniteNumber(rawPortfolioSummary?.fx_usd_thb),
+              total_cost_thb: toFiniteNumber(rawPortfolioSummary?.total_cost_thb),
+              total_value_thb: toFiniteNumber(rawPortfolioSummary?.total_value_thb),
+              unrealized_pnl_thb: toFiniteNumber(rawPortfolioSummary?.unrealized_pnl_thb),
               updated_at: rawPortfolioSummary?.updated_at ?? null,
             }
           : null;
