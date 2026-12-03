@@ -13,6 +13,7 @@ export function KpiRow({
   briefingType,
   portfolioTotalsByCurrency,
   setIndexData,
+  onOpenPortfolioDetail,
 }) {
   const totalTracked = stocks.length;
   const uniqueMarkets = new Set(
@@ -91,16 +92,28 @@ export function KpiRow({
       </div>
 
       {/* KPI 3: มูลค่าพอร์ตรวม */}
-      <div className="card-executive flex flex-col justify-between p-5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
+      <button
+        type="button"
+        onClick={onOpenPortfolioDetail}
+        disabled={!onOpenPortfolioDetail}
+        className="card-executive group flex w-full cursor-pointer flex-col justify-between p-5 text-left transition-colors hover:border-[#0284C7] hover:bg-[#F8FAFC]/60 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-default"
+      >
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B] group-hover:text-[#0284C7]">
             มูลค่าพอร์ตรวม
           </span>
-          <span className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7]">
-            <Briefcase className="h-3.5 w-3.5" />
-          </span>
+          <div className="flex items-center gap-1.5">
+            {onOpenPortfolioDetail && (
+              <span className="inline-flex items-center rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2 py-0.5 text-[10px] font-semibold text-[#0284C7] transition-colors group-hover:bg-[#0284C7] group-hover:text-white">
+                ดูรายละเอียดพอร์ต ↗
+              </span>
+            )}
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7] transition-colors group-hover:border-[#BAE6FD] group-hover:bg-[#E0F2FE]">
+              <Briefcase className="h-3.5 w-3.5" />
+            </span>
+          </div>
         </div>
-        <div className="mt-3">
+        <div className="mt-3 w-full">
           {primaryPortfolio ? (
             <div className="font-display truncate text-[26px] font-semibold leading-8 tracking-tight text-[#0F172A] tabular-nums">
               {formatPrice(
@@ -114,7 +127,7 @@ export function KpiRow({
             </div>
           )}
         </div>
-        <div className="mt-3 border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
+        <div className="mt-3 w-full border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
           {primaryPortfolio ? (
             extraPortfolios.length > 0 ? (
               <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
@@ -135,7 +148,7 @@ export function KpiRow({
             <span>ยังไม่มีข้อมูลจำนวนหุ้นที่ถือครองในฐานข้อมูล</span>
           )}
         </div>
-      </div>
+      </button>
 
       {/* KPI 4: ดัชนี SET Index */}
       <div className="card-executive flex flex-col justify-between p-5">

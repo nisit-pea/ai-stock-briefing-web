@@ -11,6 +11,7 @@ import { PriceChartSection } from './components/PriceChartSection';
 import { HighlightsSection } from './components/HighlightsSection';
 import { BriefingModal } from './components/BriefingModal';
 import { StockDetailView } from './components/StockDetailView';
+import { PortfolioDetailModal } from './components/PortfolioDetailModal';
 
 function DashboardSkeleton() {
   return (
@@ -47,6 +48,7 @@ function Dashboard({ session }) {
   const [hideNoMajorNews, setHideNoMajorNews] = useState(false);
   const [selectedTickerId, setSelectedTickerId] = useState(null);
   const [selectedDetailTicker, setSelectedDetailTicker] = useState(null);
+  const [showPortfolioDetail, setShowPortfolioDetail] = useState(false);
   const [modalStockId, setModalStockId] = useState(null);
 
   const {
@@ -135,6 +137,14 @@ function Dashboard({ session }) {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
+  const handleSelectPortfolioStock = (stock) => {
+    if (!stock?.id) return;
+    setShowPortfolioDetail(false);
+    setSelectedDetailTicker(null);
+    setSelectedTickerId(stock.id);
+    setModalStockId(stock.id);
+  };
+
   const handleSignOut = async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -170,6 +180,7 @@ function Dashboard({ session }) {
               onHideNoMajorNewsChange={setHideNoMajorNews}
               totalCount={stocks.length}
               filteredCount={filteredStocks.length}
+              onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
             />
 
             {/* Error Alert */}
@@ -204,6 +215,7 @@ function Dashboard({ session }) {
                   briefingType={briefingType}
                   portfolioTotalsByCurrency={portfolioTotalsByCurrency}
                   setIndexData={setIndexData}
+                  onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
                 />
 
                 {/* Row 2: 120-Day Close Price Line Chart (Recharts) */}
@@ -231,6 +243,14 @@ function Dashboard({ session }) {
 
       {/* Full Briefing Detail Modal */}
       <BriefingModal stock={modalStock} onClose={() => setModalStockId(null)} />
+
+      {/* Portfolio Detail Modal */}
+      <PortfolioDetailModal
+        isOpen={showPortfolioDetail}
+        stocks={stocks}
+        onClose={() => setShowPortfolioDetail(false)}
+        onSelectStock={handleSelectPortfolioStock}
+      />
     </div>
   );
 }

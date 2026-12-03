@@ -1,4 +1,4 @@
-import { EyeOff, Search, X } from 'lucide-react';
+import { Briefcase, EyeOff, Search, X } from 'lucide-react';
 import { MARKET_FILTERS } from '../lib/formatters';
 
 export function FilterBar({
@@ -12,6 +12,7 @@ export function FilterBar({
   onHideNoMajorNewsChange,
   totalCount,
   filteredCount,
+  onOpenPortfolioDetail,
 }) {
   return (
     <section
@@ -68,6 +69,18 @@ export function FilterBar({
             );
           })}
         </div>
+
+        {/* Portfolio Detail Shortcut Button */}
+        {onOpenPortfolioDetail && (
+          <button
+            type="button"
+            onClick={onOpenPortfolioDetail}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#BAE6FD] bg-[#E0F2FE] px-3 py-1.5 text-xs font-semibold text-[#0369A1] transition-colors hover:border-[#0284C7] hover:bg-[#0284C7] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1"
+          >
+            <Briefcase className="h-3.5 w-3.5" />
+            <span>Portfolio Detail</span>
+          </button>
+        )}
       </div>
 
       {/* Right: Search + Hide No Major News Toggle */}
