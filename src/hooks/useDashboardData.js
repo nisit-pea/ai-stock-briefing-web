@@ -65,7 +65,7 @@ export function useDashboardData(session, briefingType) {
           supabase
             .from('watchlist_tickers')
             .select(
-              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, target_upside, target_downside, dividend_yield, pe_ratio, pbv_ratio, market_cap, portfolio_status, is_active, updated_at'
+              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, target_upside, target_downside, dividend_yield, pe_ratio, pbv_ratio, market_cap, valuation_currency, valuation_source, valuation_updated_at, portfolio_status, is_active, updated_at'
             )
             .order('symbol', { ascending: true }),
           supabase
@@ -191,6 +191,9 @@ export function useDashboardData(session, briefingType) {
           const peRatio = toFiniteNumber(ticker?.pe_ratio);
           const pbvRatio = toFiniteNumber(ticker?.pbv_ratio);
           const marketCap = toFiniteNumber(ticker?.market_cap);
+          const valuationCurrency = ticker?.valuation_currency ?? null;
+          const valuationSource = ticker?.valuation_source ?? null;
+          const valuationUpdatedAt = ticker?.valuation_updated_at ?? null;
           const briefing = latestBriefingByTickerId.get(ticker.id) ?? null;
           const keyDevelopments = normalizeKeyDevelopments(briefing?.key_developments_json);
           const materialNews = hasMaterialNews(briefing);
@@ -211,6 +214,9 @@ export function useDashboardData(session, briefingType) {
             pe_ratio: peRatio,
             pbv_ratio: pbvRatio,
             market_cap: marketCap,
+            valuation_currency: valuationCurrency,
+            valuation_source: valuationSource,
+            valuation_updated_at: valuationUpdatedAt,
             priceHistory: history,
             latestClose,
             latestTradeDate: latestPriceObj?.trade_date ?? null,

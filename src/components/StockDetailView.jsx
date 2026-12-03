@@ -29,7 +29,7 @@ const MAX_BRIEFING_HISTORY = 30;
 
 function formatMarketCap(value, currency) {
   const num = toFiniteNumber(value);
-  if (num === null || num <= 0) return '—';
+  if (num === null || num <= 0) return '-';
 
   let formatted;
   if (num >= 1e12) {
@@ -45,16 +45,18 @@ function formatMarketCap(value, currency) {
   }
 
   const cur = String(currency ?? '').trim().toUpperCase();
-  const prefixMap = {
-    USD: '$',
-    THB: '฿',
-    HKD: 'HK$',
-    JPY: '¥',
-    EUR: '€',
-    GBP: '£',
-  };
-  const prefix = prefixMap[cur];
-  return prefix ? `${prefix}${formatted}` : cur ? `${formatted} ${cur}` : formatted;
+  return cur ? `${formatted} ${cur}` : formatted;
+}
+
+function formatShortUpdatedDate(isoString) {
+  if (!isoString) return null;
+  const date = new Date(isoString);
+  if (Number.isNaN(date.getTime())) return null;
+  return new Intl.DateTimeFormat('th-TH', {
+    year: '2-digit',
+    month: 'short',
+    day: '2-digit',
+  }).format(date);
 }
 
 export function StockDetailView({ stock, onBack }) {
@@ -111,6 +113,9 @@ export function StockDetailView({ stock, onBack }) {
   const pbvRatio = toFiniteNumber(stock?.pbv_ratio);
   const dividendYield = toFiniteNumber(stock?.dividend_yield);
   const marketCap = toFiniteNumber(stock?.market_cap);
+  const valuationCurrency = stock?.valuation_currency ?? stock?.currency ?? null;
+  const isUnderlyingValuation = stock?.valuation_source === 'yahoo_finance_underlying';
+  const valuationUpdatedText = formatShortUpdatedDate(stock?.valuation_updated_at ?? null);
 
   const rawUpside = toFiniteNumber(stock?.target_upside);
   const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
@@ -187,11 +192,23 @@ export function StockDetailView({ stock, onBack }) {
 
       {/* Row 2: Financial Statistics & Portfolio Position Grid (2-4 Columns) */}
       <section aria-label="สถิติทางการเงินและข้อมูลพอร์ต" className="card-executive p-5 sm:p-6">
-        <div className="mb-4 flex items-center gap-2 border-b border-[#F1F5F9] pb-3">
-          <BarChart3 className="h-4 w-4 text-[#0284C7]" />
-          <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A]">
-            สถิติทางการเงินและข้อมูลพอร์ต
-          </h2>
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3">
+          <div className="flex flex-wrap items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#0284C7]" />
+            <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A]">
+              สถิติทางการเงินและข้อมูลพอร์ต
+            </h2>
+            {isUnderlyingValuation && (
+              <span className="inline-flex items-center rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1]">
+                อ้างอิงหุ้นแม่
+              </span>
+            )}
+          </div>
+          {valuationUpdatedText && (
+            <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
+              อัปเดต Valuation: {valuationUpdatedText}
+            </span>
+          )}
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -218,7 +235,7 @@ export function StockDetailView({ stock, onBack }) {
               Market Cap
             </p>
             <p className="mt-1 text-sm font-semibold text-[#0F172A]">
-              {formatMarketCap(marketCap, stock.currency)}
+              {formatMarketCap(marketCap, valuationCurrency)}
             </p>
           </div>
 
@@ -227,7 +244,7 @@ export function StockDetailView({ stock, onBack }) {
               P/E
             </p>
             <p className="mt-1 text-sm font-semibold text-[#0F172A]">
-              {peRatio !== null ? `${formatNumber(peRatio, 2)}x` : '—'}
+              {peRatio !== null ? `${formatNumber(peRatio, 2)}x` : '-'}
             </p>
           </div>
 
@@ -236,7 +253,7 @@ export function StockDetailView({ stock, onBack }) {
               P/BV
             </p>
             <p className="mt-1 text-sm font-semibold text-[#0F172A]">
-              {pbvRatio !== null ? `${formatNumber(pbvRatio, 2)}x` : '—'}
+              {pbvRatio !== null ? `${formatNumber(pbvRatio, 2)}x` : '-'}
             </p>
           </div>
 
@@ -245,7 +262,7 @@ export function StockDetailView({ stock, onBack }) {
               Dividend %
             </p>
             <p className="mt-1 text-sm font-semibold text-[#0F172A]">
-              {dividendYield !== null ? `${formatNumber(dividendYield, 2)}%` : '—'}
+              {dividendYield !== null ? `${formatNumber(dividendYield, 2)}%` : '-'}
             </p>
           </div>
 
