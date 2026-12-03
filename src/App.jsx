@@ -5,6 +5,7 @@ import { toFiniteNumber } from './lib/formatters';
 import { useDashboardData } from './hooks/useDashboardData';
 import { LoginView } from './components/LoginView';
 import { Header } from './components/Header';
+import { GlobalMarketIndexStrip } from './components/GlobalMarketIndexStrip';
 import { FilterBar } from './components/FilterBar';
 import { KpiRow } from './components/KpiRow';
 import { PriceChartSection } from './components/PriceChartSection';
@@ -66,10 +67,19 @@ function Dashboard({ session }) {
   // Filter stocks by market, search query, and "hide no major news" toggle
   const filteredStocks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
+    const selectedLower = String(selectedMarket ?? 'ALL').trim().toLowerCase();
     return stocks.filter((stock) => {
-      if (selectedMarket !== 'ALL') {
-        const marketVal = String(stock?.market ?? '').trim();
-        if (marketVal.toLowerCase() !== selectedMarket.toLowerCase()) {
+      if (selectedLower !== 'all') {
+        const marketVal = String(stock?.market ?? '').trim().toLowerCase();
+        if (selectedLower === 'th') {
+          if (marketVal !== 'set' && marketVal !== 'mai') {
+            return false;
+          }
+        } else if (selectedLower === 'jp') {
+          if (marketVal !== 'tse' && marketVal !== 'jp') {
+            return false;
+          }
+        } else if (marketVal !== selectedLower) {
           return false;
         }
       }
@@ -146,6 +156,24 @@ function Dashboard({ session }) {
     setModalStockId(stock.id);
   };
 
+  const handleSelectIndexMarket = (marketCode) => {
+    const normalized = String(marketCode ?? 'ALL').trim().toUpperCase();
+    if (normalized === 'ALL') {
+      setSelectedMarket('ALL');
+      return;
+    }
+    if (normalized === 'SET' || normalized === 'TH') {
+      setSelectedMarket((prev) => {
+        const prevUpper = String(prev ?? '').trim().toUpperCase();
+        return prevUpper === 'TH' || prevUpper === 'SET' || prevUpper === 'MAI' ? 'ALL' : 'TH';
+      });
+      return;
+    }
+    setSelectedMarket((prev) =>
+      String(prev ?? '').trim().toUpperCase() === normalized ? 'ALL' : marketCode
+    );
+  };
+
   const handleSignOut = async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -169,6 +197,13 @@ function Dashboard({ session }) {
           />
         ) : (
           <>
+            {/* Global Market Indices Strip */}
+            <GlobalMarketIndexStrip
+              marketIndices={portfolioSummary?.market_indices ?? null}
+              selectedMarketFilter={selectedMarket}
+              onSelectMarketFilter={handleSelectIndexMarket}
+            />
+
             {/* Filter Bar */}
             <FilterBar
               briefingType={briefingType}
@@ -215,7 +250,7 @@ function Dashboard({ session }) {
                   filteredStocks={filteredStocks}
                   briefingType={briefingType}
                   portfolioTotalsByCurrency={portfolioTotalsByCurrency}
-                  setIndexData={setIndexData}
+                  portfolioSummary={portfolioSummary}
                   onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
                 />
 

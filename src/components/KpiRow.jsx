@@ -1,18 +1,34 @@
-import { BarChart2, Briefcase, Layers, Newspaper } from 'lucide-react';
+import { useMemo } from 'react';
+import { Briefcase, Layers, Newspaper, TrendingDown, TrendingUp } from 'lucide-react';
 import {
-  formatDateTH,
   formatNumber,
+  formatPercent,
   formatPrice,
   getSentimentMeta,
+  toFiniteNumber,
 } from '../lib/formatters';
-import { DeltaPill } from './Badges';
+import { buildPortfolioAnalytics } from '../utils/portfolioCalculations';
+
+function formatThb(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  const sign = num < 0 ? '-' : '';
+  return `${sign}฿${formatNumber(Math.abs(num), 2)}`;
+}
+
+function formatSignedThb(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  const sign = num > 0 ? '+' : num < 0 ? '-' : '';
+  return `${sign}฿${formatNumber(Math.abs(num), 2)}`;
+}
 
 export function KpiRow({
   stocks,
   filteredStocks,
   briefingType,
   portfolioTotalsByCurrency,
-  setIndexData,
+  portfolioSummary = null,
   onOpenPortfolioDetail,
 }) {
   const totalTracked = stocks.length;
@@ -36,7 +52,25 @@ export function KpiRow({
   const primaryPortfolio = portfolioTotalsByCurrency?.[0] ?? null;
   const extraPortfolios = portfolioTotalsByCurrency?.slice(1) ?? [];
 
-  const hasSetIndex = Boolean(setIndexData && setIndexData.latestClose !== null);
+  const portfolioAnalytics = useMemo(
+    () => buildPortfolioAnalytics(stocks, { portfolioSummary }),
+    [stocks, portfolioSummary]
+  );
+
+  const hasMissingFx = (portfolioAnalytics?.missingFxCurrencies?.length ?? 0) > 0;
+  const unrealizedPnlThb = hasMissingFx
+    ? null
+    : toFiniteNumber(portfolioAnalytics?.summary?.totalUnrealizedPnlThb);
+  const roiPct = hasMissingFx ? null : toFiniteNumber(portfolioAnalytics?.summary?.totalRoiPct);
+  const totalCostThb = toFiniteNumber(portfolioAnalytics?.summary?.totalCostThb);
+
+  const pnlColorClass =
+    unrealizedPnlThb === null
+      ? 'text-[#94A3B8]'
+      : unrealizedPnlThb >= 0
+        ? 'text-[#10B981]'
+        : 'text-[#F43F5E]';
+  const PnlIcon = unrealizedPnlThb !== null && unrealizedPnlThb < 0 ? TrendingDown : TrendingUp;
 
   return (
     <section aria-label="สรุปตัวชี้วัดหลัก" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -150,43 +184,58 @@ export function KpiRow({
         </div>
       </button>
 
-      {/* KPI 4: ดัชนี SET Index */}
-      <div className="card-executive flex flex-col justify-between p-5">
-        <div className="flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
-            ดัชนี SET Index
+      {/* KPI 4: กำไร/ขาดทุนพอร์ต (Unrealized P&L) */}
+      <button
+        type="button"
+        onClick={onOpenPortfolioDetail}
+        disabled={!onOpenPortfolioDetail}
+        className="card-executive group flex w-full cursor-pointer flex-col justify-between p-5 text-left transition-colors hover:border-[#0284C7] hover:bg-[#F8FAFC]/60 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-default"
+      >
+        <div className="flex w-full items-center justify-between gap-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B] group-hover:text-[#0284C7]">
+            กำไร/ขาดทุนพอร์ต (Unrealized P&L)
           </span>
-          <span className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7]">
-            <BarChart2 className="h-3.5 w-3.5" />
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#0284C7] transition-colors group-hover:border-[#BAE6FD] group-hover:bg-[#E0F2FE]">
+            <PnlIcon className="h-3.5 w-3.5" />
           </span>
         </div>
-        <div className="mt-3 flex items-center justify-between gap-2">
-          {hasSetIndex ? (
-            <>
-              <span className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#0F172A] tabular-nums">
-                {formatNumber(setIndexData.latestClose, 2)}
+        <div className="mt-3 w-full">
+          <div
+            className={`font-display truncate text-[26px] font-semibold leading-8 tracking-tight tabular-nums ${pnlColorClass}`}
+          >
+            {unrealizedPnlThb !== null ? formatSignedThb(unrealizedPnlThb) : '-'}
+          </div>
+        </div>
+        <div className="mt-3 w-full border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
+          {roiPct !== null || totalCostThb !== null ? (
+            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
+              <span>
+                ROI{' '}
+                <span
+                  className={
+                    roiPct === null
+                      ? 'font-semibold text-[#94A3B8]'
+                      : roiPct >= 0
+                        ? 'font-semibold text-[#10B981]'
+                        : 'font-semibold text-[#F43F5E]'
+                  }
+                >
+                  {roiPct !== null ? formatPercent(roiPct) : '-'}
+                </span>
               </span>
-              <DeltaPill valuePct={setIndexData.change1dPct} size="sm" />
-            </>
+              <span className="text-[#CBD5E1]">•</span>
+              <span>
+                ทุน{' '}
+                <span className="font-medium text-[#475569]">
+                  {totalCostThb !== null ? formatThb(totalCostThb) : '-'}
+                </span>
+              </span>
+            </div>
           ) : (
-            <span className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#94A3B8] tabular-nums">
-              —
-            </span>
+            <span>-</span>
           )}
         </div>
-        <div className="mt-3 border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
-          {hasSetIndex ? (
-            <span>
-              อัปเดตล่าสุด {formatDateTH(setIndexData.latestTradeDate)}
-              {setIndexData.change1d !== null
-                ? ` (${setIndexData.change1d > 0 ? '+' : ''}${formatNumber(setIndexData.change1d, 2)} จุด)`
-                : ''}
-            </span>
-          ) : (
-            <span>ไม่พบข้อมูลดัชนี SET ในฐานข้อมูล</span>
-          )}
-        </div>
-      </div>
+      </button>
     </section>
   );
 }

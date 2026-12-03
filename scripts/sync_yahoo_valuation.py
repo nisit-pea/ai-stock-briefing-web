@@ -36,6 +36,17 @@ MARKET_MAP: Dict[str, Optional[List[str]]] = {
 MAX_RETRIES = 2
 RETRY_BACKOFF_SECONDS = 1.5
 REQUEST_DELAY_SECONDS = 1.0
+INDEX_REQUEST_DELAY_SECONDS = 0.5
+
+GLOBAL_MARKET_INDICES: List[Dict[str, str]] = [
+    {"key": "SET", "yahoo_symbol": "^SET.BK", "label": "SET", "region": "TH"},
+    {"key": "TSE", "yahoo_symbol": "^N225", "label": "TSE", "region": "JP"},
+    {"key": "HSI", "yahoo_symbol": "^HSI", "label": "HSI", "region": "HK"},
+    {"key": "CSI300", "yahoo_symbol": "000300.SS", "label": "CSI 300", "region": "CN"},
+    {"key": "SP500", "yahoo_symbol": "^GSPC", "label": "S&P 500", "region": "US"},
+    {"key": "NASDAQ", "yahoo_symbol": "^IXIC", "label": "Nasdaq", "region": "US"},
+    {"key": "NYSE", "yahoo_symbol": "^NYA", "label": "NYSE", "region": "US"},
+]
 
 
 def parse_args() -> argparse.Namespace:
@@ -206,6 +217,149 @@ def fetch_active_tickers(supabase: Client, market_arg: str) -> List[Dict[str, An
     return list(res.data or [])
 
 
+def sync_market_indices(supabase: Client, market_arg: str = "ALL") -> None:
+    """Sync global market indices from Yahoo Finance into `portfolio_summary` (`id = 'main'`)."""
+    normalized_market = (market_arg or "ALL").strip().upper()
+    if normalized_market == "ALL":
+        target_indices = list(GLOBAL_MARKET_INDICES)
+    else:
+        target_indices = [
+            spec
+            for spec in GLOBAL_MARKET_INDICES
+            if spec["region"].upper() == normalized_market
+        ]
+
+    if not target_indices:
+        print(
+            f"=== Market Indices Sync skipped | market={normalized_market} (no matching indices) ==="
+        )
+        return
+
+    existing_indices: Dict[str, Any] = {}
+    try:
+        res = (
+            supabase.table("portfolio_summary")
+            .select("market_indices")
+            .eq("id", "main")
+            .limit(1)
+            .execute()
+        )
+        rows = list(res.data or [])
+        if rows and isinstance(rows[0].get("market_indices"), dict):
+            existing_indices = dict(rows[0]["market_indices"])
+    except Exception as exc:
+        print(
+            f"[WARN] Failed to read existing market_indices from portfolio_summary: {exc}",
+            file=sys.stderr,
+        )
+
+    total_indices = len(target_indices)
+    updated_indices: Dict[str, Dict[str, Any]] = {}
+    failed_count = 0
+
+    print(
+        f"=== Starting Market Indices Sync | market={normalized_market} | total={total_indices} ==="
+    )
+
+    for idx, spec in enumerate(target_indices, start=1):
+        key = spec["key"]
+        yahoo_symbol = spec["yahoo_symbol"]
+        label = spec["label"]
+        region = spec["region"]
+
+        try:
+            hist = yf.Ticker(yahoo_symbol).history(period="5d")
+            if hist is None or hist.empty or "Close" not in hist.columns:
+                raise ValueError("empty history or missing Close column")
+
+            close_series = hist["Close"].dropna()
+            closes = [
+                c
+                for c in (to_finite_float(v) for v in close_series.tolist())
+                if c is not None
+            ]
+            if not closes:
+                raise ValueError("no valid numeric Close prices")
+
+            latest_close = closes[-1]
+            prev_close = closes[-2] if len(closes) >= 2 else None
+
+            value = round(latest_close, 2)
+            if prev_close is not None and prev_close != 0:
+                raw_change = latest_close - prev_close
+                change: Optional[float] = round(raw_change, 2)
+                change_pct: Optional[float] = round((raw_change / prev_close) * 100.0, 2)
+            else:
+                change = None
+                change_pct = None
+
+            updated_at = datetime.now(timezone.utc).isoformat()
+
+            updated_indices[key] = {
+                "label": label,
+                "region": region,
+                "yahoo_symbol": yahoo_symbol,
+                "value": value,
+                "change": change,
+                "change_pct": change_pct,
+                "updated_at": updated_at,
+            }
+
+            print(
+                f"[{idx}/{total_indices}] OK   {key} ({label} | {region}) -> {yahoo_symbol} | "
+                f"value={value} | change={change} ({change_pct}%)"
+            )
+        except Exception as exc:
+            failed_count += 1
+            print(
+                f"[WARN] [{idx}/{total_indices}] SKIP {key} ({label} | {region}) -> {yahoo_symbol} | "
+                f"error={exc}",
+                file=sys.stderr,
+            )
+        finally:
+            time.sleep(INDEX_REQUEST_DELAY_SECONDS)
+
+    if not updated_indices:
+        print(
+            "[WARN] No market indices were fetched successfully; portfolio_summary unchanged.",
+            file=sys.stderr,
+        )
+        return
+
+    merged_indices: Dict[str, Any] = {}
+    for spec in GLOBAL_MARKET_INDICES:
+        key = spec["key"]
+        if key in updated_indices:
+            merged_indices[key] = updated_indices[key]
+        elif key in existing_indices:
+            merged_indices[key] = existing_indices[key]
+    for key, val in existing_indices.items():
+        if key not in merged_indices:
+            merged_indices[key] = val
+
+    update_payload: Dict[str, Any] = {"market_indices": merged_indices}
+    if "SET" in updated_indices:
+        set_entry = updated_indices["SET"]
+        update_payload["set_index_value"] = set_entry["value"]
+        update_payload["set_index_change"] = set_entry["change"]
+        update_payload["set_index_change_pct"] = set_entry["change_pct"]
+        update_payload["set_index_updated_at"] = set_entry["updated_at"]
+
+    try:
+        supabase.table("portfolio_summary").update(update_payload).eq(
+            "id", "main"
+        ).execute()
+        print(
+            f"=== Market Indices Sync Summary | Updated: {len(updated_indices)} | "
+            f"Failed: {failed_count} | Total: {total_indices} ==="
+        )
+    except Exception as exc:
+        print(
+            f"[WARN] Failed to update portfolio_summary.market_indices: {exc}",
+            file=sys.stderr,
+        )
+
+
 def main() -> int:
     args = parse_args()
 
@@ -286,6 +440,8 @@ def main() -> int:
         f"=== Valuation Sync Summary | Updated: {updated_count} | "
         f"Failed: {failed_count} | Total: {total_count} ==="
     )
+
+    sync_market_indices(supabase, args.market)
     return 0
 
 
