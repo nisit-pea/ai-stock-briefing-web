@@ -33,8 +33,8 @@ BRIEFING_TYPE = os.getenv("BRIEFING_TYPE", "daily")  # 'daily' หรือ 'wee
 PROMPT_VERSION = "v1.0"
 
 # โมเดลหลักและโมเดลสำรอง (อ้างอิง Google AI Studio Free Tier)
-PRIMARY_GEMINI_MODEL = os.getenv("GEMINI_PRIMARY_MODEL", "gemini-2.5-flash")
-FALLBACK_GEMINI_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-2.5-flash-lite")
+PRIMARY_GEMINI_MODEL = os.getenv("GEMINI_PRIMARY_MODEL", "gemini-3.5-flash-lite")
+FALLBACK_GEMINI_MODEL = os.getenv("GEMINI_FALLBACK_MODEL", "gemini-3.1-flash-lite")
 
 supabase: Client = create_client(SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY)
 gemini_client = genai.Client(api_key=GEMINI_API_KEY)
