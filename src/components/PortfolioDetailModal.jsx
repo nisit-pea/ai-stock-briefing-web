@@ -297,6 +297,10 @@ export function PortfolioDetailModal({
 
   const barChartHeight = Math.max(220, weightBarData.length * 32 + 32);
 
+  const summaryTotalCostThb =
+    toFiniteNumber(portfolioSummary?.total_cost_thb) ?? toFiniteNumber(summary?.totalCostThb);
+  const summaryTotalCashThb = toFiniteNumber(portfolioSummary?.total_cash_thb);
+
   const realizedDividendThb = toFiniteNumber(portfolioSummary?.realized_dividend_thb);
   const taxRefundThb = toFiniteNumber(portfolioSummary?.tax_refund_thb);
   const realizedCgThb = toFiniteNumber(portfolioSummary?.realized_cg_thb);
@@ -404,11 +408,19 @@ export function PortfolioDetailModal({
                 </span>
               </div>
               <div className="mt-2.5 text-right font-display text-2xl font-semibold tracking-tight text-[#0F172A] tabular-nums">
-                {formatThb(summary.totalCostThb)}
+                {formatThb(summaryTotalCostThb)}
               </div>
-              <div className="mt-2.5 flex items-center justify-between border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B] tabular-nums">
-                <span>เงินสดคงเหลือ</span>
-                <span className="font-medium text-[#94A3B8]">- (ไม่มีข้อมูลใน DB)</span>
+              <div className="mt-2.5 flex items-center justify-between gap-2 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B] tabular-nums">
+                <span>เงินสดคงเหลือ (Total Cash):</span>
+                <span
+                  className={
+                    summaryTotalCashThb !== null
+                      ? 'font-semibold text-[#0F172A]'
+                      : 'font-medium text-[#94A3B8]'
+                  }
+                >
+                  {summaryTotalCashThb !== null ? formatThb(summaryTotalCashThb) : '-'}
+                </span>
               </div>
             </div>
 

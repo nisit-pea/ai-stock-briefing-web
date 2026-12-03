@@ -3,7 +3,6 @@ import { Briefcase, Layers, Newspaper, TrendingDown, TrendingUp } from 'lucide-r
 import {
   formatNumber,
   formatPercent,
-  formatPrice,
   getSentimentMeta,
   toFiniteNumber,
 } from '../lib/formatters';
@@ -49,15 +48,17 @@ export function KpiRow({
     else neutralCount += 1;
   }
 
-  const primaryPortfolio = portfolioTotalsByCurrency?.[0] ?? null;
-  const extraPortfolios = portfolioTotalsByCurrency?.slice(1) ?? [];
-
   const portfolioAnalytics = useMemo(
     () => buildPortfolioAnalytics(stocks, { portfolioSummary }),
     [stocks, portfolioSummary]
   );
 
   const hasMissingFx = (portfolioAnalytics?.missingFxCurrencies?.length ?? 0) > 0;
+  const totalMarketValueThb = hasMissingFx
+    ? null
+    : toFiniteNumber(portfolioAnalytics?.summary?.totalMarketValueThb);
+  const summaryTotalCostThb = toFiniteNumber(portfolioSummary?.total_cost_thb);
+  const summaryTotalCashThb = toFiniteNumber(portfolioSummary?.total_cash_thb);
   const unrealizedPnlThb = hasMissingFx
     ? null
     : toFiniteNumber(portfolioAnalytics?.summary?.totalUnrealizedPnlThb);
@@ -148,39 +149,39 @@ export function KpiRow({
           </div>
         </div>
         <div className="mt-3 w-full">
-          {primaryPortfolio ? (
-            <div className="font-display truncate text-[26px] font-semibold leading-8 tracking-tight text-[#0F172A] tabular-nums">
-              {formatPrice(
-                primaryPortfolio.total,
-                primaryPortfolio.currency === 'UNKNOWN' ? '' : primaryPortfolio.currency
-              )}
-            </div>
-          ) : (
-            <div className="font-display text-[28px] font-semibold leading-8 tracking-tight text-[#94A3B8] tabular-nums">
-              —
-            </div>
-          )}
+          <div
+            className={`font-display truncate text-[26px] font-semibold leading-8 tracking-tight tabular-nums ${
+              totalMarketValueThb !== null ? 'text-[#0F172A]' : 'text-[#94A3B8]'
+            }`}
+          >
+            {totalMarketValueThb !== null ? formatThb(totalMarketValueThb) : '-'}
+          </div>
         </div>
-        <div className="mt-3 w-full border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
-          {primaryPortfolio ? (
-            extraPortfolios.length > 0 ? (
-              <div className="flex flex-wrap items-center gap-x-2.5 gap-y-0.5">
-                {extraPortfolios.map((item) => (
-                  <span key={item.currency} className="font-medium text-[#475569]">
-                    +{' '}
-                    {formatPrice(
-                      item.total,
-                      item.currency === 'UNKNOWN' ? '' : item.currency
-                    )}
-                  </span>
-                ))}
-              </div>
-            ) : (
-              <span>คำนวณจากจำนวนหุ้นที่ถือ × ราคาปิดล่าสุด ({primaryPortfolio.currency})</span>
-            )
-          ) : (
-            <span>ยังไม่มีข้อมูลจำนวนหุ้นที่ถือครองในฐานข้อมูล</span>
-          )}
+        <div className="mt-3 w-full space-y-1 border-t border-[#F1F5F9] pt-2.5 text-[11px] text-[#64748B] tabular-nums">
+          <div className="flex items-center justify-between gap-2">
+            <span>เงินลงทุน (Cost):</span>
+            <span
+              className={
+                summaryTotalCostThb !== null
+                  ? 'font-medium text-[#334155]'
+                  : 'font-medium text-[#94A3B8]'
+              }
+            >
+              {summaryTotalCostThb !== null ? formatThb(summaryTotalCostThb) : '-'}
+            </span>
+          </div>
+          <div className="flex items-center justify-between gap-2">
+            <span>เงินสด (Cash):</span>
+            <span
+              className={
+                summaryTotalCashThb !== null
+                  ? 'font-medium text-[#334155]'
+                  : 'font-medium text-[#94A3B8]'
+              }
+            >
+              {summaryTotalCashThb !== null ? formatThb(summaryTotalCashThb) : '-'}
+            </span>
+          </div>
         </div>
       </button>
 
