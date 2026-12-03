@@ -28,9 +28,11 @@ import {
   X,
 } from 'lucide-react';
 import {
+  formatDateTimeTH,
   formatNumber,
   formatPercent,
   formatPrice,
+  toFiniteNumber,
 } from '../lib/formatters';
 import {
   buildPortfolioAnalytics,
@@ -56,6 +58,13 @@ function formatSignedPrice(value, currency) {
   const prefix = value > 0 ? '+' : value < 0 ? '-' : '';
   const cur = currency === 'UNKNOWN' ? '' : currency;
   return `${prefix}${formatPrice(Math.abs(value), cur)}`;
+}
+
+function formatThb(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  const sign = num < 0 ? '-' : '';
+  return `${sign}฿${formatNumber(Math.abs(num), 2)}`;
 }
 
 function SectorTooltip({ active, payload, currency }) {
@@ -179,7 +188,13 @@ function TargetRangeCell({ targetRange, currency }) {
   );
 }
 
-export function PortfolioDetailModal({ isOpen, stocks, onClose, onSelectStock }) {
+export function PortfolioDetailModal({
+  isOpen,
+  stocks,
+  portfolioSummary = null,
+  onClose,
+  onSelectStock,
+}) {
   const [selectedCurrency, setSelectedCurrency] = useState(null);
   const [tableFilter, setTableFilter] = useState('all'); // 'all' | 'overweight' | 'profit' | 'loss'
   const [showClosed, setShowClosed] = useState(false);
@@ -273,6 +288,33 @@ export function PortfolioDetailModal({ isOpen, stocks, onClose, onSelectStock })
           : 'text-[#0F172A]';
 
   const barChartHeight = Math.max(220, weightBarData.length * 32 + 32);
+
+  const realizedDividendThb = toFiniteNumber(portfolioSummary?.realized_dividend_thb);
+  const taxRefundThb = toFiniteNumber(portfolioSummary?.tax_refund_thb);
+  const realizedCgThb = toFiniteNumber(portfolioSummary?.realized_cg_thb);
+  const totalRealizedThb = toFiniteNumber(portfolioSummary?.total_realized_thb);
+  const realizedUpdatedAt = portfolioSummary?.updated_at ?? null;
+  const hasRealizedSummary = Boolean(
+    portfolioSummary &&
+      (realizedDividendThb !== null ||
+        taxRefundThb !== null ||
+        realizedCgThb !== null ||
+        totalRealizedThb !== null)
+  );
+  const realizedCgColor =
+    realizedCgThb === null
+      ? 'text-[#94A3B8]'
+      : realizedCgThb > 0
+        ? 'text-[#10B981]'
+        : realizedCgThb < 0
+          ? 'text-[#F43F5E]'
+          : 'text-[#0F172A]';
+  const totalRealizedColor =
+    totalRealizedThb === null
+      ? 'text-[#94A3B8]'
+      : totalRealizedThb >= 0
+        ? 'text-[#10B981]'
+        : 'text-[#F43F5E]';
 
   return (
     <div
@@ -452,15 +494,27 @@ export function PortfolioDetailModal({ isOpen, stocks, onClose, onSelectStock })
                 <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
                   ผลตอบแทนที่รับรู้แล้ว
                 </span>
-                <span className="flex h-7 w-7 items-center justify-center rounded border border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]">
+                <span
+                  className={`flex h-7 w-7 items-center justify-center rounded border ${
+                    hasRealizedSummary && totalRealizedThb !== null
+                      ? totalRealizedThb >= 0
+                        ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981]'
+                        : 'border-[#FECDD3] bg-[#FFF1F2] text-[#F43F5E]'
+                      : 'border-[#E2E8F0] bg-[#F8FAFC] text-[#64748B]'
+                  }`}
+                >
                   <Coins className="h-3.5 w-3.5" />
                 </span>
               </div>
-              <div className="mt-2.5 text-right font-display text-2xl font-semibold tracking-tight text-[#94A3B8] tabular-nums">
-                -
+              <div
+                className={`mt-2.5 text-right font-display text-2xl font-semibold tracking-tight tabular-nums ${totalRealizedColor}`}
+              >
+                {hasRealizedSummary ? formatThb(totalRealizedThb) : '-'}
               </div>
               <div className="mt-2.5 border-t border-[#F1F5F9] pt-2 text-[11px] text-[#64748B]">
-                ปันผลสุทธิ + เครดิตภาษี + Realized CG (ยังไม่มีตารางใน DB)
+                {hasRealizedSummary
+                  ? 'ปันผลสุทธิ + เครดิตภาษี + Realized CG (THB)'
+                  : 'ปันผลสุทธิ + เครดิตภาษี + Realized CG (ยังไม่มีตารางใน DB)'}
               </div>
             </div>
           </section>
@@ -906,19 +960,31 @@ export function PortfolioDetailModal({ isOpen, stocks, onClose, onSelectStock })
               aria-expanded={showRealizedSection}
               className="flex w-full cursor-pointer items-center justify-between gap-3 px-5 py-3.5 text-left transition-colors hover:bg-[#F8FAFC]"
             >
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Coins className="h-4 w-4 text-[#0284C7]" />
                 <span className="font-display text-sm font-bold text-[#0F172A]">
                   สรุปผลตอบแทนที่รับรู้แล้ว (Realized Return)
                 </span>
-                <span className="rounded-full border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#64748B]">
-                  ยังไม่มีข้อมูลในฐานข้อมูล
-                </span>
+                {hasRealizedSummary && totalRealizedThb !== null ? (
+                  <span
+                    className={`rounded-full border px-2.5 py-0.5 text-[11px] font-semibold tabular-nums ${
+                      totalRealizedThb >= 0
+                        ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981]'
+                        : 'border-[#FECDD3] bg-[#FFF1F2] text-[#F43F5E]'
+                    }`}
+                  >
+                    รวม {formatThb(totalRealizedThb)}
+                  </span>
+                ) : (
+                  <span className="rounded-full border border-[#E2E8F0] bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#64748B]">
+                    ยังไม่มีข้อมูลในฐานข้อมูล
+                  </span>
+                )}
               </div>
               {showRealizedSection ? (
-                <ChevronUp className="h-4 w-4 text-[#64748B]" />
+                <ChevronUp className="h-4 w-4 shrink-0 text-[#64748B]" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-[#64748B]" />
+                <ChevronDown className="h-4 w-4 shrink-0 text-[#64748B]" />
               )}
             </button>
 
@@ -929,29 +995,51 @@ export function PortfolioDetailModal({ isOpen, stocks, onClose, onSelectStock })
                     <p className="text-left text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                       เงินปันผลรับสุทธิ (Net Dividend)
                     </p>
-                    <p className="mt-1 text-base font-semibold text-[#94A3B8]">-</p>
+                    <p
+                      className={`mt-1 text-base font-semibold ${
+                        realizedDividendThb !== null ? 'text-[#0F172A]' : 'text-[#94A3B8]'
+                      }`}
+                    >
+                      {hasRealizedSummary ? formatThb(realizedDividendThb) : '-'}
+                    </p>
                   </div>
                   <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-4 py-3 text-right">
                     <p className="text-left text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                       เครดิตภาษีเงินปันผล (Tax Credit)
                     </p>
-                    <p className="mt-1 text-base font-semibold text-[#94A3B8]">-</p>
+                    <p
+                      className={`mt-1 text-base font-semibold ${
+                        taxRefundThb !== null ? 'text-[#0F172A]' : 'text-[#94A3B8]'
+                      }`}
+                    >
+                      {hasRealizedSummary ? formatThb(taxRefundThb) : '-'}
+                    </p>
                   </div>
                   <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-4 py-3 text-right">
                     <p className="text-left text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
                       กำไร/ขาดทุนจากการขาย (Realized CG)
                     </p>
-                    <p className="mt-1 text-base font-semibold text-[#94A3B8]">-</p>
+                    <p className={`mt-1 text-base font-semibold ${realizedCgColor}`}>
+                      {hasRealizedSummary ? formatThb(realizedCgThb) : '-'}
+                    </p>
                   </div>
                 </div>
 
-                <div className="mt-3.5 flex items-start gap-2.5 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
-                  <Inbox className="mt-0.5 h-4 w-4 shrink-0 text-[#94A3B8]" />
-                  <p>
-                    ยังไม่มีตารางบันทึกเงินปันผลรับ, เครดิตภาษี และ Realized Capital Gain ในฐานข้อมูล
-                    Supabase จึงแสดงผลเป็นค่าว่างตามจริง (Zero Mock Data)
-                  </p>
-                </div>
+                {hasRealizedSummary ? (
+                  realizedUpdatedAt && (
+                    <p className="mt-3 text-right text-[11px] text-[#64748B] tabular-nums">
+                      อัปเดตล่าสุด: {formatDateTimeTH(realizedUpdatedAt)}
+                    </p>
+                  )
+                ) : (
+                  <div className="mt-3.5 flex items-start gap-2.5 rounded-lg border border-dashed border-[#CBD5E1] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
+                    <Inbox className="mt-0.5 h-4 w-4 shrink-0 text-[#94A3B8]" />
+                    <p>
+                      ยังไม่มีตารางบันทึกเงินปันผลรับ, เครดิตภาษี และ Realized Capital Gain ในฐานข้อมูล
+                      Supabase จึงแสดงผลเป็นค่าว่างตามจริง (Zero Mock Data)
+                    </p>
+                  </div>
+                )}
               </div>
             )}
           </section>

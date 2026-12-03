@@ -56,6 +56,7 @@ function Dashboard({ session }) {
     setIndexData,
     latestPipelineLog,
     portfolioTotalsByCurrency,
+    portfolioSummary,
     loading,
     refreshing,
     error,
@@ -248,6 +249,7 @@ function Dashboard({ session }) {
       <PortfolioDetailModal
         isOpen={showPortfolioDetail}
         stocks={stocks}
+        portfolioSummary={portfolioSummary}
         onClose={() => setShowPortfolioDetail(false)}
         onSelectStock={handleSelectPortfolioStock}
       />

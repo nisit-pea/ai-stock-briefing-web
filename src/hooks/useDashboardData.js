@@ -40,6 +40,7 @@ export function useDashboardData(session, briefingType) {
   const [setIndexData, setSetIndexData] = useState(null);
   const [latestPipelineLog, setLatestPipelineLog] = useState(null);
   const [portfolioTotalsByCurrency, setPortfolioTotalsByCurrency] = useState([]);
+  const [portfolioSummary, setPortfolioSummary] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -60,8 +61,8 @@ export function useDashboardData(session, briefingType) {
       setError(null);
 
       try {
-        // 1. Fetch watchlist tickers, latest pipeline run log, and latest trade_date in parallel
-        const [tickersRes, pipelineRes, latestPriceDateRes] = await Promise.all([
+        // 1. Fetch watchlist tickers, latest pipeline run log, latest trade_date, and portfolio_summary in parallel
+        const [tickersRes, pipelineRes, latestPriceDateRes, portfolioSummaryRes] = await Promise.all([
           supabase
             .from('watchlist_tickers')
             .select(
@@ -80,11 +81,35 @@ export function useDashboardData(session, briefingType) {
             .select('trade_date')
             .order('trade_date', { ascending: false })
             .limit(1),
+          supabase
+            .from('portfolio_summary')
+            .select(
+              'id, realized_dividend_thb, tax_refund_thb, realized_cg_thb, total_realized_thb, updated_at'
+            )
+            .eq('id', 'main')
+            .maybeSingle(),
         ]);
 
         if (tickersRes.error) throw tickersRes.error;
         if (pipelineRes.error) throw pipelineRes.error;
         if (latestPriceDateRes.error) throw latestPriceDateRes.error;
+        if (portfolioSummaryRes.error) {
+          console.warn('Failed to fetch portfolio_summary:', portfolioSummaryRes.error);
+        }
+
+        const rawPortfolioSummary = !portfolioSummaryRes.error
+          ? portfolioSummaryRes.data ?? null
+          : null;
+        const normalizedPortfolioSummary = rawPortfolioSummary
+          ? {
+              id: rawPortfolioSummary?.id ?? 'main',
+              realized_dividend_thb: toFiniteNumber(rawPortfolioSummary?.realized_dividend_thb),
+              tax_refund_thb: toFiniteNumber(rawPortfolioSummary?.tax_refund_thb),
+              realized_cg_thb: toFiniteNumber(rawPortfolioSummary?.realized_cg_thb),
+              total_realized_thb: toFiniteNumber(rawPortfolioSummary?.total_realized_thb),
+              updated_at: rawPortfolioSummary?.updated_at ?? null,
+            }
+          : null;
 
         const rawTickers = Array.isArray(tickersRes.data) ? tickersRes.data : [];
         const activeTickers = rawTickers.filter((t) => t?.is_active !== false);
@@ -249,6 +274,7 @@ export function useDashboardData(session, briefingType) {
         setSetIndexData(detectedSetIndex);
         setLatestPipelineLog(latestLog);
         setPortfolioTotalsByCurrency(totalsList);
+        setPortfolioSummary(normalizedPortfolioSummary);
         setLastFetchedAt(new Date().toISOString());
       } catch (err) {
         console.error('Failed to fetch dashboard data:', err);
@@ -270,6 +296,7 @@ export function useDashboardData(session, briefingType) {
     setIndexData,
     latestPipelineLog,
     portfolioTotalsByCurrency,
+    portfolioSummary,
     loading,
     refreshing,
     error,
