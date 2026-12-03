@@ -22,6 +22,12 @@ import {
   normalizeReferences,
   toFiniteNumber,
 } from '../lib/formatters';
+import {
+  computeStockPositionMetrics,
+  formatApproxLocalCost,
+  formatSignedThbAmount,
+  formatThbAmount,
+} from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge, SentimentBadge } from './Badges';
 import { PriceChartSection } from './PriceChartSection';
 
@@ -59,7 +65,7 @@ function formatShortUpdatedDate(isoString) {
   }).format(date);
 }
 
-export function StockDetailView({ stock, onBack }) {
+export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
   const [briefings, setBriefings] = useState([]);
   const [loadingBriefings, setLoadingBriefings] = useState(true);
   const [briefingsError, setBriefingsError] = useState(null);
@@ -108,7 +114,12 @@ export function StockDetailView({ stock, onBack }) {
 
   const latestClose = toFiniteNumber(stock?.latestClose);
   const holdingAmount = toFiniteNumber(stock?.holding_amount);
-  const avgCost = toFiniteNumber(stock?.avg_cost);
+  const positionMetrics = computeStockPositionMetrics(stock, { portfolioSummary });
+  const avgCost = positionMetrics.avgCostThb;
+  const approxLocalAvgCost = formatApproxLocalCost(
+    positionMetrics.avgCostLocal,
+    positionMetrics.currency
+  );
   const peRatio = toFiniteNumber(stock?.pe_ratio);
   const pbvRatio = toFiniteNumber(stock?.pbv_ratio);
   const dividendYield = toFiniteNumber(stock?.dividend_yield);
@@ -187,6 +198,7 @@ export function StockDetailView({ stock, onBack }) {
         selectedTickerId={stock.id}
         topMoverId={null}
         onSelectTicker={() => {}}
+        portfolioSummary={portfolioSummary}
         hideTickerSelector
       />
 
@@ -279,11 +291,39 @@ export function StockDetailView({ stock, onBack }) {
 
           <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
             <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-              ราคาทุนเฉลี่ย
+              ราคาทุนเฉลี่ย (Avg Cost)
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
-              {avgCost !== null ? formatPrice(avgCost, stock.currency) : '—'}
-            </p>
+            <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+              <span className="text-sm font-semibold text-[#0F172A]">
+                {avgCost !== null ? formatThbAmount(avgCost) : '-'}
+              </span>
+              {avgCost !== null &&
+                (positionMetrics.pnlPct !== null ? (
+                  <span
+                    className={`text-xs font-semibold ${
+                      positionMetrics.pnlPct >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                    }`}
+                  >
+                    ({formatPercent(positionMetrics.pnlPct)})
+                  </span>
+                ) : (
+                  <span className="text-xs font-semibold text-[#94A3B8]">(-)</span>
+                ))}
+            </div>
+            {approxLocalAvgCost && (
+              <p className="mt-0.5 text-[11px] font-normal text-[#64748B]">
+                {approxLocalAvgCost}
+              </p>
+            )}
+            {positionMetrics.pnlThb !== null && (
+              <p
+                className={`mt-0.5 text-[11px] font-semibold ${
+                  positionMetrics.pnlThb >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                }`}
+              >
+                P&amp;L {formatSignedThbAmount(positionMetrics.pnlThb)}
+              </p>
+            )}
           </div>
 
           <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">

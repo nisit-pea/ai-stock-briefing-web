@@ -37,6 +37,7 @@ import {
 import {
   buildPortfolioAnalytics,
   CONCENTRATION_THRESHOLD_PCT,
+  formatApproxLocalCost,
   formatCompactMarketCap,
 } from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge } from './Badges';
@@ -757,14 +758,15 @@ export function PortfolioDetailModal({
                       const localMarketValueText = row.isForeignCurrency
                         ? formatLocalMarketValue(row.marketValueLocal, row.currency)
                         : null;
+                      const approxLocalAvgCostText = row.isForeignCurrency
+                        ? formatApproxLocalCost(row.avgCostLocal, row.currency)
+                        : null;
                       const pnlColor =
                         row.unrealizedPnlThb === null
                           ? 'text-[#94A3B8]'
-                          : row.unrealizedPnlThb > 0
-                            ? 'text-[#047857]'
-                            : row.unrealizedPnlThb < 0
-                              ? 'text-[#BE123C]'
-                              : 'text-[#475569]';
+                          : row.unrealizedPnlThb >= 0
+                            ? 'text-[#10B981]'
+                            : 'text-[#F43F5E]';
 
                       return (
                         <tr
@@ -813,6 +815,11 @@ export function PortfolioDetailModal({
                             <div className="font-medium text-[#0F172A]">
                               {formatThb(row.avgCost)}
                             </div>
+                            {approxLocalAvgCostText && (
+                              <div className="mt-0.5 text-[11px] font-normal text-[#64748B]">
+                                {approxLocalAvgCostText}
+                              </div>
+                            )}
                             <div className="mt-0.5 text-[11px] text-[#64748B]">
                               {formatThb(row.costThb)}
                             </div>

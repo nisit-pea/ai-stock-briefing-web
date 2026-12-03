@@ -13,13 +13,19 @@ import {
   formatDateTH,
   formatDateTimeTH,
   formatNumber,
+  formatPercent,
   formatPrice,
   normalizeReferences,
   toFiniteNumber,
 } from '../lib/formatters';
+import {
+  computeStockPositionMetrics,
+  formatApproxLocalCost,
+  formatThbAmount,
+} from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge, SentimentBadge } from './Badges';
 
-export function BriefingModal({ stock, onClose }) {
+export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
   useEffect(() => {
     if (!stock) return undefined;
     const handleKeyDown = (e) => {
@@ -48,6 +54,8 @@ export function BriefingModal({ stock, onClose }) {
   const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
   const rawDownside = toFiniteNumber(stock?.target_downside);
   const targetDownside = rawDownside !== null && rawDownside > 0 ? rawDownside : null;
+  const pos = computeStockPositionMetrics(stock, { portfolioSummary });
+  const approxLocalAvgCost = formatApproxLocalCost(pos.avgCostLocal, pos.currency);
 
   return (
     <div
@@ -112,11 +120,30 @@ export function BriefingModal({ stock, onClose }) {
             </div>
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
-                ต้นทุนเฉลี่ย
+                ต้นทุนเฉลี่ย (Avg Cost)
               </span>
-              <span className="mt-1 block text-base font-semibold text-[#0F172A]">
-                {stock.avg_cost !== null ? formatPrice(stock.avg_cost, stock.currency) : '—'}
-              </span>
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+                <span className="text-base font-semibold text-[#0F172A]">
+                  {pos.avgCostThb !== null ? formatThbAmount(pos.avgCostThb) : '-'}
+                </span>
+                {pos.avgCostThb !== null &&
+                  (pos.pnlPct !== null ? (
+                    <span
+                      className={`text-xs font-semibold ${
+                        pos.pnlPct >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                      }`}
+                    >
+                      ({formatPercent(pos.pnlPct)})
+                    </span>
+                  ) : (
+                    <span className="text-xs font-semibold text-[#94A3B8]">(-)</span>
+                  ))}
+              </div>
+              {approxLocalAvgCost && (
+                <span className="mt-0.5 block text-[11px] font-normal text-[#64748B]">
+                  {approxLocalAvgCost}
+                </span>
+              )}
             </div>
             <div>
               <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">

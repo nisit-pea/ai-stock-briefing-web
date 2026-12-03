@@ -11,9 +11,15 @@ import {
 } from 'lucide-react';
 import {
   formatDateTH,
+  formatPercent,
   formatPrice,
   toFiniteNumber,
 } from '../lib/formatters';
+import {
+  computeStockPositionMetrics,
+  formatApproxLocalCost,
+  formatThbAmount,
+} from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge, SentimentBadge } from './Badges';
 
 const MAX_HIGHLIGHT_ROWS = 5;
@@ -22,6 +28,7 @@ export function HighlightsSection({
   filteredStocks,
   selectedTickerId,
   briefingType,
+  portfolioSummary = null,
   onSelectTicker,
   onOpenDetail,
   onOpenModal,
@@ -135,6 +142,11 @@ export function HighlightsSection({
                 const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
                 const rawDownside = toFiniteNumber(stock?.target_downside);
                 const targetDownside = rawDownside !== null && rawDownside > 0 ? rawDownside : null;
+                const pos = computeStockPositionMetrics(stock, { portfolioSummary });
+                const approxLocalAvgCost = formatApproxLocalCost(
+                  pos.avgCostLocal,
+                  pos.currency
+                );
 
                 return (
                   <tr
@@ -181,11 +193,28 @@ export function HighlightsSection({
                       <div className="text-[#475569]">
                         <span className="text-[#94A3B8]">ทุน: </span>
                         <span className="font-medium text-[#0F172A]">
-                          {stock.avg_cost !== null
-                            ? formatPrice(stock.avg_cost, stock.currency)
-                            : '—'}
+                          {pos.avgCostThb !== null ? formatThbAmount(pos.avgCostThb) : '-'}
                         </span>
+                        {pos.avgCostThb !== null &&
+                          (pos.pnlPct !== null ? (
+                            <span
+                              className={`ml-1 text-[11px] font-semibold ${
+                                pos.pnlPct >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                              }`}
+                            >
+                              ({formatPercent(pos.pnlPct)})
+                            </span>
+                          ) : (
+                            <span className="ml-1 text-[11px] font-semibold text-[#94A3B8]">
+                              (-)
+                            </span>
+                          ))}
                       </div>
+                      {approxLocalAvgCost && (
+                        <div className="mt-0.5 text-[11px] text-[#64748B]">
+                          {approxLocalAvgCost}
+                        </div>
+                      )}
                       <div className="mt-1 text-[#475569]">
                         <span className="text-[#94A3B8]">Upside: </span>
                         <span className="font-medium text-[#047857]">
@@ -259,6 +288,8 @@ export function HighlightsSection({
             const targetUpside = rawUpside !== null && rawUpside > 0 ? rawUpside : null;
             const rawDownside = toFiniteNumber(stock?.target_downside);
             const targetDownside = rawDownside !== null && rawDownside > 0 ? rawDownside : null;
+            const pos = computeStockPositionMetrics(stock, { portfolioSummary });
+            const approxLocalAvgCost = formatApproxLocalCost(pos.avgCostLocal, pos.currency);
 
             return (
               <article
@@ -303,10 +334,27 @@ export function HighlightsSection({
                         ต้นทุนเฉลี่ย
                       </span>
                       <span className="mt-0.5 block font-semibold text-[#0F172A]">
-                        {stock.avg_cost !== null
-                          ? formatPrice(stock.avg_cost, stock.currency)
-                          : '—'}
+                        {pos.avgCostThb !== null ? formatThbAmount(pos.avgCostThb) : '-'}
                       </span>
+                      {approxLocalAvgCost && (
+                        <span className="mt-0.5 block text-[10px] font-normal text-[#64748B]">
+                          {approxLocalAvgCost}
+                        </span>
+                      )}
+                      {pos.avgCostThb !== null &&
+                        (pos.pnlPct !== null ? (
+                          <span
+                            className={`mt-0.5 block text-[11px] font-semibold ${
+                              pos.pnlPct >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
+                            }`}
+                          >
+                            {formatPercent(pos.pnlPct)}
+                          </span>
+                        ) : (
+                          <span className="mt-0.5 block text-[11px] font-semibold text-[#94A3B8]">
+                            -
+                          </span>
+                        ))}
                     </div>
                     <div>
                       <span className="block text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">

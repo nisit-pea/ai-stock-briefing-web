@@ -19,6 +19,11 @@ import {
   formatShortChartDate,
   toFiniteNumber,
 } from '../lib/formatters';
+import {
+  computeStockPositionMetrics,
+  formatApproxLocalCost,
+  formatThbAmount,
+} from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge } from './Badges';
 
 const MAX_CHART_TRADING_DAYS = 120;
@@ -96,6 +101,7 @@ export function PriceChartSection({
   selectedTickerId,
   topMoverId,
   onSelectTicker,
+  portfolioSummary = null,
   hideTickerSelector = false,
 }) {
   const selectedStock = useMemo(
@@ -220,13 +226,20 @@ export function PriceChartSection({
     return ((last - first) / first) * 100;
   }, [history]);
 
-  // Unrealized P&L vs avg_cost, Target Upside, and Target Downside
-  const vsAvgCostPct = useMemo(() => {
-    const close = displayLatestClose;
-    const avg = toFiniteNumber(selectedStock?.avg_cost);
-    if (close === null || avg === null || avg <= 0) return null;
-    return ((close - avg) / avg) * 100;
-  }, [displayLatestClose, selectedStock?.avg_cost]);
+  // Unrealized P&L vs avg_cost (FX-adjusted via portfolio_summary), Target Upside, and Target Downside
+  const positionMetrics = useMemo(
+    () =>
+      computeStockPositionMetrics(selectedStock, {
+        portfolioSummary,
+        latestCloseOverride: displayLatestClose,
+      }),
+    [selectedStock, portfolioSummary, displayLatestClose]
+  );
+  const vsAvgCostPct = positionMetrics.pnlPct;
+  const approxLocalAvgCost = formatApproxLocalCost(
+    positionMetrics.avgCostLocal,
+    positionMetrics.currency
+  );
 
   const targetUpside = useMemo(() => {
     const val = toFiniteNumber(selectedStock?.target_upside);
@@ -394,26 +407,33 @@ export function PriceChartSection({
             </div>
           )}
 
-          {selectedStock.avg_cost !== null && (
+          {positionMetrics.avgCostThb !== null && (
             <div className="border-l border-[#E2E8F0] pl-5">
               <p className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
                 <TrendingUp className="h-3 w-3" />
                 ต้นทุนเฉลี่ย (Avg Cost)
               </p>
-              <div className="mt-1 flex items-center gap-2 tabular-nums">
+              <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
                 <span className="text-sm font-semibold text-[#0F172A]">
-                  {formatPrice(selectedStock.avg_cost, selectedStock.currency)}
+                  {formatThbAmount(positionMetrics.avgCostThb)}
                 </span>
-                {vsAvgCostPct !== null && (
+                {vsAvgCostPct !== null ? (
                   <span
                     className={`text-xs font-semibold ${
-                      vsAvgCostPct >= 0 ? 'text-[#047857]' : 'text-[#BE123C]'
+                      vsAvgCostPct >= 0 ? 'text-[#10B981]' : 'text-[#F43F5E]'
                     }`}
                   >
                     ({formatPercent(vsAvgCostPct)})
                   </span>
+                ) : (
+                  <span className="text-xs font-semibold text-[#94A3B8]">(-)</span>
                 )}
               </div>
+              {approxLocalAvgCost && (
+                <p className="mt-0.5 text-[11px] font-normal text-[#64748B] tabular-nums">
+                  {approxLocalAvgCost}
+                </p>
+              )}
             </div>
           )}
 

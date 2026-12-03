@@ -193,6 +193,7 @@ function Dashboard({ session }) {
         {selectedDetailStock && !loading ? (
           <StockDetailView
             stock={selectedDetailStock}
+            portfolioSummary={portfolioSummary}
             onBack={() => setSelectedDetailTicker(null)}
           />
         ) : (
@@ -260,6 +261,7 @@ function Dashboard({ session }) {
                   selectedTickerId={activeChartTickerId}
                   topMoverId={topMoverId}
                   onSelectTicker={setSelectedTickerId}
+                  portfolioSummary={portfolioSummary}
                 />
 
                 {/* Row 3: Top 5 Highlights Table + All Stock Briefing Cards View */}
@@ -267,6 +269,7 @@ function Dashboard({ session }) {
                   filteredStocks={filteredStocks}
                   selectedTickerId={activeChartTickerId}
                   briefingType={briefingType}
+                  portfolioSummary={portfolioSummary}
                   onSelectTicker={setSelectedTickerId}
                   onOpenDetail={handleOpenDetail}
                   onOpenModal={(stock) => setModalStockId(stock.id)}
@@ -278,7 +281,11 @@ function Dashboard({ session }) {
       </main>
 
       {/* Full Briefing Detail Modal */}
-      <BriefingModal stock={modalStock} onClose={() => setModalStockId(null)} />
+      <BriefingModal
+        stock={modalStock}
+        portfolioSummary={portfolioSummary}
+        onClose={() => setModalStockId(null)}
+      />
 
       {/* Portfolio Detail Modal */}
       <PortfolioDetailModal

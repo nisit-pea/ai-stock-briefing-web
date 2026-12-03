@@ -6,12 +6,34 @@
  * Note: `avg_cost` from `watchlist_tickers` is already stored in THB (`costThb = holding_amount * avg_cost`).
  */
 
-import { formatNumber, isSetIndexTicker, toFiniteNumber } from '../lib/formatters';
+import { formatNumber, formatPrice, isSetIndexTicker, toFiniteNumber } from '../lib/formatters';
 
 export const CONCENTRATION_THRESHOLD_PCT = 10;
 
 const CLOSED_STATUS_VALUES = new Set(['closed', 'sold', 'exited', 'ปิดสถานะ']);
 const WATCHLIST_STATUS_VALUES = new Set(['', 'watchlist', 'watch', 'watching', 'ติดตาม']);
+
+export function formatThbAmount(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  const sign = num < 0 ? '-' : '';
+  return `${sign}฿${formatNumber(Math.abs(num), 2)}`;
+}
+
+export function formatSignedThbAmount(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  const sign = num > 0 ? '+' : num < 0 ? '-' : '';
+  return `${sign}฿${formatNumber(Math.abs(num), 2)}`;
+}
+
+export function formatApproxLocalCost(avgCostLocal, currency) {
+  const num = toFiniteNumber(avgCostLocal);
+  if (num === null) return null;
+  const cur = String(currency ?? '').trim().toUpperCase();
+  if (!cur || cur === 'THB' || cur === 'UNKNOWN') return null;
+  return `≈ ${formatPrice(num, cur)}`;
+}
 
 export function isClosedPosition(stock) {
   if (!stock || isSetIndexTicker(stock)) return false;
@@ -113,37 +135,98 @@ export function computeTargetRangeMetrics(latestClose, rawDownside, rawUpside) {
   };
 }
 
-function enrichPositionRow(stock, { isClosed = false, portfolioSummary = null } = {}) {
+/**
+ * Single source of truth for per-stock FX-converted Avg Cost and Unrealized P&L / ROI %.
+ * - `avg_cost` in `watchlist_tickers` is stored in THB.
+ * - `close_price` (`latestClose`) is in the stock's local trading currency (`THB`, `HKD`, `USD`, etc.).
+ * - `fxRate` comes strictly from `portfolioSummary` (`THB` -> 1, `HKD` -> `fx_hkd_thb`, `USD` -> `fx_usd_thb`).
+ *   Never hardcodes FX rates; returns `null` when unavailable.
+ */
+export function computeStockPositionMetrics(
+  stock,
+  { portfolioSummary = null, latestCloseOverride = undefined } = {}
+) {
   const currency = normalizeCurrencyCode(stock);
-  const holdingAmount = toFiniteNumber(stock?.holding_amount);
-  const avgCost = toFiniteNumber(stock?.avg_cost);
-  const latestClose = toFiniteNumber(stock?.latestClose);
-  const change1dPct = toFiniteNumber(stock?.change1dPct);
-
-  // Cost basis in THB (avg_cost from sheet is already stored in THB)
-  const costThb =
-    holdingAmount !== null && holdingAmount > 0 && avgCost !== null && avgCost >= 0
-      ? holdingAmount * avgCost
-      : null;
-
-  // Market value in stock's trading currency
-  const marketValueLocal =
-    holdingAmount !== null && holdingAmount > 0 && latestClose !== null
-      ? holdingAmount * latestClose
-      : null;
-
-  // Real FX rate from portfolio_summary (null if unavailable — never hardcoded)
+  const isForeignCurrency = currency !== 'THB' && currency !== 'UNKNOWN';
   const fxRate = resolveFxRateToThb(currency, portfolioSummary);
-  const marketValueThb =
-    marketValueLocal !== null && fxRate !== null ? marketValueLocal * fxRate : null;
 
-  const unrealizedPnlThb =
-    marketValueThb !== null && costThb !== null ? marketValueThb - costThb : null;
+  const closePrice = toFiniteNumber(
+    latestCloseOverride !== undefined ? latestCloseOverride : stock?.latestClose
+  );
+  const avgCostThb = toFiniteNumber(stock?.avg_cost);
+  const holdingAmount = toFiniteNumber(stock?.holding_amount);
 
-  const roiPct =
-    unrealizedPnlThb !== null && costThb !== null && costThb > 0
-      ? (unrealizedPnlThb / costThb) * 100
+  const closePriceThb =
+    closePrice !== null && fxRate !== null ? closePrice * fxRate : null;
+
+  const avgCostLocal =
+    isForeignCurrency && avgCostThb !== null && fxRate !== null && fxRate > 0
+      ? avgCostThb / fxRate
       : null;
+
+  const costThb =
+    holdingAmount !== null && holdingAmount > 0 && avgCostThb !== null && avgCostThb >= 0
+      ? holdingAmount * avgCostThb
+      : null;
+
+  const marketValueLocal =
+    holdingAmount !== null && holdingAmount > 0 && closePrice !== null
+      ? holdingAmount * closePrice
+      : null;
+
+  const marketValueThb =
+    holdingAmount !== null && holdingAmount > 0 && closePriceThb !== null
+      ? holdingAmount * closePriceThb
+      : null;
+
+  const pnlThb =
+    closePriceThb !== null &&
+    avgCostThb !== null &&
+    holdingAmount !== null &&
+    holdingAmount > 0
+      ? (closePriceThb - avgCostThb) * holdingAmount
+      : null;
+
+  const pnlPct =
+    closePriceThb !== null && avgCostThb !== null && avgCostThb > 0
+      ? ((closePriceThb - avgCostThb) / avgCostThb) * 100
+      : null;
+
+  return {
+    currency,
+    isForeignCurrency,
+    fxRate,
+    closePrice,
+    closePriceThb,
+    avgCostThb,
+    avgCostLocal,
+    holdingAmount,
+    costThb,
+    marketValueLocal,
+    marketValueThb,
+    pnlThb,
+    pnlPct,
+  };
+}
+
+function enrichPositionRow(stock, { isClosed = false, portfolioSummary = null } = {}) {
+  const metrics = computeStockPositionMetrics(stock, { portfolioSummary });
+  const {
+    currency,
+    isForeignCurrency,
+    fxRate,
+    closePrice: latestClose,
+    closePriceThb,
+    avgCostThb: avgCost,
+    avgCostLocal,
+    holdingAmount,
+    costThb,
+    marketValueLocal,
+    marketValueThb,
+    pnlThb: unrealizedPnlThb,
+    pnlPct: roiPct,
+  } = metrics;
+  const change1dPct = toFiniteNumber(stock?.change1dPct);
 
   const peRatio = toFiniteNumber(stock?.pe_ratio);
   const pbvRatio = toFiniteNumber(stock?.pbv_ratio);
@@ -166,14 +249,16 @@ function enrichPositionRow(stock, { isClosed = false, portfolioSummary = null } 
     market: stock?.market ?? null,
     sector: stock?.sector?.trim() || 'ไม่ระบุกลุ่มอุตสาหกรรม',
     currency,
-    isForeignCurrency: currency !== 'THB' && currency !== 'UNKNOWN',
+    isForeignCurrency,
     fxRate,
     isDr: Boolean(stock?.is_dr),
     isClosed,
     portfolioStatus: stock?.portfolio_status ?? null,
     holdingAmount,
     avgCost,
+    avgCostLocal,
     latestClose,
+    closePriceThb,
     change1dPct,
     costThb,
     marketValueLocal,
