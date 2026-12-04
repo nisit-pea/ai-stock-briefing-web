@@ -221,6 +221,29 @@ def _safe_int(val: Any, default: int = 0) -> int:
     return int(num)
 
 
+MIN_BACKFILL_TRADING_DAYS = 120
+BACKFILL_PERIOD = "180d"
+INCREMENTAL_PERIOD = "5d"
+
+
+def _get_existing_price_days_count(ticker_id: Any) -> Optional[int]:
+    """ตรวจสอบจำนวนวันทำการที่มีประวัติราคาอยู่แล้วในตาราง stock_prices ของ ticker_id"""
+    try:
+        res = (
+            supabase.table("stock_prices")
+            .select("trade_date", count="exact")
+            .eq("ticker_id", ticker_id)
+            .limit(1)
+            .execute()
+        )
+        if getattr(res, "count", None) is not None:
+            return int(res.count)
+        return len(res.data or [])
+    except Exception as e:
+        print(f"  [WARN] ตรวจสอบจำนวนประวัติราคาใน stock_prices ไม่สำเร็จ ({ticker_id}): {e}")
+        return None
+
+
 def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict[str, Any]]:
     ticker_id = ticker["id"]
     symbol = str(ticker.get("symbol") or ticker_id).strip()
@@ -228,18 +251,43 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
     currency = ticker["currency"]
     price_symbol = str(ticker.get("price_symbol") or symbol).strip()
     news_symbol = str(ticker.get("news_symbol") or symbol).strip()
-    target_days = max(1, int(days))
+    requested_days = max(1, int(days))
 
     try:
-        yahoo_rows, yahoo_latest = _fetch_yahoo_history(price_symbol, currency, days=target_days)
+        # Auto-Backfill + Incremental:
+        # ตรวจสอบจำนวนแถวประวัติราคาที่มีอยู่แล้วใน stock_prices ของ ticker_id ก่อนยิง yfinance
+        existing_days = _get_existing_price_days_count(ticker_id)
+        if existing_days is not None:
+            if existing_days < MIN_BACKFILL_TRADING_DAYS:
+                fetch_period = BACKFILL_PERIOD
+                is_backfill = True
+                print(
+                    f"  [Price Mode] Auto-Backfill {symbol}: existing={existing_days} (< {MIN_BACKFILL_TRADING_DAYS}) -> period={fetch_period}"
+                )
+            else:
+                fetch_period = INCREMENTAL_PERIOD
+                is_backfill = False
+                print(
+                    f"  [Price Mode] Incremental {symbol}: existing={existing_days} (>= {MIN_BACKFILL_TRADING_DAYS}) -> period={fetch_period}"
+                )
+        else:
+            is_backfill = requested_days > 5
+            fetch_period = BACKFILL_PERIOD if is_backfill else INCREMENTAL_PERIOD
+
+        yahoo_rows, yahoo_latest = _fetch_yahoo_history(
+            price_symbol,
+            currency,
+            days=requested_days,
+            period=fetch_period,
+        )
         rows_by_date: Dict[str, Dict[str, Any]] = {
             row["trade_date"]: row for row in yahoo_rows
         }
         latest_record = yahoo_latest
 
-        # สำหรับตลาด US ในรอบรายวัน (days <= 5) ใช้ Finnhub Quote เสริมเผื่อราคาปิดอัปเดตไวกว่าในช่วงเช้าเวลาไทย
-        # ส่วนโหมด Backfill (days > 5) ใช้ Yahoo 1y เป็นหลัก และ fallback ไป Finnhub เฉพาะกรณี Yahoo ดึงไม่ได้
-        if market == "US" and FINNHUB_API_KEY and (target_days <= 5 or not yahoo_rows):
+        # สำหรับตลาด US ในรอบ Incremental (period=5d) ใช้ Finnhub Quote เสริมเผื่อราคาปิดอัปเดตไวกว่าในช่วงเช้าเวลาไทย
+        # ส่วนโหมด Auto-Backfill (period=180d) ใช้ Yahoo 180d เป็นหลัก และ fallback ไป Finnhub เฉพาะกรณี Yahoo ดึงไม่ได้
+        if market == "US" and FINNHUB_API_KEY and (not is_backfill or not yahoo_rows):
             finnhub_record = _fetch_finnhub_quote(news_symbol, currency)
             if finnhub_record:
                 fh_db_row = {k: v for k, v in finnhub_record.items() if k != "change_pct"}
@@ -254,7 +302,8 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
             print(f"  [WARN] ไม่พบข้อมูลราคาสำหรับ {symbol} ({price_symbol}) — ข้ามไปหุ้นตัวถัดไป")
             return None
 
-        ordered_dates = sorted(rows_by_date.keys())[-target_days:]
+        all_sorted_dates = sorted(rows_by_date.keys())
+        ordered_dates = all_sorted_dates if is_backfill else all_sorted_dates[-5:]
         payload_rows = [
             {
                 "ticker_id": ticker_id,
@@ -267,7 +316,7 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
             payload_rows, on_conflict="ticker_id,trade_date"
         ).execute()
 
-        print(f"  [OK] {price_symbol}: upserted {len(payload_rows)} rows")
+        print(f"  [OK] {price_symbol}: upserted {len(payload_rows)} rows (period={fetch_period})")
 
         return latest_record
     except Exception as e:
@@ -324,11 +373,14 @@ def get_latest_price_with_change(
 
 
 def _fetch_yahoo_history(
-    price_symbol: str, currency: str, days: int = 5
+    price_symbol: str,
+    currency: str,
+    days: int = 5,
+    period: Optional[str] = None,
 ) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
     try:
-        period = "1y" if days > 5 else "5d"
-        hist = yf.Ticker(price_symbol).history(period=period, interval="1d")
+        resolved_period = period or (BACKFILL_PERIOD if days > 5 else INCREMENTAL_PERIOD)
+        hist = yf.Ticker(price_symbol).history(period=resolved_period, interval="1d")
         if hist is None or hist.empty or "Close" not in hist.columns:
             return [], None
 
@@ -336,7 +388,8 @@ def _fetch_yahoo_history(
         if hist.empty:
             return [], None
 
-        hist = hist.tail(days)
+        if resolved_period == INCREMENTAL_PERIOD:
+            hist = hist.tail(5)
         rows_by_date: Dict[str, Dict[str, Any]] = {}
         for idx, row in hist.iterrows():
             close_p = _safe_float(row.get("Close"))
