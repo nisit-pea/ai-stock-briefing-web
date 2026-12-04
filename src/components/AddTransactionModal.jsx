@@ -1,0 +1,1179 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  AlertCircle,
+  ArrowDownUp,
+  CheckCircle2,
+  ChevronDown,
+  Coins,
+  Loader2,
+  Plus,
+  Search,
+  X,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { formatNumber, formatPrice, isSetIndexTicker, toFiniteNumber } from '../lib/formatters';
+import { formatThbAmount, isHoldingPosition } from '../utils/portfolioCalculations';
+import { MarketBadge } from './Badges';
+
+const WHT_PRESETS = [
+  { value: '10', label: '10% (หุ้นไทย)' },
+  { value: '15', label: '15% (หุ้น US)' },
+  { value: '0', label: '0% (HK / ยกเว้น)' },
+];
+
+const CORP_TAX_PRESETS = [
+  { value: '20', label: '20%' },
+  { value: '25', label: '25%' },
+  { value: '30', label: '30%' },
+  { value: '0', label: '0% (ไม่มีเครดิต)' },
+];
+
+function getTodayLocalDate() {
+  const now = new Date();
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, '0');
+  const day = String(now.getDate()).padStart(2, '0');
+  return `${year}-${month}-${day}`;
+}
+
+function parseInputNumber(raw) {
+  if (raw === null || raw === undefined) return null;
+  const trimmed = String(raw).trim().replace(/,/g, '');
+  if (trimmed === '') return null;
+  const num = Number(trimmed);
+  return Number.isFinite(num) ? num : null;
+}
+
+function resolveDefaultFxRate(stock, portfolioSummary) {
+  const currency = String(stock?.currency ?? '').trim().toUpperCase();
+  if (currency === 'THB') return '1';
+  if (currency === 'USD') {
+    const rate = toFiniteNumber(portfolioSummary?.fx_usd_thb);
+    return rate !== null && rate > 0 ? String(rate) : '';
+  }
+  if (currency === 'HKD') {
+    const rate = toFiniteNumber(portfolioSummary?.fx_hkd_thb);
+    return rate !== null && rate > 0 ? String(rate) : '';
+  }
+  return '';
+}
+
+function SymbolCombobox({ id, value, onChange, onSelectStock, stocks = [], disabled = false }) {
+  const [open, setOpen] = useState(false);
+  const containerRef = useRef(null);
+
+  const selectableStocks = useMemo(() => {
+    const list = (Array.isArray(stocks) ? stocks : []).filter(
+      (s) => s?.symbol && !isSetIndexTicker(s)
+    );
+    return [...list].sort((a, b) => {
+      const aHold = isHoldingPosition(a) ? 0 : 1;
+      const bHold = isHoldingPosition(b) ? 0 : 1;
+      if (aHold !== bHold) return aHold - bHold;
+      return String(a?.symbol ?? '').localeCompare(String(b?.symbol ?? ''));
+    });
+  }, [stocks]);
+
+  const filteredOptions = useMemo(() => {
+    const q = String(value ?? '').trim().toLowerCase();
+    if (!q) return selectableStocks;
+    return selectableStocks.filter((s) => {
+      const sym = String(s?.symbol ?? '').toLowerCase();
+      const name = String(s?.company_name ?? '').toLowerCase();
+      const mkt = String(s?.market ?? '').toLowerCase();
+      return sym.includes(q) || name.includes(q) || mkt.includes(q);
+    });
+  }, [selectableStocks, value]);
+
+  const exactMatch = useMemo(() => {
+    const upper = String(value ?? '').trim().toUpperCase();
+    if (!upper) return null;
+    return (
+      selectableStocks.find((s) => String(s?.symbol ?? '').trim().toUpperCase() === upper) ?? null
+    );
+  }, [selectableStocks, value]);
+
+  useEffect(() => {
+    const handleOutsideClick = (event) => {
+      if (containerRef.current && !containerRef.current.contains(event.target)) {
+        setOpen(false);
+      }
+    };
+    document.addEventListener('mousedown', handleOutsideClick);
+    return () => document.removeEventListener('mousedown', handleOutsideClick);
+  }, []);
+
+  const handleInputChange = (e) => {
+    const nextUpper = e.target.value.toUpperCase();
+    onChange(nextUpper);
+    setOpen(true);
+
+    const matched = selectableStocks.find(
+      (s) => String(s?.symbol ?? '').trim().toUpperCase() === nextUpper.trim()
+    );
+    if (matched) {
+      onSelectStock?.(matched);
+    }
+  };
+
+  const handlePick = (stock) => {
+    const sym = String(stock?.symbol ?? '').trim().toUpperCase();
+    onChange(sym);
+    onSelectStock?.(stock);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={containerRef} className="relative">
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+        <input
+          id={id}
+          type="text"
+          value={value}
+          disabled={disabled}
+          onFocus={() => setOpen(true)}
+          onChange={handleInputChange}
+          placeholder="เลือกจากรายการ หรือพิมพ์ Symbol (เช่น NVDA, ADVANC, 0818)"
+          autoComplete="off"
+          spellCheck={false}
+          className="input-executive w-full py-2 pl-9 pr-9 text-sm font-semibold uppercase tracking-wide md:text-base disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400"
+        />
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => setOpen((prev) => !prev)}
+          aria-label="เปิดรายชื่อหุ้น"
+          className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-1 text-slate-400 hover:text-slate-700 disabled:cursor-not-allowed dark:hover:text-slate-200"
+        >
+          <ChevronDown className={`h-4 w-4 transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+
+      {exactMatch && (
+        <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+          <MarketBadge market={exactMatch?.market} />
+          <span className="truncate font-medium text-slate-700 dark:text-slate-300">
+            {exactMatch?.company_name ?? '—'}
+          </span>
+          {exactMatch?.currency && (
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-semibold text-slate-700 tabular-nums dark:bg-slate-800 dark:text-slate-300">
+              {exactMatch.currency}
+            </span>
+          )}
+          {isHoldingPosition(exactMatch) && (
+            <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 font-semibold text-[#047857] tabular-nums dark:bg-emerald-500/15 dark:text-emerald-400">
+              ถือครอง {formatNumber(exactMatch?.holding_amount, 2)} หุ้น
+            </span>
+          )}
+        </div>
+      )}
+
+      {open && !disabled && (
+        <div className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#0F172A]">
+          {filteredOptions.length === 0 ? (
+            <div className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
+              ไม่พบใน Watchlist — สามารถกดบันทึกด้วย Symbol &quot;{value.trim() || '—'}&quot; ได้โดยตรง
+            </div>
+          ) : (
+            filteredOptions.map((item) => {
+              const holding = isHoldingPosition(item);
+              const isSelected =
+                String(item?.symbol ?? '').trim().toUpperCase() ===
+                String(value ?? '').trim().toUpperCase();
+              return (
+                <button
+                  key={item.id ?? item.symbol}
+                  type="button"
+                  onClick={() => handlePick(item)}
+                  className={`flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left transition-colors ${
+                    isSelected
+                      ? 'bg-[#E0F2FE] text-[#0369A1] dark:bg-sky-500/20 dark:text-sky-300'
+                      : 'text-slate-800 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2">
+                      <span className="font-display text-sm font-bold">{item?.symbol}</span>
+                      <MarketBadge market={item?.market} />
+                      {holding && (
+                        <span className="rounded bg-[#ECFDF5] px-1.5 py-0.5 text-[10px] font-semibold text-[#047857] dark:bg-emerald-500/15 dark:text-emerald-400">
+                          Holding
+                        </span>
+                      )}
+                    </div>
+                    <p className="truncate text-xs text-slate-500 dark:text-slate-400">
+                      {item?.company_name ?? '—'}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs font-semibold text-slate-500 tabular-nums dark:text-slate-400">
+                    {item?.currency ?? ''}
+                  </span>
+                </button>
+              );
+            })
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function AddTransactionModal({
+  isOpen,
+  stocks = [],
+  portfolioSummary = null,
+  session = null,
+  onClose,
+  onSuccess,
+}) {
+  const [mode, setMode] = useState('transaction'); // 'transaction' | 'dividend'
+
+  // Transaction mode state
+  const [txDate, setTxDate] = useState(getTodayLocalDate);
+  const [txSymbol, setTxSymbol] = useState('');
+  const [txType, setTxType] = useState('BUY'); // 'BUY' | 'SELL'
+  const [quantity, setQuantity] = useState('');
+  const [priceLocal, setPriceLocal] = useState('');
+  const [feeLocal, setFeeLocal] = useState('0');
+  const [fxRate, setFxRate] = useState('1');
+  const [realizedCgThb, setRealizedCgThb] = useState('');
+  const [txNotes, setTxNotes] = useState('');
+
+  // Dividend mode state
+  const [divDate, setDivDate] = useState(getTodayLocalDate);
+  const [divSymbol, setDivSymbol] = useState('');
+  const [grossThb, setGrossThb] = useState('');
+  const [whtPct, setWhtPct] = useState('10');
+  const [corpTaxPct, setCorpTaxPct] = useState('20');
+  const [divNotes, setDivNotes] = useState('');
+
+  // Request feedback state
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
+  const [successMsg, setSuccessMsg] = useState(null);
+
+  // Reset transient banners & refresh default date when opening modal
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    const today = getTodayLocalDate();
+    setTxDate((prev) => prev || today);
+    setDivDate((prev) => prev || today);
+  }, [isOpen]);
+
+  // Close on Escape and lock body scroll while open
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose?.();
+      }
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, submitting, onClose]);
+
+  const txMatchedStock = useMemo(() => {
+    const upper = txSymbol.trim().toUpperCase();
+    if (!upper) return null;
+    return (
+      (Array.isArray(stocks) ? stocks : []).find(
+        (s) => String(s?.symbol ?? '').trim().toUpperCase() === upper
+      ) ?? null
+    );
+  }, [stocks, txSymbol]);
+
+  const divMatchedStock = useMemo(() => {
+    const upper = divSymbol.trim().toUpperCase();
+    if (!upper) return null;
+    return (
+      (Array.isArray(stocks) ? stocks : []).find(
+        (s) => String(s?.symbol ?? '').trim().toUpperCase() === upper
+      ) ?? null
+    );
+  }, [stocks, divSymbol]);
+
+  const txCurrency = String(txMatchedStock?.currency ?? 'THB').trim().toUpperCase() || 'THB';
+
+  const handleSelectTxStock = (stock) => {
+    const defaultFx = resolveDefaultFxRate(stock, portfolioSummary);
+    setFxRate(defaultFx);
+  };
+
+  const handleSelectDivStock = (stock) => {
+    const mkt = String(stock?.market ?? '').trim().toUpperCase();
+    const isDr = Boolean(stock?.is_dr);
+    if ((mkt === 'SET' || mkt === 'MAI') && !isDr) {
+      setWhtPct('10');
+      setCorpTaxPct('20');
+    } else if (mkt === 'US') {
+      setWhtPct('15');
+      setCorpTaxPct('0');
+    } else if (mkt === 'HK' || isDr) {
+      setWhtPct('0');
+      setCorpTaxPct('0');
+    }
+  };
+
+  // Real-time Transaction summary calculation
+  const txPreview = useMemo(() => {
+    const qty = parseInputNumber(quantity);
+    const price = parseInputNumber(priceLocal);
+    const fee = parseInputNumber(feeLocal) ?? 0;
+    const fx = parseInputNumber(fxRate);
+
+    if (qty === null || qty <= 0 || price === null || price <= 0) {
+      return {
+        grossLocal: null,
+        feeLocal: fee >= 0 ? fee : 0,
+        netLocal: null,
+        netAmountThb: null,
+      };
+    }
+
+    const grossLocal = qty * price;
+    const safeFee = fee >= 0 ? fee : 0;
+    const netLocal = txType === 'SELL' ? grossLocal - safeFee : grossLocal + safeFee;
+    const netAmountThb = fx !== null && fx > 0 ? netLocal * fx : null;
+
+    return {
+      grossLocal,
+      feeLocal: safeFee,
+      netLocal,
+      netAmountThb,
+    };
+  }, [quantity, priceLocal, feeLocal, fxRate, txType]);
+
+  // Real-time Dividend & Tax Credit summary calculation
+  const divPreview = useMemo(() => {
+    const gross = parseInputNumber(grossThb);
+    const wht = parseInputNumber(whtPct);
+    const corpTax = parseInputNumber(corpTaxPct);
+
+    if (gross === null || gross <= 0) {
+      return {
+        whtThb: null,
+        netCashThb: null,
+        taxCreditThb: null,
+      };
+    }
+
+    const safeWhtPct = wht !== null && wht >= 0 && wht <= 100 ? wht : 0;
+    const safeCorpTaxPct = corpTax !== null && corpTax >= 0 && corpTax < 100 ? corpTax : 0;
+
+    const whtThb = gross * (safeWhtPct / 100);
+    const netCashThb = gross - whtThb;
+    const taxCreditThb =
+      safeCorpTaxPct > 0 ? gross * (safeCorpTaxPct / (100 - safeCorpTaxPct)) : 0;
+
+    return {
+      whtThb,
+      netCashThb,
+      taxCreditThb,
+    };
+  }, [grossThb, whtPct, corpTaxPct]);
+
+  if (!isOpen) return null;
+
+  const handleSwitchMode = (nextMode) => {
+    if (submitting) return;
+    setMode(nextMode);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    setErrorMsg(null);
+    setSuccessMsg(null);
+
+    let payload;
+    if (mode === 'transaction') {
+      const symbolClean = txSymbol.trim().toUpperCase();
+      const qtyNum = parseInputNumber(quantity);
+      const priceNum = parseInputNumber(priceLocal);
+      const feeNum = parseInputNumber(feeLocal) ?? 0;
+      const fxNum = parseInputNumber(fxRate);
+      const cgNum = txType === 'SELL' ? parseInputNumber(realizedCgThb) : null;
+
+      if (!txDate) {
+        setErrorMsg('กรุณาระบุวันที่ทำรายการ');
+        return;
+      }
+      if (!symbolClean) {
+        setErrorMsg('กรุณาเลือกหรือกรอกชื่อหุ้น (Symbol)');
+        return;
+      }
+      if (qtyNum === null || qtyNum <= 0) {
+        setErrorMsg('กรุณากรอกจำนวนหุ้นให้มากกว่า 0');
+        return;
+      }
+      if (priceNum === null || priceNum <= 0) {
+        setErrorMsg('กรุณากรอกราคาต่อหุ้นให้มากกว่า 0');
+        return;
+      }
+      if (feeNum < 0) {
+        setErrorMsg('ค่าธรรมเนียมต้องไม่ติดลบ');
+        return;
+      }
+      if (fxNum === null || fxNum <= 0) {
+        setErrorMsg('กรุณากรอกอัตราแลกเปลี่ยน (FX Rate THB) ให้มากกว่า 0');
+        return;
+      }
+
+      const grossLocal = qtyNum * priceNum;
+      const netLocal = txType === 'SELL' ? grossLocal - feeNum : grossLocal + feeNum;
+      const netAmountThb = Number((netLocal * fxNum).toFixed(2));
+
+      payload = {
+        action: 'transaction',
+        recordType: 'transaction',
+        date: txDate,
+        symbol: symbolClean,
+        market: txMatchedStock?.market ?? '',
+        currency: txCurrency,
+        type: txType,
+        quantity: qtyNum,
+        price_local: priceNum,
+        fee_local: feeNum,
+        fx_rate: fxNum,
+        net_amount_thb: netAmountThb,
+        realized_cg_thb: cgNum,
+        notes: txNotes.trim(),
+      };
+    } else {
+      const symbolClean = divSymbol.trim().toUpperCase();
+      const grossNum = parseInputNumber(grossThb);
+      const whtNum = parseInputNumber(whtPct);
+      const corpTaxNum = parseInputNumber(corpTaxPct);
+
+      if (!divDate) {
+        setErrorMsg('กรุณาระบุวันที่รับปันผล');
+        return;
+      }
+      if (!symbolClean) {
+        setErrorMsg('กรุณาเลือกหรือกรอกชื่อหุ้น (Symbol)');
+        return;
+      }
+      if (grossNum === null || grossNum <= 0) {
+        setErrorMsg('กรุณากรอกยอดปันผลรับรวม (บาท) ให้มากกว่า 0');
+        return;
+      }
+      if (whtNum === null || whtNum < 0 || whtNum > 100) {
+        setErrorMsg('ภาษีหัก ณ ที่จ่าย (%) ต้องอยู่ระหว่าง 0 - 100');
+        return;
+      }
+      if (corpTaxNum === null || corpTaxNum < 0 || corpTaxNum >= 100) {
+        setErrorMsg('ฐานภาษีบริษัท (%) ต้องอยู่ระหว่าง 0 - 99.99');
+        return;
+      }
+
+      const whtThb = Number((grossNum * (whtNum / 100)).toFixed(2));
+      const netCashThb = Number((grossNum - whtThb).toFixed(2));
+      const taxCreditThb =
+        corpTaxNum > 0 ? Number((grossNum * (corpTaxNum / (100 - corpTaxNum))).toFixed(2)) : 0;
+
+      payload = {
+        action: 'dividend',
+        recordType: 'dividend',
+        date: divDate,
+        symbol: symbolClean,
+        market: divMatchedStock?.market ?? '',
+        currency: 'THB',
+        gross_thb: grossNum,
+        wht_pct: whtNum,
+        wht_thb: whtThb,
+        net_dividend_thb: netCashThb,
+        corp_tax_pct: corpTaxNum,
+        tax_credit_thb: taxCreditThb,
+        notes: divNotes.trim(),
+      };
+    }
+
+    setSubmitting(true);
+    try {
+      let accessToken = session?.access_token ?? null;
+      if (!accessToken && supabase) {
+        const { data } = await supabase.auth.getSession();
+        accessToken = data?.session?.access_token ?? null;
+      }
+
+      if (!accessToken) {
+        throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+      }
+
+      const response = await fetch('/api/add-transaction', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok || result?.ok === false) {
+        const serverErr =
+          result?.error ??
+          result?.message ??
+          `เกิดข้อผิดพลาดในการบันทึกข้อมูล (HTTP ${response.status})`;
+        throw new Error(serverErr);
+      }
+
+      const labelText =
+        mode === 'transaction'
+          ? `บันทึกรายการ ${payload.type} ${payload.symbol} เรียบร้อยแล้ว`
+          : `บันทึกเงินปันผล ${payload.symbol} เรียบร้อยแล้ว`;
+      setSuccessMsg(`${labelText} — กำลังซิงก์และโหลดข้อมูลหน้า Dashboard ล่าสุด`);
+
+      if (mode === 'transaction') {
+        setQuantity('');
+        setPriceLocal('');
+        setFeeLocal('0');
+        setRealizedCgThb('');
+        setTxNotes('');
+      } else {
+        setGrossThb('');
+        setDivNotes('');
+      }
+
+      // Immediately refresh Dashboard data from Supabase
+      onSuccess?.();
+    } catch (err) {
+      setErrorMsg(err?.message ?? 'ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="add-transaction-modal-title"
+      onClick={() => {
+        if (!submitting) onClose?.();
+      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-[#111827] sm:px-6">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+              <Plus className="h-4 w-4" />
+            </span>
+            <div className="min-w-0">
+              <h2
+                id="add-transaction-modal-title"
+                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+              >
+                บันทึกข้อมูลพอร์ตเข้า Google Sheets
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                ยืนยันตัวตนผ่าน Supabase Auth และส่งข้อมูลอย่างปลอดภัยผ่าน API Proxy
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onClose}
+            aria-label="ปิดหน้าต่าง"
+            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* 2-Mode Switcher */}
+        <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div
+            role="tablist"
+            aria-label="เลือกประเภทการบันทึก"
+            className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800/80"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'transaction'}
+              disabled={submitting}
+              onClick={() => handleSwitchMode('transaction')}
+              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs md:text-sm font-semibold transition-colors ${
+                mode === 'transaction'
+                  ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+              }`}
+            >
+              <ArrowDownUp className="h-3.5 w-3.5 shrink-0" />
+              <span>ซื้อ / ขายหุ้น (Transaction)</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={mode === 'dividend'}
+              disabled={submitting}
+              onClick={() => handleSwitchMode('dividend')}
+              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs md:text-sm font-semibold transition-colors ${
+                mode === 'dividend'
+                  ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
+                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+              }`}
+            >
+              <Coins className="h-3.5 w-3.5 shrink-0" />
+              <span>รับเงินปันผล (Dividend)</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Scrollable Form Body */}
+        <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
+          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            {errorMsg && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {successMsg && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-3.5 py-2.5 text-xs md:text-sm text-[#047857] dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+              >
+                <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{successMsg}</span>
+              </div>
+            )}
+
+            {mode === 'transaction' ? (
+              <>
+                {/* Date + Type */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="tx-date"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      วันที่ (Date) <span className="text-[#F43F5E]">*</span>
+                    </label>
+                    <input
+                      id="tx-date"
+                      type="date"
+                      required
+                      disabled={submitting}
+                      value={txDate}
+                      onChange={(e) => setTxDate(e.target.value)}
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                      ประเภท (Type) <span className="text-[#F43F5E]">*</span>
+                    </span>
+                    <div className="grid grid-cols-2 gap-2">
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setTxType('BUY')}
+                        className={`cursor-pointer rounded-md border px-3 py-2 text-sm font-bold tracking-wide transition-colors ${
+                          txType === 'BUY'
+                            ? 'border-[#10B981] bg-[#10B981] text-white shadow-xs dark:border-emerald-500 dark:bg-emerald-500'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-emerald-300 hover:text-emerald-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-emerald-500/50 dark:hover:text-emerald-400'
+                        }`}
+                      >
+                        BUY (ซื้อ)
+                      </button>
+                      <button
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => setTxType('SELL')}
+                        className={`cursor-pointer rounded-md border px-3 py-2 text-sm font-bold tracking-wide transition-colors ${
+                          txType === 'SELL'
+                            ? 'border-[#F43F5E] bg-[#F43F5E] text-white shadow-xs dark:border-rose-500 dark:bg-rose-500'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-rose-300 hover:text-rose-700 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/50 dark:hover:text-rose-400'
+                        }`}
+                      >
+                        SELL (ขาย)
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Symbol */}
+                <div>
+                  <label
+                    htmlFor="tx-symbol"
+                    className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    ชื่อหุ้น (Symbol) <span className="text-[#F43F5E]">*</span>
+                  </label>
+                  <SymbolCombobox
+                    id="tx-symbol"
+                    value={txSymbol}
+                    onChange={setTxSymbol}
+                    onSelectStock={handleSelectTxStock}
+                    stocks={stocks}
+                    disabled={submitting}
+                  />
+                </div>
+
+                {/* Quantity + Price Local */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="tx-qty"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      จำนวนหุ้น (Quantity) <span className="text-[#F43F5E]">*</span>
+                    </label>
+                    <input
+                      id="tx-qty"
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      disabled={submitting}
+                      value={quantity}
+                      onChange={(e) => setQuantity(e.target.value)}
+                      placeholder="เช่น 100"
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="tx-price"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      ราคาต่อหุ้น ({txCurrency}) <span className="text-[#F43F5E]">*</span>
+                    </label>
+                    <input
+                      id="tx-price"
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      disabled={submitting}
+                      value={priceLocal}
+                      onChange={(e) => setPriceLocal(e.target.value)}
+                      placeholder="เช่น 125.50"
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                {/* Fee Local + FX Rate THB */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="tx-fee"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      ค่าธรรมเนียม (Fee {txCurrency})
+                    </label>
+                    <input
+                      id="tx-fee"
+                      type="number"
+                      step="any"
+                      min="0"
+                      disabled={submitting}
+                      value={feeLocal}
+                      onChange={(e) => setFeeLocal(e.target.value)}
+                      placeholder="0"
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="tx-fx"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      อัตราแลกเปลี่ยน (FX Rate THB) <span className="text-[#F43F5E]">*</span>
+                    </label>
+                    <input
+                      id="tx-fx"
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      disabled={submitting}
+                      value={fxRate}
+                      onChange={(e) => setFxRate(e.target.value)}
+                      placeholder={txCurrency === 'THB' ? '1' : 'กรอกเรตเงินบาท'}
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                    {txCurrency !== 'THB' && (
+                      <p className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                        {txCurrency === 'USD' && portfolioSummary?.fx_usd_thb
+                          ? `เรตอ้างอิงพอร์ต: 1 USD = ${formatNumber(portfolioSummary.fx_usd_thb, 4)} THB`
+                          : txCurrency === 'HKD' && portfolioSummary?.fx_hkd_thb
+                            ? `เรตอ้างอิงพอร์ต: 1 HKD = ${formatNumber(portfolioSummary.fx_hkd_thb, 4)} THB`
+                            : 'ไม่พบเรต FX อ้างอิงใน portfolio_summary กรุณากรอกเอง'}
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                {/* Realized CG (SELL only) */}
+                {txType === 'SELL' && (
+                  <div>
+                    <label
+                      htmlFor="tx-realized-cg"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      Realized CG (THB){' '}
+                      <span className="font-normal text-slate-500 dark:text-slate-400">
+                        (ไม่บังคับกรอก — ใส่เครื่องหมายลบได้กรณีขาดทุน)
+                      </span>
+                    </label>
+                    <input
+                      id="tx-realized-cg"
+                      type="number"
+                      step="any"
+                      disabled={submitting}
+                      value={realizedCgThb}
+                      onChange={(e) => setRealizedCgThb(e.target.value)}
+                      placeholder="เช่น 12500 หรือ -3200"
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                )}
+
+                {/* Notes */}
+                <div>
+                  <label
+                    htmlFor="tx-notes"
+                    className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    หมายเหตุ (Notes){' '}
+                    <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                  </label>
+                  <input
+                    id="tx-notes"
+                    type="text"
+                    maxLength={200}
+                    disabled={submitting}
+                    value={txNotes}
+                    onChange={(e) => setTxNotes(e.target.value)}
+                    placeholder="เช่น ซื้อสะสมตามแผน / ขายทำกำไรบางส่วน"
+                    className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                {/* Real-time Transaction Summary Box */}
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700/80 dark:bg-slate-800/80">
+                  <p className="text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    สรุปยอดประมาณการ ({txType === 'BUY' ? 'ซื้อหุ้น' : 'ขายหุ้น'})
+                  </p>
+                  <div className="mt-2.5 space-y-1.5 text-xs md:text-sm tabular-nums">
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-slate-600 dark:text-slate-400">
+                        มูลค่าก่อนค่าธรรมเนียม ({txCurrency})
+                      </span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {txPreview.grossLocal !== null
+                          ? formatPrice(txPreview.grossLocal, txCurrency)
+                          : '-'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-slate-600 dark:text-slate-400">
+                        ค่าธรรมเนียม ({txCurrency})
+                      </span>
+                      <span className="font-medium text-slate-800 dark:text-slate-200">
+                        {formatPrice(txPreview.feeLocal, txCurrency)}
+                      </span>
+                    </div>
+                    {txCurrency !== 'THB' && (
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-slate-600 dark:text-slate-400">
+                          ยอดสุทธิสกุลท้องถิ่น ({txCurrency})
+                        </span>
+                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                          {txPreview.netLocal !== null
+                            ? formatPrice(txPreview.netLocal, txCurrency)
+                            : '-'}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        Net Amount (THB)
+                      </span>
+                      <span
+                        className={`font-display text-base md:text-lg font-bold ${
+                          txType === 'BUY'
+                            ? 'text-[#0284C7] dark:text-sky-400'
+                            : 'text-[#10B981] dark:text-emerald-400'
+                        }`}
+                      >
+                        {txPreview.netAmountThb !== null
+                          ? formatThbAmount(txPreview.netAmountThb)
+                          : '-'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Dividend Date */}
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  <div>
+                    <label
+                      htmlFor="div-date"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      วันที่รับปันผล (Date) <span className="text-[#F43F5E]">*</span>
+                    </label>
+                    <input
+                      id="div-date"
+                      type="date"
+                      required
+                      disabled={submitting}
+                      value={divDate}
+                      onChange={(e) => setDivDate(e.target.value)}
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+
+                  <div>
+                    <label
+                      htmlFor="div-gross"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      ปันผลรับรวม (บาท) (Gross THB) <span className="text-[#F43F5E]">*</span>
+                    </label>
+                    <input
+                      id="div-gross"
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      disabled={submitting}
+                      value={grossThb}
+                      onChange={(e) => setGrossThb(e.target.value)}
+                      placeholder="เช่น 5000"
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
+                {/* Dividend Symbol */}
+                <div>
+                  <label
+                    htmlFor="div-symbol"
+                    className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    ชื่อหุ้น (Symbol) <span className="text-[#F43F5E]">*</span>
+                  </label>
+                  <SymbolCombobox
+                    id="div-symbol"
+                    value={divSymbol}
+                    onChange={setDivSymbol}
+                    onSelectStock={handleSelectDivStock}
+                    stocks={stocks}
+                    disabled={submitting}
+                  />
+                </div>
+
+                {/* Withholding Tax (%) */}
+                <div>
+                  <label
+                    htmlFor="div-wht"
+                    className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    ภาษีหัก ณ ที่จ่าย (%)
+                  </label>
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {WHT_PRESETS.map((preset) => {
+                      const active = String(whtPct).trim() === preset.value;
+                      return (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => setWhtPct(preset.value)}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors ${
+                            active
+                              ? 'border-[#0284C7] bg-[#0284C7] text-white dark:border-sky-500 dark:bg-sky-500'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    id="div-wht"
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="100"
+                    required
+                    disabled={submitting}
+                    value={whtPct}
+                    onChange={(e) => setWhtPct(e.target.value)}
+                    className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                {/* Corporate Tax Rate (%) */}
+                <div>
+                  <label
+                    htmlFor="div-corp-tax"
+                    className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    ฐานภาษีบริษัท (%) สำหรับคำนวณเครดิตภาษีปันผล
+                  </label>
+                  <div className="mb-2 flex flex-wrap gap-1.5">
+                    {CORP_TAX_PRESETS.map((preset) => {
+                      const active = String(corpTaxPct).trim() === preset.value;
+                      return (
+                        <button
+                          key={preset.value}
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => setCorpTaxPct(preset.value)}
+                          className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold tabular-nums transition-colors ${
+                            active
+                              ? 'border-[#0284C7] bg-[#0284C7] text-white dark:border-sky-500 dark:bg-sky-500'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <input
+                    id="div-corp-tax"
+                    type="number"
+                    step="any"
+                    min="0"
+                    max="99"
+                    required
+                    disabled={submitting}
+                    value={corpTaxPct}
+                    onChange={(e) => setCorpTaxPct(e.target.value)}
+                    className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                {/* Dividend Notes */}
+                <div>
+                  <label
+                    htmlFor="div-notes"
+                    className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  >
+                    หมายเหตุ (Notes){' '}
+                    <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                  </label>
+                  <input
+                    id="div-notes"
+                    type="text"
+                    maxLength={200}
+                    disabled={submitting}
+                    value={divNotes}
+                    onChange={(e) => setDivNotes(e.target.value)}
+                    placeholder="เช่น ปันผลงวดครึ่งปีหลัง / BOI"
+                    className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                {/* Real-time Dividend Summary Box */}
+                <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700/80 dark:bg-slate-800/80">
+                  <p className="text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    สรุปประมาณการเงินปันผลและเครดิตภาษี
+                  </p>
+                  <div className="mt-2.5 space-y-1.5 text-xs md:text-sm tabular-nums">
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-slate-600 dark:text-slate-400">
+                        ภาษีหัก ณ ที่จ่าย ({whtPct || 0}%)
+                      </span>
+                      <span className="font-semibold text-[#F43F5E] dark:text-rose-400">
+                        {divPreview.whtThb !== null ? `-${formatThbAmount(divPreview.whtThb)}` : '-'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="font-semibold text-slate-900 dark:text-slate-100">
+                        เงินสดรับสุทธิ (Net Cash)
+                      </span>
+                      <span className="font-display text-base md:text-lg font-bold text-[#10B981] dark:text-emerald-400">
+                        {divPreview.netCashThb !== null
+                          ? formatThbAmount(divPreview.netCashThb)
+                          : '-'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
+                      <span className="text-slate-600 dark:text-slate-400">
+                        เครดิตภาษีที่จะได้คืน (Tax Credit)
+                      </span>
+                      <span className="font-display text-base md:text-lg font-bold text-[#0284C7] dark:text-sky-400">
+                        {divPreview.taxCreditThb !== null
+                          ? `+${formatThbAmount(divPreview.taxCreditThb)}`
+                          : '-'}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          {/* Sticky Footer Actions */}
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              ปิดหน้าต่าง
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin" />
+                  <span>กำลังบันทึกและซิงก์ข้อมูล...</span>
+                </>
+              ) : (
+                <>
+                  <Plus className="h-4 w-4" />
+                  <span>
+                    {mode === 'transaction'
+                      ? 'บันทึก Transaction'
+                      : 'บันทึกเงินปันผล'}
+                  </span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

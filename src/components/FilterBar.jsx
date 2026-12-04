@@ -1,4 +1,4 @@
-import { Briefcase, EyeOff, Search, X } from 'lucide-react';
+import { Briefcase, EyeOff, Plus, Search, X } from 'lucide-react';
 import { MARKET_FILTERS } from '../lib/formatters';
 
 export function FilterBar({
@@ -13,6 +13,7 @@ export function FilterBar({
   totalCount,
   filteredCount,
   onOpenPortfolioDetail,
+  onOpenAddTransaction,
 }) {
   return (
     <section
@@ -79,6 +80,18 @@ export function FilterBar({
           >
             <Briefcase className="h-3.5 w-3.5" />
             <span>Portfolio Detail</span>
+          </button>
+        )}
+
+        {/* Add Transaction / Dividend Button */}
+        {onOpenAddTransaction && (
+          <button
+            type="button"
+            onClick={onOpenAddTransaction}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[#0284C7] px-3 py-1.5 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>บันทึก Transaction</span>
           </button>
         )}
       </div>

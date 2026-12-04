@@ -14,6 +14,7 @@ import { HighlightsSection } from './components/HighlightsSection';
 import { BriefingModal } from './components/BriefingModal';
 import { StockDetailView } from './components/StockDetailView';
 import { PortfolioDetailModal } from './components/PortfolioDetailModal';
+import { AddTransactionModal } from './components/AddTransactionModal';
 
 function DashboardSkeleton() {
   return (
@@ -51,6 +52,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
   const [selectedTickerId, setSelectedTickerId] = useState(null);
   const [selectedDetailTicker, setSelectedDetailTicker] = useState(null);
   const [showPortfolioDetail, setShowPortfolioDetail] = useState(false);
+  const [showAddTransaction, setShowAddTransaction] = useState(false);
   const [modalStockId, setModalStockId] = useState(null);
 
   const {
@@ -222,6 +224,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
               totalCount={stocks.length}
               filteredCount={filteredStocks.length}
               onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
+              onOpenAddTransaction={() => setShowAddTransaction(true)}
             />
 
             {/* Error Alert */}
@@ -300,6 +303,17 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         isDark={isDark}
         onClose={() => setShowPortfolioDetail(false)}
         onSelectStock={handleSelectPortfolioStock}
+        onOpenAddTransaction={() => setShowAddTransaction(true)}
+      />
+
+      {/* Add Transaction & Dividend Modal */}
+      <AddTransactionModal
+        isOpen={showAddTransaction}
+        stocks={stocks}
+        portfolioSummary={portfolioSummary}
+        session={session}
+        onClose={() => setShowAddTransaction(false)}
+        onSuccess={refetch}
       />
     </div>
   );

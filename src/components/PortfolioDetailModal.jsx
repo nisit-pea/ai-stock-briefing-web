@@ -22,6 +22,7 @@ import {
   Inbox,
   Info,
   PieChart as PieChartIcon,
+  Plus,
   TrendingDown,
   TrendingUp,
   Wallet,
@@ -217,6 +218,7 @@ export function PortfolioDetailModal({
   isDark: isDarkProp,
   onClose,
   onSelectStock,
+  onOpenAddTransaction,
 }) {
   const [tableFilter, setTableFilter] = useState('all'); // 'all' | 'overweight' | 'profit' | 'loss'
   const [showClosed, setShowClosed] = useState(false);
@@ -414,14 +416,26 @@ export function PortfolioDetailModal({
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
-          >
-            <X className="h-5 w-5" />
-          </button>
+          <div className="flex items-center gap-2">
+            {onOpenAddTransaction && (
+              <button
+                type="button"
+                onClick={onOpenAddTransaction}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[#0284C7] px-3 py-1.5 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>บันทึก Transaction</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="ปิดหน้าต่าง"
+              className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            >
+              <X className="h-5 w-5" />
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Content */}
