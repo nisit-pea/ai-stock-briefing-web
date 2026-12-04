@@ -46,6 +46,20 @@ function parseInputNumber(raw) {
   return Number.isFinite(num) ? num : null;
 }
 
+function formatCalculatedUnitPrice(value, currency) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 4,
+    maximumFractionDigits: 6,
+  }).format(num);
+  const cur = String(currency ?? '').trim().toUpperCase();
+  if (cur === 'THB') return `฿${formatted}`;
+  if (cur === 'USD') return `$${formatted}`;
+  if (cur === 'HKD') return `HK$${formatted}`;
+  return cur ? `${formatted} ${cur}` : formatted;
+}
+
 function resolveDefaultFxRate(stock, portfolioSummary) {
   const currency = String(stock?.currency ?? '').trim().toUpperCase();
   if (currency === 'THB') return '1';
@@ -236,8 +250,10 @@ export function AddTransactionModal({
   const [txSymbol, setTxSymbol] = useState('');
   const [txCurrency, setTxCurrency] = useState('THB'); // 'THB' | 'USD' | 'HKD'
   const [txType, setTxType] = useState('BUY'); // 'BUY' | 'SELL'
+  const [priceInputMode, setPriceInputMode] = useState('unit'); // 'unit' | 'total'
   const [quantity, setQuantity] = useState('');
   const [priceLocal, setPriceLocal] = useState('');
+  const [totalLocal, setTotalLocal] = useState('');
   const [feeLocal, setFeeLocal] = useState('0');
   const [fxRate, setFxRate] = useState('1');
   const [realizedCgThb, setRealizedCgThb] = useState('');
@@ -341,35 +357,98 @@ export function AddTransactionModal({
     }
   };
 
+  const handlePriceInputModeChange = (nextInputMode) => {
+    if (submitting || nextInputMode === priceInputMode) return;
+    const qty = parseInputNumber(quantity);
+    const fee = parseInputNumber(feeLocal) ?? 0;
+    const safeFee = fee >= 0 ? fee : 0;
+
+    if (nextInputMode === 'total') {
+      const unitPrice = parseInputNumber(priceLocal);
+      if (qty !== null && qty > 0 && unitPrice !== null && unitPrice > 0) {
+        const computedTotal =
+          txType === 'SELL' ? qty * unitPrice - safeFee : qty * unitPrice + safeFee;
+        if (computedTotal > 0) {
+          setTotalLocal(String(Number(computedTotal.toFixed(2))));
+        }
+      }
+    } else {
+      const totalVal = parseInputNumber(totalLocal);
+      if (qty !== null && qty > 0 && totalVal !== null && totalVal > 0) {
+        const rawUnit =
+          txType === 'SELL' ? (totalVal + safeFee) / qty : (totalVal - safeFee) / qty;
+        if (rawUnit > 0) {
+          setPriceLocal(String(Number(rawUnit.toFixed(6))));
+        }
+      }
+    }
+
+    setPriceInputMode(nextInputMode);
+    setErrorMsg(null);
+  };
+
   // Real-time Transaction summary calculation
   const txPreview = useMemo(() => {
     const qty = parseInputNumber(quantity);
-    const price = parseInputNumber(priceLocal);
     const fee = parseInputNumber(feeLocal) ?? 0;
+    const safeFee = fee >= 0 ? fee : 0;
     const effectiveFxRate = txCurrency === 'THB' ? 1 : parseInputNumber(fxRate);
 
+    if (priceInputMode === 'total') {
+      const totalVal = parseInputNumber(totalLocal);
+      if (qty === null || qty <= 0 || totalVal === null || totalVal <= 0) {
+        return {
+          unitPrice: null,
+          grossLocal: null,
+          feeLocal: safeFee,
+          netLocal: null,
+          netAmountThb: null,
+        };
+      }
+
+      const rawUnitPrice =
+        txType === 'SELL'
+          ? Math.max(0, (totalVal + safeFee) / qty)
+          : Math.max(0, (totalVal - safeFee) / qty);
+      const computedUnitPrice = Number(rawUnitPrice.toFixed(6));
+      const grossLocal = txType === 'SELL' ? totalVal + safeFee : Math.max(0, totalVal - safeFee);
+      const netLocal = totalVal;
+      const netAmountThb =
+        effectiveFxRate !== null && effectiveFxRate > 0 ? netLocal * effectiveFxRate : null;
+
+      return {
+        unitPrice: computedUnitPrice,
+        grossLocal,
+        feeLocal: safeFee,
+        netLocal,
+        netAmountThb,
+      };
+    }
+
+    const price = parseInputNumber(priceLocal);
     if (qty === null || qty <= 0 || price === null || price <= 0) {
       return {
+        unitPrice: null,
         grossLocal: null,
-        feeLocal: fee >= 0 ? fee : 0,
+        feeLocal: safeFee,
         netLocal: null,
         netAmountThb: null,
       };
     }
 
     const grossLocal = qty * price;
-    const safeFee = fee >= 0 ? fee : 0;
     const netLocal = txType === 'SELL' ? grossLocal - safeFee : grossLocal + safeFee;
     const netAmountThb =
       effectiveFxRate !== null && effectiveFxRate > 0 ? netLocal * effectiveFxRate : null;
 
     return {
+      unitPrice: price,
       grossLocal,
       feeLocal: safeFee,
       netLocal,
       netAmountThb,
     };
-  }, [quantity, priceLocal, feeLocal, fxRate, txType, txCurrency]);
+  }, [quantity, priceLocal, totalLocal, priceInputMode, feeLocal, fxRate, txType, txCurrency]);
 
   // Real-time Dividend & Tax Credit summary calculation (supports THB, USD, HKD -> THB)
   const divPreview = useMemo(() => {
@@ -426,7 +505,6 @@ export function AddTransactionModal({
     if (mode === 'transaction') {
       const symbolClean = txSymbol.trim().toUpperCase();
       const qtyNum = parseInputNumber(quantity);
-      const priceNum = parseInputNumber(priceLocal);
       const feeNum = parseInputNumber(feeLocal) ?? 0;
       const effectiveFxRate = txCurrency === 'THB' ? 1 : parseInputNumber(fxRate);
       const cgNum = txType === 'SELL' ? parseInputNumber(realizedCgThb) : null;
@@ -443,14 +521,42 @@ export function AddTransactionModal({
         setErrorMsg('กรุณากรอกจำนวนหุ้นให้มากกว่า 0');
         return;
       }
-      if (priceNum === null || priceNum <= 0) {
-        setErrorMsg('กรุณากรอกราคาต่อหุ้นให้มากกว่า 0');
-        return;
-      }
       if (feeNum < 0) {
         setErrorMsg('ค่าธรรมเนียมต้องไม่ติดลบ');
         return;
       }
+
+      let effectiveUnitPrice;
+      if (priceInputMode === 'total') {
+        const totalNum = parseInputNumber(totalLocal);
+        if (totalNum === null || totalNum <= 0) {
+          setErrorMsg(`กรุณากรอกยอดเงินรวม (${txCurrency}) ให้มากกว่า 0`);
+          return;
+        }
+        if (txType === 'BUY' && totalNum <= feeNum) {
+          setErrorMsg(
+            `ยอดเงินรวม (${txCurrency}) ต้องมากกว่าค่าธรรมเนียมเพื่อให้ราคาต่อหุ้นมากกว่า 0`
+          );
+          return;
+        }
+        const rawUnitPrice =
+          txType === 'SELL'
+            ? Math.max(0, (totalNum + feeNum) / qtyNum)
+            : Math.max(0, (totalNum - feeNum) / qtyNum);
+        effectiveUnitPrice = Number(rawUnitPrice.toFixed(6));
+        if (!Number.isFinite(effectiveUnitPrice) || effectiveUnitPrice <= 0) {
+          setErrorMsg('ราคาต่อหุ้นที่คำนวณได้ต้องมากกว่า 0');
+          return;
+        }
+      } else {
+        const priceNum = parseInputNumber(priceLocal);
+        if (priceNum === null || priceNum <= 0) {
+          setErrorMsg('กรุณากรอกราคาต่อหุ้นให้มากกว่า 0');
+          return;
+        }
+        effectiveUnitPrice = priceNum;
+      }
+
       if (txCurrency !== 'THB' && (effectiveFxRate === null || effectiveFxRate <= 0)) {
         setErrorMsg(`กรุณากรอกอัตราแลกเปลี่ยน (FX Rate THB/${txCurrency}) ให้มากกว่า 0`);
         return;
@@ -462,7 +568,7 @@ export function AddTransactionModal({
         symbol: symbolClean,
         type: txType,
         quantity: qtyNum,
-        price: priceNum,
+        price: effectiveUnitPrice,
         fee: feeNum,
         fx_rate: effectiveFxRate,
         realized_cg: cgNum !== null ? cgNum : '',
@@ -564,6 +670,7 @@ export function AddTransactionModal({
       if (mode === 'transaction') {
         setQuantity('');
         setPriceLocal('');
+        setTotalLocal('');
         setFeeLocal('0');
         setRealizedCgThb('');
         setTxNotes('');
@@ -793,7 +900,42 @@ export function AddTransactionModal({
                   </div>
                 </div>
 
-                {/* Quantity + Price Local */}
+                {/* Price Input Mode Switcher ('unit' | 'total') */}
+                <div>
+                  <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    วิธีกรอกราคา
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="เลือกวิธีกรอกราคา"
+                    className="grid grid-cols-2 gap-1.5"
+                  >
+                    {[
+                      { value: 'unit', label: 'กรอกราคาต่อหุ้น' },
+                      { value: 'total', label: 'กรอกยอดเงินรวม' },
+                    ].map((opt) => {
+                      const active = priceInputMode === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={submitting}
+                          onClick={() => handlePriceInputModeChange(opt.value)}
+                          className={`cursor-pointer rounded-md border px-3 py-2 text-xs md:text-sm font-semibold transition-colors ${
+                            active
+                              ? 'border-[#0284C7] bg-[#0284C7] text-white shadow-xs dark:border-sky-500 dark:bg-sky-500'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
+                {/* Quantity + Unit Price or Total Local */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label
@@ -811,31 +953,54 @@ export function AddTransactionModal({
                       disabled={submitting}
                       value={quantity}
                       onChange={(e) => setQuantity(e.target.value)}
-                      placeholder="เช่น 100"
+                      placeholder={priceInputMode === 'total' ? 'เช่น 0.524318' : 'เช่น 100'}
                       className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="tx-price"
-                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
-                    >
-                      ราคาต่อหุ้น ({txCurrency}) <span className="text-[#F43F5E]">*</span>
-                    </label>
-                    <input
-                      id="tx-price"
-                      type="number"
-                      step="any"
-                      min="0"
-                      required
-                      disabled={submitting}
-                      value={priceLocal}
-                      onChange={(e) => setPriceLocal(e.target.value)}
-                      placeholder={txCurrency === 'THB' ? 'เช่น 125.50' : 'เช่น 125.5000'}
-                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    />
-                  </div>
+                  {priceInputMode === 'total' ? (
+                    <div>
+                      <label
+                        htmlFor="tx-total"
+                        className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        ยอดเงินรวม ({txCurrency}) <span className="text-[#F43F5E]">*</span>
+                      </label>
+                      <input
+                        id="tx-total"
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        disabled={submitting}
+                        value={totalLocal}
+                        onChange={(e) => setTotalLocal(e.target.value)}
+                        placeholder={txCurrency === 'THB' ? 'เช่น 10000.00' : 'เช่น 100.00'}
+                        className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                  ) : (
+                    <div>
+                      <label
+                        htmlFor="tx-price"
+                        className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        ราคาต่อหุ้น ({txCurrency}) <span className="text-[#F43F5E]">*</span>
+                      </label>
+                      <input
+                        id="tx-price"
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        disabled={submitting}
+                        value={priceLocal}
+                        onChange={(e) => setPriceLocal(e.target.value)}
+                        placeholder={txCurrency === 'THB' ? 'เช่น 125.50' : 'เช่น 125.5000'}
+                        className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {/* Fee Local + FX Rate (FX shown only for USD / HKD) */}
@@ -950,6 +1115,18 @@ export function AddTransactionModal({
                     สรุปยอดประมาณการ ({txType === 'BUY' ? 'ซื้อหุ้น' : 'ขายหุ้น'})
                   </p>
                   <div className="mt-2.5 space-y-1.5 text-xs md:text-sm tabular-nums">
+                    {priceInputMode === 'total' && (
+                      <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-2 dark:border-slate-700">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          ราคาต่อหุ้นที่คำนวณได้ ({txCurrency})
+                        </span>
+                        <span className="font-display text-base md:text-lg font-bold text-[#0284C7] dark:text-sky-400">
+                          {txPreview.unitPrice !== null
+                            ? formatCalculatedUnitPrice(txPreview.unitPrice, txCurrency)
+                            : '-'}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-slate-600 dark:text-slate-400">
                         มูลค่าก่อนค่าธรรมเนียม ({txCurrency})
@@ -968,7 +1145,7 @@ export function AddTransactionModal({
                         {formatPrice(txPreview.feeLocal, txCurrency)}
                       </span>
                     </div>
-                    {txCurrency !== 'THB' && (
+                    {(txCurrency !== 'THB' || priceInputMode === 'total') && (
                       <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
                         <span className="font-semibold text-slate-800 dark:text-slate-200">
                           ยอดรวมสกุลท้องถิ่น ({txCurrency})
