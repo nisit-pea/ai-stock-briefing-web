@@ -43,6 +43,8 @@ export function useDashboardData(session, briefingType) {
   const [latestPipelineLog, setLatestPipelineLog] = useState(null);
   const [portfolioTotalsByCurrency, setPortfolioTotalsByCurrency] = useState([]);
   const [portfolioSummary, setPortfolioSummary] = useState(null);
+  const [portfolioYearlyGrowth, setPortfolioYearlyGrowth] = useState([]);
+  const [portfolioYearlyGrowthError, setPortfolioYearlyGrowthError] = useState(null);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -63,8 +65,14 @@ export function useDashboardData(session, briefingType) {
       setError(null);
 
       try {
-        // 1. Fetch watchlist tickers, latest pipeline run log, latest trade_date, and portfolio_summary in parallel
-        const [tickersRes, pipelineRes, latestPriceDateRes, portfolioSummaryRes] = await Promise.all([
+        // 1. Fetch watchlist tickers, latest pipeline run log, latest trade_date, portfolio_summary, and portfolio_yearly_growth in parallel
+        const [
+          tickersRes,
+          pipelineRes,
+          latestPriceDateRes,
+          portfolioSummaryRes,
+          yearlyGrowthRes,
+        ] = await Promise.all([
           supabase
             .from('watchlist_tickers')
             .select(
@@ -90,6 +98,14 @@ export function useDashboardData(session, briefingType) {
             )
             .eq('id', 'main')
             .maybeSingle(),
+          supabase
+            .from('portfolio_yearly_growth')
+            .select(
+              'snapshot_year, snapshot_date, total_cost_thb, total_value_thb, total_cash_thb, total_port_thb, unrealized_pnl_thb, roi_pct, yoy_growth_pct'
+            )
+            .order('snapshot_year', { ascending: true })
+            .then((res) => res)
+            .catch((err) => ({ data: null, error: err })),
         ]);
 
         if (tickersRes.error) throw tickersRes.error;
@@ -97,6 +113,31 @@ export function useDashboardData(session, briefingType) {
         if (latestPriceDateRes.error) throw latestPriceDateRes.error;
         if (portfolioSummaryRes.error) {
           console.warn('Failed to fetch portfolio_summary:', portfolioSummaryRes.error);
+        }
+
+        let normalizedYearlyGrowth = [];
+        let yearlyGrowthErrMsg = null;
+        if (yearlyGrowthRes?.error) {
+          console.warn('Failed to fetch portfolio_yearly_growth:', yearlyGrowthRes.error);
+          yearlyGrowthErrMsg =
+            yearlyGrowthRes.error?.message ?? 'ไม่สามารถโหลดข้อมูลการเติบโตพอร์ตรายปีได้';
+        } else {
+          const rawYearlyGrowth = Array.isArray(yearlyGrowthRes?.data)
+            ? yearlyGrowthRes.data
+            : [];
+          normalizedYearlyGrowth = rawYearlyGrowth
+            .map((row) => ({
+              snapshot_year: row?.snapshot_year ?? null,
+              snapshot_date: row?.snapshot_date ?? null,
+              total_cost_thb: toFiniteNumber(row?.total_cost_thb),
+              total_value_thb: toFiniteNumber(row?.total_value_thb),
+              total_cash_thb: toFiniteNumber(row?.total_cash_thb),
+              total_port_thb: toFiniteNumber(row?.total_port_thb),
+              unrealized_pnl_thb: toFiniteNumber(row?.unrealized_pnl_thb),
+              roi_pct: toFiniteNumber(row?.roi_pct),
+              yoy_growth_pct: toFiniteNumber(row?.yoy_growth_pct),
+            }))
+            .filter((row) => row.snapshot_year !== null && row.snapshot_year !== '');
         }
 
         const rawPortfolioSummary = !portfolioSummaryRes.error
@@ -291,6 +332,8 @@ export function useDashboardData(session, briefingType) {
         setLatestPipelineLog(latestLog);
         setPortfolioTotalsByCurrency(totalsList);
         setPortfolioSummary(normalizedPortfolioSummary);
+        setPortfolioYearlyGrowth(normalizedYearlyGrowth);
+        setPortfolioYearlyGrowthError(yearlyGrowthErrMsg);
         setLastFetchedAt(new Date().toISOString());
       } catch (err) {
         console.error('Failed to fetch dashboard data:', err);
@@ -313,6 +356,8 @@ export function useDashboardData(session, briefingType) {
     latestPipelineLog,
     portfolioTotalsByCurrency,
     portfolioSummary,
+    portfolioYearlyGrowth,
+    portfolioYearlyGrowthError,
     loading,
     refreshing,
     error,

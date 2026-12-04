@@ -42,6 +42,7 @@ import {
   formatCompactMarketCap,
 } from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge } from './Badges';
+import { PortfolioYearlyGrowthChart } from './PortfolioYearlyGrowthChart';
 
 const SECTOR_COLORS = [
   '#0284C7',
@@ -215,6 +216,8 @@ export function PortfolioDetailModal({
   isOpen,
   stocks,
   portfolioSummary = null,
+  portfolioYearlyGrowth = [],
+  portfolioYearlyGrowthError = null,
   isDark: isDarkProp,
   onClose,
   onSelectStock,
@@ -746,6 +749,13 @@ export function PortfolioDetailModal({
               )}
             </div>
           </section>
+
+          {/* Yearly Portfolio Growth Chart */}
+          <PortfolioYearlyGrowthChart
+            data={portfolioYearlyGrowth}
+            error={portfolioYearlyGrowthError}
+            isDark={isDark}
+          />
 
           {/* Zone 3: Holdings & Valuation (Desktop Table + Mobile Stacked Cards) */}
           <section

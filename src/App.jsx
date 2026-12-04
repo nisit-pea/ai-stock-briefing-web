@@ -63,6 +63,8 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     latestPipelineLog,
     portfolioTotalsByCurrency,
     portfolioSummary,
+    portfolioYearlyGrowth,
+    portfolioYearlyGrowthError,
     loading,
     refreshing,
     error,
@@ -303,6 +305,8 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         isOpen={showPortfolioDetail}
         stocks={stocks}
         portfolioSummary={portfolioSummary}
+        portfolioYearlyGrowth={portfolioYearlyGrowth}
+        portfolioYearlyGrowthError={portfolioYearlyGrowthError}
         isDark={isDark}
         onClose={() => setShowPortfolioDetail(false)}
         onSelectStock={handleSelectPortfolioStock}
