@@ -5,7 +5,7 @@ import math
 import time
 import argparse
 import urllib.parse
-from datetime import datetime, timedelta, timezone
+from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any, Tuple
 
 import requests
@@ -222,26 +222,31 @@ def _safe_int(val: Any, default: int = 0) -> int:
 
 
 MIN_BACKFILL_TRADING_DAYS = 120
+MAX_INCREMENTAL_GAP_DAYS = 5
 BACKFILL_PERIOD = "180d"
 INCREMENTAL_PERIOD = "5d"
 
 
-def _get_existing_price_days_count(ticker_id: Any) -> Optional[int]:
-    """ตรวจสอบจำนวนวันทำการที่มีประวัติราคาอยู่แล้วในตาราง stock_prices ของ ticker_id"""
+def _get_existing_price_stats(ticker_id: Any) -> Tuple[Optional[int], Optional[str]]:
+    """ตรวจสอบจำนวนวันทำการและวันที่ล่าสุดที่มีประวัติราคาอยู่แล้วในตาราง stock_prices ของ ticker_id"""
     try:
         res = (
             supabase.table("stock_prices")
             .select("trade_date", count="exact")
             .eq("ticker_id", ticker_id)
+            .order("trade_date", desc=True)
             .limit(1)
             .execute()
         )
-        if getattr(res, "count", None) is not None:
-            return int(res.count)
-        return len(res.data or [])
+        rows = res.data or []
+        existing_days = (
+            int(res.count) if getattr(res, "count", None) is not None else len(rows)
+        )
+        latest_date_str = rows[0].get("trade_date") if rows else None
+        return existing_days, latest_date_str
     except Exception as e:
-        print(f"  [WARN] ตรวจสอบจำนวนประวัติราคาใน stock_prices ไม่สำเร็จ ({ticker_id}): {e}")
-        return None
+        print(f"  [WARN] ตรวจสอบประวัติราคาใน stock_prices ไม่สำเร็จ ({ticker_id}): {e}")
+        return None, None
 
 
 def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict[str, Any]]:
@@ -254,21 +259,38 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
     requested_days = max(1, int(days))
 
     try:
-        # Auto-Backfill + Incremental:
-        # ตรวจสอบจำนวนแถวประวัติราคาที่มีอยู่แล้วใน stock_prices ของ ticker_id ก่อนยิง yfinance
-        existing_days = _get_existing_price_days_count(ticker_id)
+        # Auto-Backfill + Gap-Fill + Incremental:
+        # ตรวจสอบจำนวนแถวและวันที่ล่าสุดใน stock_prices ของ ticker_id ก่อนยิง yfinance
+        existing_days, latest_date_str = _get_existing_price_stats(ticker_id)
+        today_utc = datetime.now(timezone.utc).date()
+        gap_days: Optional[int] = None
+        if latest_date_str:
+            try:
+                gap_days = (today_utc - date.fromisoformat(str(latest_date_str)[:10])).days
+            except ValueError:
+                gap_days = None
+
         if existing_days is not None:
-            if existing_days < MIN_BACKFILL_TRADING_DAYS:
+            if (
+                existing_days < MIN_BACKFILL_TRADING_DAYS
+                or gap_days is None
+                or gap_days > MAX_INCREMENTAL_GAP_DAYS
+            ):
                 fetch_period = BACKFILL_PERIOD
                 is_backfill = True
+                mode_label = (
+                    "Auto-Backfill"
+                    if existing_days < MIN_BACKFILL_TRADING_DAYS
+                    else "Gap-Fill"
+                )
                 print(
-                    f"  [Price Mode] Auto-Backfill {symbol}: existing={existing_days} (< {MIN_BACKFILL_TRADING_DAYS}) -> period={fetch_period}"
+                    f"  [Price Mode] {mode_label} {symbol}: existing={existing_days}, latest={latest_date_str}, gap_days={gap_days} -> period={fetch_period}"
                 )
             else:
                 fetch_period = INCREMENTAL_PERIOD
                 is_backfill = False
                 print(
-                    f"  [Price Mode] Incremental {symbol}: existing={existing_days} (>= {MIN_BACKFILL_TRADING_DAYS}) -> period={fetch_period}"
+                    f"  [Price Mode] Incremental {symbol}: existing={existing_days}, latest={latest_date_str}, gap_days={gap_days} -> period={fetch_period}"
                 )
         else:
             is_backfill = requested_days > 5
