@@ -159,10 +159,19 @@ export function computeStockPositionMetrics(
   const closePriceThb =
     closePrice !== null && fxRate !== null ? closePrice * fxRate : null;
 
+  const rawAvgCostLocal = Number(stock?.avg_cost_local);
+  const trueAvgCostLocal = Number.isFinite(rawAvgCostLocal) ? rawAvgCostLocal : 0;
+
   const avgCostLocal =
-    isForeignCurrency && avgCostThb !== null && fxRate !== null && fxRate > 0
-      ? avgCostThb / fxRate
-      : null;
+    holdingAmount !== null && holdingAmount > 0 && trueAvgCostLocal > 0
+      ? trueAvgCostLocal
+      : avgCostThb !== null
+        ? fxRate !== null && fxRate > 0
+          ? avgCostThb / fxRate
+          : isForeignCurrency
+            ? null
+            : avgCostThb
+        : null;
 
   const costThb =
     holdingAmount !== null && holdingAmount > 0 && avgCostThb !== null && avgCostThb >= 0

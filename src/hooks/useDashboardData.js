@@ -68,7 +68,7 @@ export function useDashboardData(session, briefingType) {
           supabase
             .from('watchlist_tickers')
             .select(
-              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, target_upside, target_downside, dividend_yield, pe_ratio, pbv_ratio, market_cap, valuation_currency, valuation_source, valuation_updated_at, portfolio_status, is_active, updated_at'
+              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, avg_cost_local, target_upside, target_downside, dividend_yield, pe_ratio, pbv_ratio, market_cap, valuation_currency, valuation_source, valuation_updated_at, portfolio_status, is_active, updated_at'
             )
             .order('symbol', { ascending: true }),
           supabase
@@ -224,6 +224,7 @@ export function useDashboardData(session, briefingType) {
           const currency = ticker?.currency ?? latestPriceObj?.currency ?? null;
           const holdingAmount = toFiniteNumber(ticker?.holding_amount);
           const avgCost = toFiniteNumber(ticker?.avg_cost);
+          const avgCostLocal = toFiniteNumber(ticker?.avg_cost_local);
           const targetUpside = toFiniteNumber(ticker?.target_upside);
           const targetDownside = toFiniteNumber(ticker?.target_downside);
           const dividendYield = toFiniteNumber(ticker?.dividend_yield);
@@ -247,6 +248,7 @@ export function useDashboardData(session, briefingType) {
             currency,
             holding_amount: holdingAmount,
             avg_cost: avgCost,
+            avg_cost_local: avgCostLocal,
             target_upside: targetUpside,
             target_downside: targetDownside,
             dividend_yield: dividendYield,
