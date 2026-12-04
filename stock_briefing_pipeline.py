@@ -223,11 +223,11 @@ def _safe_int(val: Any, default: int = 0) -> int:
 
 def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict[str, Any]]:
     ticker_id = ticker["id"]
-    symbol = ticker.get("symbol") or ticker_id
+    symbol = str(ticker.get("symbol") or ticker_id).strip()
     market = ticker["market"]
     currency = ticker["currency"]
-    price_symbol = ticker["price_symbol"]
-    news_symbol = ticker["news_symbol"]
+    price_symbol = str(ticker.get("price_symbol") or symbol).strip()
+    news_symbol = str(ticker.get("news_symbol") or symbol).strip()
     target_days = max(1, int(days))
 
     try:
@@ -254,20 +254,20 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
             print(f"  [WARN] ไม่พบข้อมูลราคาสำหรับ {symbol} ({price_symbol}) — ข้ามไปหุ้นตัวถัดไป")
             return None
 
+        ordered_dates = sorted(rows_by_date.keys())[-target_days:]
         payload_rows = [
             {
                 "ticker_id": ticker_id,
                 **rows_by_date[trade_date],
             }
-            for trade_date in sorted(rows_by_date.keys())
+            for trade_date in ordered_dates
         ]
 
         supabase.table("stock_prices").upsert(
             payload_rows, on_conflict="ticker_id,trade_date"
         ).execute()
 
-        if target_days > 5:
-            print(f"  [Price-Backfill] บันทึกประวัติราคา {len(payload_rows)} วันทำการ ({price_symbol})")
+        print(f"  [OK] {price_symbol}: upserted {len(payload_rows)} rows")
 
         return latest_record
     except Exception as e:
