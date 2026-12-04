@@ -15,6 +15,8 @@ import { formatNumber, formatPrice, isSetIndexTicker, toFiniteNumber } from '../
 import { formatThbAmount, isHoldingPosition } from '../utils/portfolioCalculations';
 import { MarketBadge } from './Badges';
 
+const DIVIDEND_CURRENCIES = ['THB', 'USD', 'HKD'];
+
 const WHT_PRESETS = [
   { value: '10', label: '10% (หุ้นไทย)' },
   { value: '15', label: '15% (หุ้น US)' },
@@ -243,7 +245,9 @@ export function AddTransactionModal({
   // Dividend mode state
   const [divDate, setDivDate] = useState(getTodayLocalDate);
   const [divSymbol, setDivSymbol] = useState('');
-  const [grossThb, setGrossThb] = useState('');
+  const [dividendCurrency, setDividendCurrency] = useState('THB'); // 'THB' | 'USD' | 'HKD'
+  const [divGrossAmount, setDivGrossAmount] = useState('');
+  const [divFxRate, setDivFxRate] = useState('1');
   const [whtPct, setWhtPct] = useState('10');
   const [corpTaxPct, setCorpTaxPct] = useState('20');
   const [divNotes, setDivNotes] = useState('');
@@ -297,18 +301,34 @@ export function AddTransactionModal({
     setFxRate(defaultFx);
   };
 
-  const handleSelectDivStock = (stock) => {
-    const mkt = String(stock?.market ?? '').trim().toUpperCase();
-    const isDr = Boolean(stock?.is_dr);
-    if ((mkt === 'SET' || mkt === 'MAI') && !isDr) {
-      setWhtPct('10');
-      setCorpTaxPct('20');
-    } else if (mkt === 'US') {
+  const applyDividendCurrencyDefaults = (nextCurrency) => {
+    const cur = DIVIDEND_CURRENCIES.includes(nextCurrency) ? nextCurrency : 'THB';
+    setDividendCurrency(cur);
+    if (cur === 'USD') {
+      const rate = toFiniteNumber(portfolioSummary?.fx_usd_thb);
+      setDivFxRate(rate !== null && rate > 0 ? String(rate) : '');
       setWhtPct('15');
       setCorpTaxPct('0');
-    } else if (mkt === 'HK' || isDr) {
+    } else if (cur === 'HKD') {
+      const rate = toFiniteNumber(portfolioSummary?.fx_hkd_thb);
+      setDivFxRate(rate !== null && rate > 0 ? String(rate) : '');
       setWhtPct('0');
       setCorpTaxPct('0');
+    } else {
+      setDivFxRate('1');
+      setWhtPct('10');
+      setCorpTaxPct('20');
+    }
+  };
+
+  const handleSelectDivStock = (stock) => {
+    const cur = String(stock?.currency ?? '').trim().toUpperCase();
+    if (cur === 'USD') {
+      applyDividendCurrencyDefaults('USD');
+    } else if (cur === 'HKD') {
+      applyDividendCurrencyDefaults('HKD');
+    } else {
+      applyDividendCurrencyDefaults('THB');
     }
   };
 
@@ -341,34 +361,42 @@ export function AddTransactionModal({
     };
   }, [quantity, priceLocal, feeLocal, fxRate, txType]);
 
-  // Real-time Dividend & Tax Credit summary calculation
+  // Real-time Dividend & Tax Credit summary calculation (supports THB, USD, HKD -> THB)
   const divPreview = useMemo(() => {
-    const gross = parseInputNumber(grossThb);
+    const grossAmount = parseInputNumber(divGrossAmount);
+    const fx = dividendCurrency === 'THB' ? 1 : parseInputNumber(divFxRate);
     const wht = parseInputNumber(whtPct);
     const corpTax = parseInputNumber(corpTaxPct);
 
-    if (gross === null || gross <= 0) {
+    if (grossAmount === null || grossAmount <= 0 || fx === null || fx <= 0) {
       return {
+        grossThb: null,
         whtThb: null,
         netCashThb: null,
         taxCreditThb: null,
       };
     }
 
+    const computedGrossThb =
+      dividendCurrency === 'THB'
+        ? Number(grossAmount.toFixed(2))
+        : Number((Number(grossAmount) * Number(fx)).toFixed(2));
+
     const safeWhtPct = wht !== null && wht >= 0 && wht <= 100 ? wht : 0;
     const safeCorpTaxPct = corpTax !== null && corpTax >= 0 && corpTax < 100 ? corpTax : 0;
 
-    const whtThb = gross * (safeWhtPct / 100);
-    const netCashThb = gross - whtThb;
+    const whtThb = computedGrossThb * (safeWhtPct / 100);
+    const netCashThb = computedGrossThb - whtThb;
     const taxCreditThb =
-      safeCorpTaxPct > 0 ? gross * (safeCorpTaxPct / (100 - safeCorpTaxPct)) : 0;
+      safeCorpTaxPct > 0 ? computedGrossThb * (safeCorpTaxPct / (100 - safeCorpTaxPct)) : 0;
 
     return {
+      grossThb: computedGrossThb,
       whtThb,
       netCashThb,
       taxCreditThb,
     };
-  }, [grossThb, whtPct, corpTaxPct]);
+  }, [divGrossAmount, dividendCurrency, divFxRate, whtPct, corpTaxPct]);
 
   if (!isOpen) return null;
 
@@ -432,7 +460,8 @@ export function AddTransactionModal({
       };
     } else {
       const symbolClean = divSymbol.trim().toUpperCase();
-      const grossNum = parseInputNumber(grossThb);
+      const grossAmountNum = parseInputNumber(divGrossAmount);
+      const fxNum = dividendCurrency === 'THB' ? 1 : parseInputNumber(divFxRate);
       const whtNum = parseInputNumber(whtPct);
       const corpTaxNum = parseInputNumber(corpTaxPct);
 
@@ -444,8 +473,26 @@ export function AddTransactionModal({
         setErrorMsg('กรุณาเลือกหรือกรอกชื่อหุ้น (Symbol)');
         return;
       }
-      if (grossNum === null || grossNum <= 0) {
-        setErrorMsg('กรุณากรอกยอดปันผลรับรวม (บาท) ให้มากกว่า 0');
+      if (grossAmountNum === null || grossAmountNum <= 0) {
+        setErrorMsg(
+          dividendCurrency === 'THB'
+            ? 'กรุณากรอกยอดปันผลรับรวม (บาท) ให้มากกว่า 0'
+            : `กรุณากรอกยอดปันผลรับรวม (${dividendCurrency}) ให้มากกว่า 0`
+        );
+        return;
+      }
+      if (dividendCurrency !== 'THB' && (fxNum === null || fxNum <= 0)) {
+        setErrorMsg('กรุณากรอกอัตราแลกเปลี่ยน (FX Rate THB) ให้มากกว่า 0');
+        return;
+      }
+
+      const computedGrossThb =
+        dividendCurrency === 'THB'
+          ? Number(grossAmountNum.toFixed(2))
+          : Number((Number(grossAmountNum) * Number(fxNum)).toFixed(2));
+
+      if (!Number.isFinite(computedGrossThb) || computedGrossThb <= 0) {
+        setErrorMsg('ยอดปันผลรับรวม (บาท) ต้องมากกว่า 0');
         return;
       }
       if (whtNum === null || whtNum < 0 || whtNum > 100) {
@@ -461,9 +508,9 @@ export function AddTransactionModal({
         action: 'dividend',
         date: divDate,
         symbol: symbolClean,
-        gross_thb: grossNum,
-        wht_percent: whtNum,
-        corp_tax_percent: corpTaxNum,
+        gross_thb: computedGrossThb,
+        wht_percent: Number(whtNum),
+        corp_tax_percent: Number(corpTaxNum),
       };
     }
 
@@ -511,7 +558,7 @@ export function AddTransactionModal({
         setRealizedCgThb('');
         setTxNotes('');
       } else {
-        setGrossThb('');
+        setDivGrossAmount('');
         setDivNotes('');
       }
 
@@ -905,7 +952,7 @@ export function AddTransactionModal({
               </>
             ) : (
               <>
-                {/* Dividend Date */}
+                {/* Dividend Date + Currency Selector */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label
@@ -926,24 +973,34 @@ export function AddTransactionModal({
                   </div>
 
                   <div>
-                    <label
-                      htmlFor="div-gross"
-                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                      สกุลเงินปันผล <span className="text-[#F43F5E]">*</span>
+                    </span>
+                    <div
+                      role="group"
+                      aria-label="เลือกสกุลเงินปันผล"
+                      className="grid grid-cols-3 gap-1.5"
                     >
-                      ปันผลรับรวม (บาท) (Gross THB) <span className="text-[#F43F5E]">*</span>
-                    </label>
-                    <input
-                      id="div-gross"
-                      type="number"
-                      step="any"
-                      min="0"
-                      required
-                      disabled={submitting}
-                      value={grossThb}
-                      onChange={(e) => setGrossThb(e.target.value)}
-                      placeholder="เช่น 5000"
-                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    />
+                      {DIVIDEND_CURRENCIES.map((cur) => {
+                        const active = dividendCurrency === cur;
+                        return (
+                          <button
+                            key={cur}
+                            type="button"
+                            aria-pressed={active}
+                            disabled={submitting}
+                            onClick={() => applyDividendCurrencyDefaults(cur)}
+                            className={`cursor-pointer rounded-md border px-3 py-2 text-xs md:text-sm font-bold tabular-nums transition-colors ${
+                              active
+                                ? 'border-[#0284C7] bg-[#0284C7] text-white shadow-xs dark:border-sky-500 dark:bg-sky-500'
+                                : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
+                            }`}
+                          >
+                            {cur}
+                          </button>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
 
@@ -963,6 +1020,69 @@ export function AddTransactionModal({
                     stocks={stocks}
                     disabled={submitting}
                   />
+                </div>
+
+                {/* Gross Amount + FX Rate (FX shown only for USD / HKD) */}
+                <div
+                  className={
+                    dividendCurrency === 'THB'
+                      ? 'grid grid-cols-1 gap-4'
+                      : 'grid grid-cols-1 gap-4 sm:grid-cols-2'
+                  }
+                >
+                  <div>
+                    <label
+                      htmlFor="div-gross"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      {dividendCurrency === 'THB'
+                        ? 'ปันผลรับรวม (บาท)'
+                        : `ปันผลรับรวม (${dividendCurrency})`}{' '}
+                      <span className="text-[#F43F5E]">*</span>
+                    </label>
+                    <input
+                      id="div-gross"
+                      type="number"
+                      step="any"
+                      min="0"
+                      required
+                      disabled={submitting}
+                      value={divGrossAmount}
+                      onChange={(e) => setDivGrossAmount(e.target.value)}
+                      placeholder={dividendCurrency === 'THB' ? 'เช่น 5000' : 'เช่น 12.50'}
+                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+
+                  {dividendCurrency !== 'THB' && (
+                    <div>
+                      <label
+                        htmlFor="div-fx"
+                        className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        อัตราแลกเปลี่ยน (FX Rate THB) <span className="text-[#F43F5E]">*</span>
+                      </label>
+                      <input
+                        id="div-fx"
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        disabled={submitting}
+                        value={divFxRate}
+                        onChange={(e) => setDivFxRate(e.target.value)}
+                        placeholder="กรอกเรตเงินบาทตามสลิป"
+                        className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                      <p className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                        {dividendCurrency === 'USD' && portfolioSummary?.fx_usd_thb
+                          ? `เรตอ้างอิงพอร์ต: 1 USD = ${formatNumber(portfolioSummary.fx_usd_thb, 4)} THB`
+                          : dividendCurrency === 'HKD' && portfolioSummary?.fx_hkd_thb
+                            ? `เรตอ้างอิงพอร์ต: 1 HKD = ${formatNumber(portfolioSummary.fx_hkd_thb, 4)} THB`
+                            : 'ไม่พบเรต FX อ้างอิงใน portfolio_summary กรุณากรอกเอง'}
+                      </p>
+                    </div>
+                  )}
                 </div>
 
                 {/* Withholding Tax (%) */}
@@ -1076,9 +1196,21 @@ export function AddTransactionModal({
                     สรุปประมาณการเงินปันผลและเครดิตภาษี
                   </p>
                   <div className="mt-2.5 space-y-1.5 text-xs md:text-sm tabular-nums">
+                    {dividendCurrency !== 'THB' && (
+                      <div className="flex items-center justify-between gap-4 border-b border-slate-200 pb-2 dark:border-slate-700">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          ปันผลรับรวม (บาท)
+                        </span>
+                        <span className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+                          {divPreview.grossThb !== null
+                            ? formatThbAmount(divPreview.grossThb)
+                            : '-'}
+                        </span>
+                      </div>
+                    )}
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-slate-600 dark:text-slate-400">
-                        ภาษีหัก ณ ที่จ่าย ({whtPct || 0}%)
+                        ภาษีหัก ณ ที่จ่าย (บาท) ({whtPct || 0}%)
                       </span>
                       <span className="font-semibold text-[#F43F5E] dark:text-rose-400">
                         {divPreview.whtThb !== null ? `-${formatThbAmount(divPreview.whtThb)}` : '-'}
@@ -1086,7 +1218,7 @@ export function AddTransactionModal({
                     </div>
                     <div className="flex items-center justify-between gap-4">
                       <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        เงินสดรับสุทธิ (Net Cash)
+                        เงินสดรับสุทธิ (บาท)
                       </span>
                       <span className="font-display text-base md:text-lg font-bold text-[#10B981] dark:text-emerald-400">
                         {divPreview.netCashThb !== null
@@ -1096,7 +1228,7 @@ export function AddTransactionModal({
                     </div>
                     <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
                       <span className="text-slate-600 dark:text-slate-400">
-                        เครดิตภาษีที่จะได้คืน (Tax Credit)
+                        เครดิตภาษีที่จะได้คืน (บาท)
                       </span>
                       <span className="font-display text-base md:text-lg font-bold text-[#0284C7] dark:text-sky-400">
                         {divPreview.taxCreditThb !== null
