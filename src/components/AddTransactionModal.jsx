@@ -290,16 +290,6 @@ export function AddTransactionModal({
     );
   }, [stocks, txSymbol]);
 
-  const divMatchedStock = useMemo(() => {
-    const upper = divSymbol.trim().toUpperCase();
-    if (!upper) return null;
-    return (
-      (Array.isArray(stocks) ? stocks : []).find(
-        (s) => String(s?.symbol ?? '').trim().toUpperCase() === upper
-      ) ?? null
-    );
-  }, [stocks, divSymbol]);
-
   const txCurrency = String(txMatchedStock?.currency ?? 'THB').trim().toUpperCase() || 'THB';
 
   const handleSelectTxStock = (stock) => {
@@ -428,24 +418,16 @@ export function AddTransactionModal({
         return;
       }
 
-      const grossLocal = qtyNum * priceNum;
-      const netLocal = txType === 'SELL' ? grossLocal - feeNum : grossLocal + feeNum;
-      const netAmountThb = Number((netLocal * fxNum).toFixed(2));
-
       payload = {
         action: 'transaction',
-        recordType: 'transaction',
         date: txDate,
         symbol: symbolClean,
-        market: txMatchedStock?.market ?? '',
-        currency: txCurrency,
         type: txType,
         quantity: qtyNum,
-        price_local: priceNum,
-        fee_local: feeNum,
+        price: priceNum,
+        fee: feeNum,
         fx_rate: fxNum,
-        net_amount_thb: netAmountThb,
-        realized_cg_thb: cgNum,
+        realized_cg: cgNum !== null ? cgNum : '',
         notes: txNotes.trim(),
       };
     } else {
@@ -475,25 +457,13 @@ export function AddTransactionModal({
         return;
       }
 
-      const whtThb = Number((grossNum * (whtNum / 100)).toFixed(2));
-      const netCashThb = Number((grossNum - whtThb).toFixed(2));
-      const taxCreditThb =
-        corpTaxNum > 0 ? Number((grossNum * (corpTaxNum / (100 - corpTaxNum))).toFixed(2)) : 0;
-
       payload = {
         action: 'dividend',
-        recordType: 'dividend',
         date: divDate,
         symbol: symbolClean,
-        market: divMatchedStock?.market ?? '',
-        currency: 'THB',
         gross_thb: grossNum,
-        wht_pct: whtNum,
-        wht_thb: whtThb,
-        net_dividend_thb: netCashThb,
-        corp_tax_pct: corpTaxNum,
-        tax_credit_thb: taxCreditThb,
-        notes: divNotes.trim(),
+        wht_percent: whtNum,
+        corp_tax_percent: corpTaxNum,
       };
     }
 
