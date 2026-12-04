@@ -15,6 +15,7 @@ import { BriefingModal } from './components/BriefingModal';
 import { StockDetailView } from './components/StockDetailView';
 import { PortfolioDetailModal } from './components/PortfolioDetailModal';
 import { AddTransactionModal } from './components/AddTransactionModal';
+import { UpdateCashModal } from './components/UpdateCashModal';
 
 function DashboardSkeleton() {
   return (
@@ -53,6 +54,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
   const [selectedDetailTicker, setSelectedDetailTicker] = useState(null);
   const [showPortfolioDetail, setShowPortfolioDetail] = useState(false);
   const [showAddTransaction, setShowAddTransaction] = useState(false);
+  const [showUpdateCash, setShowUpdateCash] = useState(false);
   const [modalStockId, setModalStockId] = useState(null);
 
   const {
@@ -225,6 +227,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
               filteredCount={filteredStocks.length}
               onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
               onOpenAddTransaction={() => setShowAddTransaction(true)}
+              onOpenUpdateCash={() => setShowUpdateCash(true)}
             />
 
             {/* Error Alert */}
@@ -313,6 +316,15 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         portfolioSummary={portfolioSummary}
         session={session}
         onClose={() => setShowAddTransaction(false)}
+        onSuccess={refetch}
+      />
+
+      {/* Update Cash Modal */}
+      <UpdateCashModal
+        isOpen={showUpdateCash}
+        portfolioSummary={portfolioSummary}
+        session={session}
+        onClose={() => setShowUpdateCash(false)}
         onSuccess={refetch}
       />
     </div>

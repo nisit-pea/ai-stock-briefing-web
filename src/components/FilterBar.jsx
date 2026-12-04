@@ -1,4 +1,4 @@
-import { Briefcase, EyeOff, Plus, Search, X } from 'lucide-react';
+import { Briefcase, EyeOff, Plus, Search, Wallet, X } from 'lucide-react';
 import { MARKET_FILTERS } from '../lib/formatters';
 
 export function FilterBar({
@@ -14,6 +14,7 @@ export function FilterBar({
   filteredCount,
   onOpenPortfolioDetail,
   onOpenAddTransaction,
+  onOpenUpdateCash,
 }) {
   return (
     <section
@@ -92,6 +93,18 @@ export function FilterBar({
           >
             <Plus className="h-3.5 w-3.5" />
             <span>บันทึก Transaction</span>
+          </button>
+        )}
+
+        {/* Update Cash Button */}
+        {onOpenUpdateCash && (
+          <button
+            type="button"
+            onClick={onOpenUpdateCash}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs md:text-sm font-semibold text-emerald-700 transition-colors hover:border-emerald-600 hover:bg-emerald-600 hover:text-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300 dark:hover:border-emerald-500 dark:hover:bg-emerald-500 dark:hover:text-white dark:focus:ring-offset-[#111827]"
+          >
+            <Wallet className="h-3.5 w-3.5" />
+            <span>แก้ไขเงินสด</span>
           </button>
         )}
       </div>
