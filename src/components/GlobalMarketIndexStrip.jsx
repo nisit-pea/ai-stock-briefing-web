@@ -119,10 +119,10 @@ export function GlobalMarketIndexStrip({
 
           const deltaColorClass =
             changePct === null
-              ? 'text-[#94A3B8] dark:text-[#64748B]'
+              ? 'text-slate-400 dark:text-slate-500'
               : changePct >= 0
-                ? 'text-[#10B981]'
-                : 'text-[#F43F5E]';
+                ? 'text-[#10B981] dark:text-emerald-400'
+                : 'text-[#F43F5E] dark:text-rose-400';
 
           return (
             <button
@@ -135,30 +135,30 @@ export function GlobalMarketIndexStrip({
                 isActive ? 'กำลังกรองตลาดนี้ คลิกเพื่อแสดงทุกตลาด' : 'คลิกเพื่อกรองหุ้นในตลาดนี้'
               }`}
               title={tooltipText}
-              className={`min-w-[138px] shrink-0 rounded-lg border px-3 py-2.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:focus:ring-offset-[#0B1120] lg:min-w-0 ${
+              className={`min-w-[152px] shrink-0 rounded-lg border px-3 py-2.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:focus:ring-offset-[#090D16] lg:min-w-0 ${
                 isInteractive ? 'cursor-pointer' : 'cursor-default'
               } ${
                 isActive
-                  ? 'border-[#0284C7] bg-[#F0F9FF]/50 ring-1 ring-[#0284C7]/25 shadow-[0_1px_2px_0_rgba(2,132,199,0.08)] dark:border-[#38BDF8] dark:bg-[#0284C7]/15 dark:ring-[#38BDF8]/30'
-                  : 'border-[#E2E8F0] bg-white shadow-[0_1px_2px_0_rgba(15,23,42,0.04),0_1px_3px_0_rgba(15,23,42,0.02)] hover:border-[#CBD5E1] hover:bg-[#F8FAFC] dark:border-[#334155] dark:bg-[#111827] dark:shadow-none dark:hover:border-[#475569] dark:hover:bg-[#1E293B]'
+                  ? 'border-[#0284C7] bg-[#F0F9FF]/60 ring-1 ring-[#0284C7]/25 shadow-[0_1px_2px_0_rgba(2,132,199,0.08)] dark:border-sky-400 dark:bg-sky-500/15 dark:ring-sky-400/30'
+                  : 'border-slate-200 bg-white shadow-[0_1px_2px_0_rgba(15,23,42,0.04),0_1px_3px_0_rgba(15,23,42,0.02)] hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:shadow-none dark:hover:border-slate-700 dark:hover:bg-slate-800/80'
               }`}
             >
               {/* Line 1: Index Short Name + Region Badge */}
               <div className="flex items-center justify-between gap-1.5">
                 <span
-                  className={`truncate text-[11px] font-semibold tracking-[0.02em] ${
+                  className={`truncate text-xs md:text-sm font-bold tracking-[0.01em] ${
                     isActive
-                      ? 'text-[#0284C7] dark:text-[#38BDF8]'
-                      : 'text-[#475569] dark:text-[#94A3B8]'
+                      ? 'text-[#0284C7] dark:text-sky-400'
+                      : 'text-slate-700 dark:text-slate-300'
                   }`}
                 >
                   {label}
                 </span>
                 <span
-                  className={`shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-semibold leading-none tracking-[0.04em] ${
+                  className={`shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-semibold leading-none tracking-[0.04em] ${
                     isActive
-                      ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1] dark:border-[#0284C7]/40 dark:bg-[#0284C7]/25 dark:text-[#38BDF8]'
-                      : 'border-[#E2E8F0] bg-[#F1F5F9] text-[#64748B] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#94A3B8]'
+                      ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1] dark:border-sky-400/40 dark:bg-sky-500/20 dark:text-sky-300'
+                      : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
                   }`}
                 >
                   {region}
@@ -167,10 +167,10 @@ export function GlobalMarketIndexStrip({
 
               {/* Line 2: Primary Index Value */}
               <div
-                className={`font-display mt-1 truncate text-[15px] font-semibold leading-5 tracking-tight tabular-nums ${
+                className={`font-display mt-1 truncate text-base md:text-lg font-bold leading-6 tracking-tight tabular-nums ${
                   value !== null
-                    ? 'text-[#0F172A] dark:text-[#F8FAFC]'
-                    : 'text-[#94A3B8] dark:text-[#64748B]'
+                    ? 'text-slate-900 dark:text-slate-50'
+                    : 'text-slate-400 dark:text-slate-500'
                 }`}
               >
                 {formattedValue}
@@ -178,7 +178,7 @@ export function GlobalMarketIndexStrip({
 
               {/* Line 3: Percentage Change */}
               <div
-                className={`mt-1 truncate text-[11px] font-semibold leading-4 tabular-nums ${deltaColorClass}`}
+                className={`mt-0.5 truncate text-xs md:text-sm font-semibold leading-5 tabular-nums ${deltaColorClass}`}
               >
                 {formattedDeltaPct ?? '—'}
               </div>

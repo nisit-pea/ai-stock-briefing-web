@@ -25,7 +25,7 @@ export function FilterBar({
         <div
           role="group"
           aria-label="ประเภทรายงาน"
-          className="inline-flex rounded border border-[#E2E8F0] bg-[#F8FAFC] p-0.5 dark:border-[#334155] dark:bg-[#0F172A]"
+          className="inline-flex rounded border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
         >
           {[
             { value: 'daily', label: 'Daily (รายวัน)' },
@@ -37,10 +37,10 @@ export function FilterBar({
                 key={option.value}
                 type="button"
                 onClick={() => onBriefingTypeChange(option.value)}
-                className={`cursor-pointer rounded px-3 py-1.5 text-xs font-semibold transition-colors ${
+                className={`cursor-pointer rounded px-3 py-1.5 text-xs md:text-sm font-semibold transition-colors ${
                   active
-                    ? 'bg-[#0284C7] text-white shadow-xs'
-                    : 'text-[#64748B] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:text-[#F8FAFC]'
+                    ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
+                    : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
                 }`}
               >
                 {option.label}
@@ -58,10 +58,10 @@ export function FilterBar({
                 key={market}
                 type="button"
                 onClick={() => onMarketChange(market)}
-                className={`cursor-pointer rounded-full border px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`cursor-pointer rounded-full border px-3 py-1 text-xs md:text-sm font-semibold transition-colors ${
                   active
-                    ? 'border-[#0284C7] bg-[#0284C7] text-white'
-                    : 'border-[#E2E8F0] bg-white text-[#475569] hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1] dark:hover:border-[#475569] dark:hover:bg-[#334155]/70 dark:hover:text-[#F8FAFC]'
+                    ? 'border-[#0284C7] bg-[#0284C7] text-white dark:border-sky-500 dark:bg-sky-500'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700'
                 }`}
               >
                 {market}
@@ -75,7 +75,7 @@ export function FilterBar({
           <button
             type="button"
             onClick={onOpenPortfolioDetail}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#BAE6FD] bg-[#E0F2FE] px-3 py-1.5 text-xs font-semibold text-[#0369A1] transition-colors hover:border-[#0284C7] hover:bg-[#0284C7] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:border-[#0284C7]/50 dark:bg-[#0284C7]/20 dark:text-[#38BDF8] dark:hover:border-[#0284C7] dark:hover:bg-[#0284C7] dark:hover:text-white dark:focus:ring-offset-[#111827]"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#BAE6FD] bg-[#E0F2FE] px-3 py-1.5 text-xs md:text-sm font-semibold text-[#0369A1] transition-colors hover:border-[#0284C7] hover:bg-[#0284C7] hover:text-white focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 dark:hover:border-sky-500 dark:hover:bg-sky-500 dark:hover:text-white dark:focus:ring-offset-[#111827]"
           >
             <Briefcase className="h-3.5 w-3.5" />
             <span>Portfolio Detail</span>
@@ -86,21 +86,21 @@ export function FilterBar({
       {/* Right: Search + Hide No Major News Toggle */}
       <div className="flex flex-wrap items-center gap-3">
         <div className="relative min-w-[220px] flex-1 sm:w-64 sm:flex-initial">
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[#94A3B8] dark:text-[#64748B]" />
+          <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
             placeholder="ค้นหา Symbol หรือชื่อบริษัท..."
             aria-label="ค้นหาชื่อหุ้นหรือ Symbol"
-            className="input-executive w-full py-1.5 pl-8 pr-8 text-xs"
+            className="input-executive w-full py-1.5 pl-8 pr-8 text-xs md:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:placeholder-slate-400"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => onSearchChange('')}
               aria-label="ล้างคำค้นหา"
-              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-[#94A3B8] hover:text-[#0F172A] dark:text-[#64748B] dark:hover:text-[#F8FAFC]"
+              className="absolute right-2 top-1/2 -translate-y-1/2 cursor-pointer rounded p-0.5 text-slate-400 hover:text-slate-900 dark:hover:text-slate-100"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -108,18 +108,18 @@ export function FilterBar({
         </div>
 
         {/* Toggle: ซ่อนหุ้นที่ไม่มีข่าวสำคัญ */}
-        <label className="inline-flex cursor-pointer select-none items-center gap-2 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs font-medium text-[#334155] transition-colors hover:border-[#CBD5E1] dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#CBD5E1] dark:hover:border-[#475569]">
+        <label className="inline-flex cursor-pointer select-none items-center gap-2 rounded border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs md:text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-slate-600">
           <input
             type="checkbox"
             checked={hideNoMajorNews}
             onChange={(e) => onHideNoMajorNewsChange(e.target.checked)}
-            className="h-3.5 w-3.5 cursor-pointer rounded border-[#CBD5E1] accent-[#0284C7] dark:border-[#475569]"
+            className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-[#0284C7] dark:border-slate-600 dark:accent-sky-500"
           />
-          <EyeOff className="h-3.5 w-3.5 text-[#64748B] dark:text-[#94A3B8]" />
+          <EyeOff className="h-3.5 w-3.5 text-slate-500 dark:text-slate-400" />
           <span>ซ่อนหุ้นที่ไม่มีข่าวสำคัญ</span>
         </label>
 
-        <span className="text-[11px] font-medium text-[#64748B] tabular-nums dark:text-[#94A3B8]">
+        <span className="text-xs md:text-sm font-medium text-slate-600 tabular-nums dark:text-slate-400">
           แสดง {filteredCount} / {totalCount} ตัว
         </span>
       </div>
