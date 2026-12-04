@@ -234,6 +234,7 @@ export function AddTransactionModal({
   // Transaction mode state
   const [txDate, setTxDate] = useState(getTodayLocalDate);
   const [txSymbol, setTxSymbol] = useState('');
+  const [txCurrency, setTxCurrency] = useState('THB'); // 'THB' | 'USD' | 'HKD'
   const [txType, setTxType] = useState('BUY'); // 'BUY' | 'SELL'
   const [quantity, setQuantity] = useState('');
   const [priceLocal, setPriceLocal] = useState('');
@@ -284,21 +285,29 @@ export function AddTransactionModal({
     };
   }, [isOpen, submitting, onClose]);
 
-  const txMatchedStock = useMemo(() => {
-    const upper = txSymbol.trim().toUpperCase();
-    if (!upper) return null;
-    return (
-      (Array.isArray(stocks) ? stocks : []).find(
-        (s) => String(s?.symbol ?? '').trim().toUpperCase() === upper
-      ) ?? null
-    );
-  }, [stocks, txSymbol]);
-
-  const txCurrency = String(txMatchedStock?.currency ?? 'THB').trim().toUpperCase() || 'THB';
+  const applyTransactionCurrencyDefaults = (nextCurrency) => {
+    const cur = DIVIDEND_CURRENCIES.includes(nextCurrency) ? nextCurrency : 'THB';
+    setTxCurrency(cur);
+    if (cur === 'USD') {
+      const rate = toFiniteNumber(portfolioSummary?.fx_usd_thb);
+      setFxRate(rate !== null && rate > 0 ? String(rate) : '');
+    } else if (cur === 'HKD') {
+      const rate = toFiniteNumber(portfolioSummary?.fx_hkd_thb);
+      setFxRate(rate !== null && rate > 0 ? String(rate) : '');
+    } else {
+      setFxRate('1');
+    }
+  };
 
   const handleSelectTxStock = (stock) => {
-    const defaultFx = resolveDefaultFxRate(stock, portfolioSummary);
-    setFxRate(defaultFx);
+    const cur = String(stock?.currency ?? '').trim().toUpperCase();
+    if (cur === 'USD') {
+      applyTransactionCurrencyDefaults('USD');
+    } else if (cur === 'HKD') {
+      applyTransactionCurrencyDefaults('HKD');
+    } else {
+      applyTransactionCurrencyDefaults('THB');
+    }
   };
 
   const applyDividendCurrencyDefaults = (nextCurrency) => {
@@ -337,7 +346,7 @@ export function AddTransactionModal({
     const qty = parseInputNumber(quantity);
     const price = parseInputNumber(priceLocal);
     const fee = parseInputNumber(feeLocal) ?? 0;
-    const fx = parseInputNumber(fxRate);
+    const effectiveFxRate = txCurrency === 'THB' ? 1 : parseInputNumber(fxRate);
 
     if (qty === null || qty <= 0 || price === null || price <= 0) {
       return {
@@ -351,7 +360,8 @@ export function AddTransactionModal({
     const grossLocal = qty * price;
     const safeFee = fee >= 0 ? fee : 0;
     const netLocal = txType === 'SELL' ? grossLocal - safeFee : grossLocal + safeFee;
-    const netAmountThb = fx !== null && fx > 0 ? netLocal * fx : null;
+    const netAmountThb =
+      effectiveFxRate !== null && effectiveFxRate > 0 ? netLocal * effectiveFxRate : null;
 
     return {
       grossLocal,
@@ -359,7 +369,7 @@ export function AddTransactionModal({
       netLocal,
       netAmountThb,
     };
-  }, [quantity, priceLocal, feeLocal, fxRate, txType]);
+  }, [quantity, priceLocal, feeLocal, fxRate, txType, txCurrency]);
 
   // Real-time Dividend & Tax Credit summary calculation (supports THB, USD, HKD -> THB)
   const divPreview = useMemo(() => {
@@ -418,7 +428,7 @@ export function AddTransactionModal({
       const qtyNum = parseInputNumber(quantity);
       const priceNum = parseInputNumber(priceLocal);
       const feeNum = parseInputNumber(feeLocal) ?? 0;
-      const fxNum = parseInputNumber(fxRate);
+      const effectiveFxRate = txCurrency === 'THB' ? 1 : parseInputNumber(fxRate);
       const cgNum = txType === 'SELL' ? parseInputNumber(realizedCgThb) : null;
 
       if (!txDate) {
@@ -441,8 +451,8 @@ export function AddTransactionModal({
         setErrorMsg('ค่าธรรมเนียมต้องไม่ติดลบ');
         return;
       }
-      if (fxNum === null || fxNum <= 0) {
-        setErrorMsg('กรุณากรอกอัตราแลกเปลี่ยน (FX Rate THB) ให้มากกว่า 0');
+      if (txCurrency !== 'THB' && (effectiveFxRate === null || effectiveFxRate <= 0)) {
+        setErrorMsg(`กรุณากรอกอัตราแลกเปลี่ยน (FX Rate THB/${txCurrency}) ให้มากกว่า 0`);
         return;
       }
 
@@ -454,7 +464,7 @@ export function AddTransactionModal({
         quantity: qtyNum,
         price: priceNum,
         fee: feeNum,
-        fx_rate: fxNum,
+        fx_rate: effectiveFxRate,
         realized_cg: cgNum !== null ? cgNum : '',
         notes: txNotes.trim(),
       };
@@ -751,6 +761,38 @@ export function AddTransactionModal({
                   />
                 </div>
 
+                {/* Transaction Currency Selector (THB / USD / HKD) */}
+                <div>
+                  <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                    สกุลเงินซื้อ-ขาย <span className="text-[#F43F5E]">*</span>
+                  </span>
+                  <div
+                    role="group"
+                    aria-label="เลือกสกุลเงินซื้อ-ขาย"
+                    className="grid grid-cols-3 gap-1.5"
+                  >
+                    {DIVIDEND_CURRENCIES.map((cur) => {
+                      const active = txCurrency === cur;
+                      return (
+                        <button
+                          key={cur}
+                          type="button"
+                          aria-pressed={active}
+                          disabled={submitting}
+                          onClick={() => applyTransactionCurrencyDefaults(cur)}
+                          className={`cursor-pointer rounded-md border px-3 py-2 text-xs md:text-sm font-bold tabular-nums transition-colors ${
+                            active
+                              ? 'border-[#0284C7] bg-[#0284C7] text-white shadow-xs dark:border-sky-500 dark:bg-sky-500'
+                              : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
+                          }`}
+                        >
+                          {cur}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+
                 {/* Quantity + Price Local */}
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
@@ -790,20 +832,26 @@ export function AddTransactionModal({
                       disabled={submitting}
                       value={priceLocal}
                       onChange={(e) => setPriceLocal(e.target.value)}
-                      placeholder="เช่น 125.50"
+                      placeholder={txCurrency === 'THB' ? 'เช่น 125.50' : 'เช่น 125.5000'}
                       className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
                 </div>
 
-                {/* Fee Local + FX Rate THB */}
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                {/* Fee Local + FX Rate (FX shown only for USD / HKD) */}
+                <div
+                  className={
+                    txCurrency === 'THB'
+                      ? 'grid grid-cols-1 gap-4'
+                      : 'grid grid-cols-1 gap-4 sm:grid-cols-2'
+                  }
+                >
                   <div>
                     <label
                       htmlFor="tx-fee"
                       className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
                     >
-                      ค่าธรรมเนียม (Fee {txCurrency})
+                      ค่าธรรมเนียม ({txCurrency})
                     </label>
                     <input
                       id="tx-fee"
@@ -818,26 +866,27 @@ export function AddTransactionModal({
                     />
                   </div>
 
-                  <div>
-                    <label
-                      htmlFor="tx-fx"
-                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
-                    >
-                      อัตราแลกเปลี่ยน (FX Rate THB) <span className="text-[#F43F5E]">*</span>
-                    </label>
-                    <input
-                      id="tx-fx"
-                      type="number"
-                      step="any"
-                      min="0"
-                      required
-                      disabled={submitting}
-                      value={fxRate}
-                      onChange={(e) => setFxRate(e.target.value)}
-                      placeholder={txCurrency === 'THB' ? '1' : 'กรอกเรตเงินบาท'}
-                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-                    />
-                    {txCurrency !== 'THB' && (
+                  {txCurrency !== 'THB' && (
+                    <div>
+                      <label
+                        htmlFor="tx-fx"
+                        className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        อัตราแลกเปลี่ยน (FX Rate THB/{txCurrency}){' '}
+                        <span className="text-[#F43F5E]">*</span>
+                      </label>
+                      <input
+                        id="tx-fx"
+                        type="number"
+                        step="any"
+                        min="0"
+                        required
+                        disabled={submitting}
+                        value={fxRate}
+                        onChange={(e) => setFxRate(e.target.value)}
+                        placeholder="กรอกเรตเงินบาทตามโบรกเกอร์"
+                        className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
                       <p className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
                         {txCurrency === 'USD' && portfolioSummary?.fx_usd_thb
                           ? `เรตอ้างอิงพอร์ต: 1 USD = ${formatNumber(portfolioSummary.fx_usd_thb, 4)} THB`
@@ -845,8 +894,8 @@ export function AddTransactionModal({
                             ? `เรตอ้างอิงพอร์ต: 1 HKD = ${formatNumber(portfolioSummary.fx_hkd_thb, 4)} THB`
                             : 'ไม่พบเรต FX อ้างอิงใน portfolio_summary กรุณากรอกเอง'}
                       </p>
-                    )}
-                  </div>
+                    </div>
+                  )}
                 </div>
 
                 {/* Realized CG (SELL only) */}
@@ -920,11 +969,11 @@ export function AddTransactionModal({
                       </span>
                     </div>
                     {txCurrency !== 'THB' && (
-                      <div className="flex items-center justify-between gap-4">
-                        <span className="text-slate-600 dark:text-slate-400">
-                          ยอดสุทธิสกุลท้องถิ่น ({txCurrency})
+                      <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
+                        <span className="font-semibold text-slate-800 dark:text-slate-200">
+                          ยอดรวมสกุลท้องถิ่น ({txCurrency})
                         </span>
-                        <span className="font-medium text-slate-800 dark:text-slate-200">
+                        <span className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
                           {txPreview.netLocal !== null
                             ? formatPrice(txPreview.netLocal, txCurrency)
                             : '-'}
@@ -933,7 +982,7 @@ export function AddTransactionModal({
                     )}
                     <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
                       <span className="font-semibold text-slate-900 dark:text-slate-100">
-                        Net Amount (THB)
+                        ยอดสุทธิ (Net Amount THB)
                       </span>
                       <span
                         className={`font-display text-base md:text-lg font-bold ${
