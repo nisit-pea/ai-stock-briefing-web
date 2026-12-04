@@ -65,7 +65,7 @@ function formatShortUpdatedDate(isoString) {
   }).format(date);
 }
 
-export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
+export function StockDetailView({ stock, portfolioSummary = null, isDark = false, onBack }) {
   const [briefings, setBriefings] = useState([]);
   const [loadingBriefings, setLoadingBriefings] = useState(true);
   const [briefingsError, setBriefingsError] = useState(null);
@@ -151,7 +151,7 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7]"
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F8FAFC] dark:hover:border-[#38BDF8] dark:hover:bg-[#0284C7]/20 dark:hover:text-[#38BDF8]"
         >
           ← กลับหน้าภาพรวม
         </button>
@@ -162,28 +162,28 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
         <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] sm:text-3xl">
+              <h1 className="font-display text-2xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] sm:text-3xl">
                 {stock.symbol}
               </h1>
               <MarketBadge market={stock.market} />
               {stock.sector && (
-                <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-[#475569]">
+                <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-0.5 text-[11px] font-medium text-[#475569] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1]">
                   {stock.sector}
                 </span>
               )}
             </div>
-            <p className="mt-1.5 text-sm font-medium text-[#475569] sm:text-base">
+            <p className="mt-1.5 text-sm font-medium text-[#475569] dark:text-[#CBD5E1] sm:text-base">
               {stock.company_name?.trim() || '—'}
             </p>
           </div>
 
           <div className="sm:text-right">
-            <p className="text-[11px] font-medium text-[#64748B]">
+            <p className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
               ราคาปิดล่าสุด
               {stock.latestTradeDate ? ` (${formatDateTH(stock.latestTradeDate)})` : ''}
             </p>
             <div className="mt-1 flex flex-wrap items-center gap-2.5 sm:justify-end">
-              <span className="font-display text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums sm:text-3xl">
+              <span className="font-display text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums dark:text-[#F8FAFC] sm:text-3xl">
                 {formatPrice(latestClose, stock.currency)}
               </span>
               <DeltaPill valuePct={stock.change1dPct} size="md" />
@@ -199,102 +199,103 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
         topMoverId={null}
         onSelectTicker={() => {}}
         portfolioSummary={portfolioSummary}
+        isDark={isDark}
         hideTickerSelector
       />
 
       {/* Row 2: Financial Statistics & Portfolio Position Grid (2-4 Columns) */}
       <section aria-label="สถิติทางการเงินและข้อมูลพอร์ต" className="card-executive p-5 sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-[#F1F5F9] pb-3 dark:border-[#1E293B]">
           <div className="flex flex-wrap items-center gap-2">
-            <BarChart3 className="h-4 w-4 text-[#0284C7]" />
-            <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A]">
+            <BarChart3 className="h-4 w-4 text-[#0284C7] dark:text-[#38BDF8]" />
+            <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
               สถิติทางการเงินและข้อมูลพอร์ต
             </h2>
             {isUnderlyingValuation && (
-              <span className="inline-flex items-center rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1]">
+              <span className="inline-flex items-center rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2.5 py-0.5 text-[11px] font-semibold text-[#0369A1] dark:border-[#0284C7]/40 dark:bg-[#0284C7]/20 dark:text-[#38BDF8]">
                 อ้างอิงหุ้นแม่
               </span>
             )}
           </div>
           {valuationUpdatedText && (
-            <span className="text-[11px] font-medium text-[#64748B] tabular-nums">
+            <span className="text-[11px] font-medium text-[#64748B] tabular-nums dark:text-[#94A3B8]">
               อัปเดต Valuation: {valuationUpdatedText}
             </span>
           )}
         </div>
 
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <div className="col-span-2 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="col-span-2 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               ชื่อบริษัท
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+            <p className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               {stock.company_name?.trim() || '—'}
             </p>
           </div>
 
-          <div className="col-span-2 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="col-span-2 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               Sector
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+            <p className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               {stock.sector?.trim() || '—'}
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               Market Cap
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+            <p className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               {formatMarketCap(marketCap, valuationCurrency)}
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               P/E
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+            <p className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               {peRatio !== null ? `${formatNumber(peRatio, 2)}x` : '-'}
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               P/BV
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+            <p className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               {pbvRatio !== null ? `${formatNumber(pbvRatio, 2)}x` : '-'}
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               Dividend %
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+            <p className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               {dividendYield !== null ? `${formatNumber(dividendYield, 2)}%` : '-'}
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               จำนวนหุ้นที่ถือ
             </p>
-            <p className="mt-1 text-sm font-semibold text-[#0F172A]">
+            <p className="mt-1 text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
               {holdingAmount !== null
                 ? formatNumber(holdingAmount, Number.isInteger(holdingAmount) ? 0 : 2)
                 : '—'}
             </p>
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               ราคาทุนเฉลี่ย (Avg Cost)
             </p>
             <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-              <span className="text-sm font-semibold text-[#0F172A]">
+              <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                 {avgCost !== null ? formatThbAmount(avgCost) : '-'}
               </span>
               {avgCost !== null &&
@@ -307,11 +308,11 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
                     ({formatPercent(positionMetrics.pnlPct)})
                   </span>
                 ) : (
-                  <span className="text-xs font-semibold text-[#94A3B8]">(-)</span>
+                  <span className="text-xs font-semibold text-[#94A3B8] dark:text-[#64748B]">(-)</span>
                 ))}
             </div>
             {approxLocalAvgCost && (
-              <p className="mt-0.5 text-[11px] font-normal text-[#64748B]">
+              <p className="mt-0.5 text-[11px] font-normal text-[#64748B] dark:text-[#94A3B8]">
                 {approxLocalAvgCost}
               </p>
             )}
@@ -326,8 +327,8 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
             )}
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               <span
                 aria-hidden="true"
                 className="inline-block w-3 border-t-2 border-dashed border-[#10B981]"
@@ -335,13 +336,15 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
               Target Upside
             </p>
             <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-              <span className="text-sm font-semibold text-[#047857]">
+              <span className="text-sm font-semibold text-[#047857] dark:text-[#34D399]">
                 {targetUpside !== null ? formatPrice(targetUpside, stock.currency) : '—'}
               </span>
               {targetUpside !== null && vsUpsidePct !== null && (
                 <span
                   className={`text-xs font-semibold ${
-                    vsUpsidePct >= 0 ? 'text-[#047857]' : 'text-[#BE123C]'
+                    vsUpsidePct >= 0
+                      ? 'text-[#047857] dark:text-[#10B981]'
+                      : 'text-[#BE123C] dark:text-[#F43F5E]'
                   }`}
                 >
                   ({formatPercent(vsUpsidePct)})
@@ -350,8 +353,8 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
             </div>
           </div>
 
-          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums">
-            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+          <div className="rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] px-3.5 py-3 tabular-nums dark:border-[#1E293B] dark:bg-[#0F172A]">
+            <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               <span
                 aria-hidden="true"
                 className="inline-block w-3 border-t-2 border-dashed border-[#F97316]"
@@ -359,13 +362,15 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
               Target Downside
             </p>
             <div className="mt-1 flex flex-wrap items-baseline gap-1.5">
-              <span className="text-sm font-semibold text-[#C2410C]">
+              <span className="text-sm font-semibold text-[#C2410C] dark:text-[#FB923C]">
                 {targetDownside !== null ? formatPrice(targetDownside, stock.currency) : '—'}
               </span>
               {targetDownside !== null && vsDownsidePct !== null && (
                 <span
                   className={`text-xs font-semibold ${
-                    vsDownsidePct <= 0 ? 'text-[#EA580C]' : 'text-[#047857]'
+                    vsDownsidePct <= 0
+                      ? 'text-[#EA580C] dark:text-[#FB923C]'
+                      : 'text-[#047857] dark:text-[#10B981]'
                   }`}
                 >
                   ({formatPercent(vsDownsidePct)})
@@ -378,14 +383,14 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
 
       {/* Row 3: Historical News & Analyst Briefings (Latest 30 Records) */}
       <section aria-label="ประวัติข่าวและบทวิเคราะห์ย้อนหลัง" className="card-executive overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-4 sm:px-6">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E2E8F0] px-5 py-4 dark:border-[#334155] sm:px-6">
           <div className="flex items-center gap-2">
-            <Newspaper className="h-4 w-4 text-[#0284C7]" />
-            <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A]">
+            <Newspaper className="h-4 w-4 text-[#0284C7] dark:text-[#38BDF8]" />
+            <h2 className="font-display text-base font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]">
               ประวัติข่าวและบทวิเคราะห์ย้อนหลัง
             </h2>
             {!loadingBriefings && !briefingsError && (
-              <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#475569] tabular-nums">
+              <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold text-[#475569] tabular-nums dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1]">
                 {briefings.length} รายการล่าสุด
               </span>
             )}
@@ -393,12 +398,12 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
         </div>
 
         {loadingBriefings ? (
-          <div className="flex items-center justify-center gap-2.5 px-6 py-12 text-xs font-medium text-[#64748B]">
-            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7]" />
+          <div className="flex items-center justify-center gap-2.5 px-6 py-12 text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
+            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-[#38BDF8]" />
             <span>กำลังโหลดประวัติข่าวและบทวิเคราะห์...</span>
           </div>
         ) : briefingsError ? (
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FFF1F2] px-6 py-5 text-sm text-[#BE123C]">
+          <div className="flex flex-wrap items-center justify-between gap-3 bg-[#FFF1F2] px-6 py-5 text-sm text-[#BE123C] dark:bg-[#F43F5E]/15 dark:text-[#FDA4AF]">
             <div className="flex items-center gap-2">
               <AlertCircle className="h-4 w-4 shrink-0" />
               <span>เกิดข้อผิดพลาดในการโหลดประวัติข่าว: {briefingsError}</span>
@@ -406,7 +411,7 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
             <button
               type="button"
               onClick={fetchBriefingHistory}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2]"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1.5 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-[#F43F5E]/40 dark:bg-[#1E293B] dark:text-[#FDA4AF] dark:hover:bg-[#F43F5E]/20"
             >
               <RefreshCw className="h-3.5 w-3.5" />
               <span>ลองใหม่</span>
@@ -414,16 +419,16 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
           </div>
         ) : briefings.length === 0 ? (
           <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
-            <Inbox className="mb-2.5 h-8 w-8 text-[#94A3B8]" />
-            <p className="text-sm font-semibold text-[#334155]">
+            <Inbox className="mb-2.5 h-8 w-8 text-[#94A3B8] dark:text-[#64748B]" />
+            <p className="text-sm font-semibold text-[#334155] dark:text-[#E2E8F0]">
               ยังไม่มีประวัติข่าวและบทวิเคราะห์สำหรับ {stock.symbol}
             </p>
-            <p className="mt-1 text-xs text-[#64748B]">
+            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
               ระบบจะแสดงรายการอัตโนมัติเมื่อมีข้อมูลบันทึกในตาราง stock_briefings
             </p>
           </div>
         ) : (
-          <div className="divide-y divide-[#F1F5F9]">
+          <div className="divide-y divide-[#F1F5F9] dark:divide-[#1E293B]">
             {briefings.map((item) => {
               const headline = item?.headline_th?.trim() || 'ไม่มีข่าวสำคัญ';
               const analystView = item?.analyst_view_th?.trim() || null;
@@ -437,12 +442,12 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
                   {/* Meta row: Date, Briefing Type, Sentiment */}
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#475569] tabular-nums">
+                      <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#475569] tabular-nums dark:text-[#CBD5E1]">
                         <Calendar className="h-3.5 w-3.5 text-[#94A3B8]" />
                         {formatDateTH(item.briefing_date)}
                       </span>
                       {item.briefing_type && (
-                        <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B]">
+                        <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[10px] font-semibold uppercase tracking-wider text-[#64748B] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#94A3B8]">
                           {item.briefing_type === 'weekly'
                             ? 'รายสัปดาห์'
                             : item.briefing_type === 'daily'
@@ -457,7 +462,9 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
                   {/* Headline */}
                   <h3
                     className={`mt-2 text-sm font-bold leading-snug sm:text-base ${
-                      material ? 'text-[#0F172A]' : 'text-[#64748B]'
+                      material
+                        ? 'text-[#0F172A] dark:text-[#F8FAFC]'
+                        : 'text-[#64748B] dark:text-[#94A3B8]'
                     }`}
                   >
                     {headline}
@@ -465,10 +472,10 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
 
                   {/* Key Developments */}
                   {developments.length > 0 && (
-                    <ul className="mt-2.5 space-y-1 text-xs leading-relaxed text-[#334155]">
+                    <ul className="mt-2.5 space-y-1 text-xs leading-relaxed text-[#334155] dark:text-[#CBD5E1]">
                       {developments.map((point, idx) => (
                         <li key={idx} className="flex items-start gap-2">
-                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0284C7]" />
+                          <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0284C7] dark:bg-[#38BDF8]" />
                           <span>{point}</span>
                         </li>
                       ))}
@@ -477,12 +484,12 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
 
                   {/* Thai Analyst View Summary */}
                   {analystView && (
-                    <div className="mt-3 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] p-3 text-xs">
-                      <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#475569]">
-                        <Sparkles className="h-3 w-3 text-[#0284C7]" />
+                    <div className="mt-3 rounded-lg border border-[#F1F5F9] bg-[#F8FAFC] p-3 text-xs dark:border-[#1E293B] dark:bg-[#0F172A]">
+                      <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#475569] dark:text-[#CBD5E1]">
+                        <Sparkles className="h-3 w-3 text-[#0284C7] dark:text-[#38BDF8]" />
                         สรุปบทวิเคราะห์
                       </p>
-                      <p className="whitespace-pre-line leading-relaxed text-[#1E293B]">
+                      <p className="whitespace-pre-line leading-relaxed text-[#1E293B] dark:text-[#E2E8F0]">
                         {analystView}
                       </p>
                     </div>
@@ -490,12 +497,12 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
 
                   {/* Portfolio Action Note (if present) */}
                   {actionNote && (
-                    <div className="mt-2.5 rounded-lg border border-[#BAE6FD]/70 bg-[#F0F9FF] p-3 text-xs">
-                      <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#0369A1]">
+                    <div className="mt-2.5 rounded-lg border border-[#BAE6FD]/70 bg-[#F0F9FF] p-3 text-xs dark:border-[#0284C7]/40 dark:bg-[#0284C7]/15">
+                      <p className="mb-1 flex items-center gap-1 text-[11px] font-semibold text-[#0369A1] dark:text-[#38BDF8]">
                         <Briefcase className="h-3 w-3" />
                         แนวทางบริหารพอร์ต
                       </p>
-                      <p className="whitespace-pre-line leading-relaxed text-[#0C4A6E]">
+                      <p className="whitespace-pre-line leading-relaxed text-[#0C4A6E] dark:text-[#BAE6FD]">
                         {actionNote}
                       </p>
                     </div>
@@ -511,23 +518,29 @@ export function StockDetailView({ stock, portfolioSummary = null, onBack }) {
                             href={ref.url}
                             target="_blank"
                             rel="noopener noreferrer"
-                            className="inline-flex max-w-full items-center gap-1 rounded border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0284C7] transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF]"
+                            className="inline-flex max-w-full items-center gap-1 rounded border border-[#E2E8F0] bg-white px-2.5 py-1 text-[11px] font-medium text-[#0284C7] transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#38BDF8] dark:hover:border-[#38BDF8] dark:hover:bg-[#0284C7]/20"
                           >
                             <ExternalLink className="h-3 w-3 shrink-0" />
                             <span className="truncate max-w-[280px] sm:max-w-[420px]">
                               {ref.title}
                             </span>
                             {ref.source && (
-                              <span className="shrink-0 text-[#64748B]">({ref.source})</span>
+                              <span className="shrink-0 text-[#64748B] dark:text-[#94A3B8]">
+                                ({ref.source})
+                              </span>
                             )}
                           </a>
                         ) : (
                           <span
                             key={idx}
-                            className="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#475569]"
+                            className="inline-flex items-center gap-1 rounded border border-[#E2E8F0] bg-[#F8FAFC] px-2.5 py-1 text-[11px] text-[#475569] dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#CBD5E1]"
                           >
                             <span>{ref.title}</span>
-                            {ref.source && <span className="text-[#94A3B8]">({ref.source})</span>}
+                            {ref.source && (
+                              <span className="text-[#94A3B8] dark:text-[#64748B]">
+                                ({ref.source})
+                              </span>
+                            )}
                           </span>
                         )
                       )}

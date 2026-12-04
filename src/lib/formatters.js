@@ -114,9 +114,9 @@ export function getSentimentMeta(rawSentiment) {
       key: 'positive',
       label: normalized === 'bullish' ? 'เชิงบวก (Bullish)' : 'เชิงบวก',
       shortLabel: 'บวก',
-      bg: 'bg-[#ECFDF5]',
-      text: 'text-[#047857]',
-      border: 'border-[#A7F3D0]',
+      bg: 'bg-[#ECFDF5] dark:bg-[#10B981]/15',
+      text: 'text-[#047857] dark:text-[#34D399]',
+      border: 'border-[#A7F3D0] dark:border-[#10B981]/35',
       dot: 'bg-[#10B981]',
     };
   }
@@ -126,9 +126,9 @@ export function getSentimentMeta(rawSentiment) {
       key: 'negative',
       label: normalized === 'bearish' ? 'เชิงลบ (Bearish)' : 'เชิงลบ',
       shortLabel: 'ลบ',
-      bg: 'bg-[#FFF1F2]',
-      text: 'text-[#BE123C]',
-      border: 'border-[#FECDD3]',
+      bg: 'bg-[#FFF1F2] dark:bg-[#F43F5E]/15',
+      text: 'text-[#BE123C] dark:text-[#FB7185]',
+      border: 'border-[#FECDD3] dark:border-[#F43F5E]/35',
       dot: 'bg-[#F43F5E]',
     };
   }
@@ -138,10 +138,10 @@ export function getSentimentMeta(rawSentiment) {
       key: 'neutral',
       label: 'เป็นกลาง',
       shortLabel: 'กลาง',
-      bg: 'bg-[#F1F5F9]',
-      text: 'text-[#475569]',
-      border: 'border-[#E2E8F0]',
-      dot: 'bg-[#64748B]',
+      bg: 'bg-[#F1F5F9] dark:bg-[#1E293B]',
+      text: 'text-[#475569] dark:text-[#CBD5E1]',
+      border: 'border-[#E2E8F0] dark:border-[#334155]',
+      dot: 'bg-[#64748B] dark:bg-[#94A3B8]',
     };
   }
 
@@ -149,10 +149,10 @@ export function getSentimentMeta(rawSentiment) {
     key: 'none',
     label: 'ไม่ระบุ',
     shortLabel: '—',
-    bg: 'bg-[#F1F5F9]',
-    text: 'text-[#64748B]',
-    border: 'border-[#E2E8F0]',
-    dot: 'bg-[#94A3B8]',
+    bg: 'bg-[#F1F5F9] dark:bg-[#1E293B]',
+    text: 'text-[#64748B] dark:text-[#94A3B8]',
+    border: 'border-[#E2E8F0] dark:border-[#334155]',
+    dot: 'bg-[#94A3B8] dark:bg-[#64748B]',
   };
 }
 
@@ -255,35 +255,35 @@ export function getPipelineStatusMeta(status) {
   if (normalized === 'success' || normalized === 'completed' || normalized === 'ok') {
     return {
       label: 'สำเร็จ',
-      bg: 'bg-[#ECFDF5]',
-      text: 'text-[#047857]',
-      border: 'border-[#A7F3D0]',
+      bg: 'bg-[#ECFDF5] dark:bg-[#10B981]/15',
+      text: 'text-[#047857] dark:text-[#34D399]',
+      border: 'border-[#A7F3D0] dark:border-[#10B981]/35',
       dot: 'bg-[#10B981]',
     };
   }
   if (normalized === 'failed' || normalized === 'error') {
     return {
       label: 'ล้มเหลว',
-      bg: 'bg-[#FFF1F2]',
-      text: 'text-[#BE123C]',
-      border: 'border-[#FECDD3]',
+      bg: 'bg-[#FFF1F2] dark:bg-[#F43F5E]/15',
+      text: 'text-[#BE123C] dark:text-[#FB7185]',
+      border: 'border-[#FECDD3] dark:border-[#F43F5E]/35',
       dot: 'bg-[#F43F5E]',
     };
   }
   if (normalized === 'running' || normalized === 'in_progress' || normalized === 'started') {
     return {
       label: 'กำลังทำงาน',
-      bg: 'bg-[#E0F2FE]',
-      text: 'text-[#0369A1]',
-      border: 'border-[#BAE6FD]',
-      dot: 'bg-[#0284C7]',
+      bg: 'bg-[#E0F2FE] dark:bg-[#0284C7]/20',
+      text: 'text-[#0369A1] dark:text-[#38BDF8]',
+      border: 'border-[#BAE6FD] dark:border-[#0284C7]/40',
+      dot: 'bg-[#0284C7] dark:bg-[#38BDF8]',
     };
   }
   return {
     label: status ? String(status) : 'ไม่ทราบสถานะ',
-    bg: 'bg-[#F1F5F9]',
-    text: 'text-[#475569]',
-    border: 'border-[#E2E8F0]',
-    dot: 'bg-[#64748B]',
+    bg: 'bg-[#F1F5F9] dark:bg-[#0F172A]',
+    text: 'text-[#475569] dark:text-[#CBD5E1]',
+    border: 'border-[#E2E8F0] dark:border-[#334155]',
+    dot: 'bg-[#64748B] dark:bg-[#94A3B8]',
   };
 }

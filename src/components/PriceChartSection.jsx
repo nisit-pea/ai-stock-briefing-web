@@ -61,34 +61,38 @@ function ChartTooltip({ active, payload, currency }) {
 
   return (
     <div className="flyout-executive min-w-[180px] p-3 text-xs">
-      <p className="mb-1.5 border-b border-[#F1F5F9] pb-1 font-semibold text-[#0F172A]">
+      <p className="mb-1.5 border-b border-[#F1F5F9] pb-1 font-semibold text-[#0F172A] dark:border-[#334155] dark:text-[#F8FAFC]">
         {formatDateTH(point.trade_date)}
       </p>
       <div className="space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[#64748B]">ราคาปิด</span>
-          <span className="font-semibold text-[#0F172A]">
+          <span className="text-[#64748B] dark:text-[#94A3B8]">ราคาปิด</span>
+          <span className="font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
             {formatPrice(point.close_price, currency)}
           </span>
         </div>
         {point.open_price !== null && (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[#64748B]">เปิด</span>
-            <span className="text-[#334155]">{formatPrice(point.open_price, currency)}</span>
+            <span className="text-[#64748B] dark:text-[#94A3B8]">เปิด</span>
+            <span className="text-[#334155] dark:text-[#CBD5E1]">
+              {formatPrice(point.open_price, currency)}
+            </span>
           </div>
         )}
         {point.high_price !== null && point.low_price !== null && (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[#64748B]">สูงสุด / ต่ำสุด</span>
-            <span className="text-[#334155]">
+            <span className="text-[#64748B] dark:text-[#94A3B8]">สูงสุด / ต่ำสุด</span>
+            <span className="text-[#334155] dark:text-[#CBD5E1]">
               {formatPrice(point.high_price, currency)} / {formatPrice(point.low_price, currency)}
             </span>
           </div>
         )}
         {point.volume !== null && (
           <div className="flex items-center justify-between gap-4">
-            <span className="text-[#64748B]">ปริมาณซื้อขาย</span>
-            <span className="text-[#334155]">{formatCompactNumber(point.volume)}</span>
+            <span className="text-[#64748B] dark:text-[#94A3B8]">ปริมาณซื้อขาย</span>
+            <span className="text-[#334155] dark:text-[#CBD5E1]">
+              {formatCompactNumber(point.volume)}
+            </span>
           </div>
         )}
       </div>
@@ -103,6 +107,7 @@ export function PriceChartSection({
   onSelectTicker,
   portfolioSummary = null,
   hideTickerSelector = false,
+  isDark = false,
 }) {
   const selectedStock = useMemo(
     () => stocks.find((s) => s.id === selectedTickerId) ?? stocks[0] ?? null,
@@ -289,17 +294,25 @@ export function PriceChartSection({
     return [domainMin, domainMax];
   }, [history, targetUpside, targetDownside]);
 
+  const gridStroke = isDark ? '#1E293B' : '#F1F5F9';
+  const axisStroke = isDark ? '#334155' : '#E2E8F0';
+  const tickFill = isDark ? '#94A3B8' : '#64748B';
+  const cursorStroke = isDark ? '#475569' : '#CBD5E1';
+  const dotStroke = isDark ? '#111827' : '#FFFFFF';
+  const upsideLabelFill = isDark ? '#34D399' : '#047857';
+  const downsideLabelFill = isDark ? '#FB923C' : '#C2410C';
+
   return (
     <section aria-label="กราฟราคาปิดย้อนหลัง 120 วัน" className="card-executive p-5 sm:p-6">
       {/* Top Bar: Stock Header + Dropdown */}
-      <div className="flex flex-col gap-4 border-b border-[#F1F5F9] pb-4 lg:flex-row lg:items-start lg:justify-between">
+      <div className="flex flex-col gap-4 border-b border-[#F1F5F9] pb-4 dark:border-[#1E293B] lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B]">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.04em] text-[#64748B] dark:text-[#94A3B8]">
               กราฟราคาปิดย้อนหลัง 120 วันทำการ
             </span>
             {isTopMover && (
-              <span className="inline-flex items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2 py-0.5 text-[11px] font-semibold text-[#0369A1]">
+              <span className="inline-flex items-center gap-1 rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2 py-0.5 text-[11px] font-semibold text-[#0369A1] dark:border-[#0284C7]/40 dark:bg-[#0284C7]/20 dark:text-[#38BDF8]">
                 <Flame className="h-3 w-3" />
                 Top Mover (1D)
               </span>
@@ -308,19 +321,19 @@ export function PriceChartSection({
 
           {selectedStock ? (
             <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1">
-              <h2 className="font-display text-xl font-bold tracking-tight text-[#0F172A] sm:text-2xl">
+              <h2 className="font-display text-xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC] sm:text-2xl">
                 {selectedStock.symbol}
               </h2>
               <MarketBadge market={selectedStock.market} />
-              <span className="text-sm font-medium text-[#475569]">
+              <span className="text-sm font-medium text-[#475569] dark:text-[#CBD5E1]">
                 {selectedStock.company_name ?? '—'}
               </span>
               {selectedStock.sector && (
-                <span className="text-xs text-[#94A3B8]">• {selectedStock.sector}</span>
+                <span className="text-xs text-[#94A3B8] dark:text-[#64748B]">• {selectedStock.sector}</span>
               )}
             </div>
           ) : (
-            <p className="mt-2 text-sm text-[#64748B]">ไม่มีข้อมูลหุ้นให้แสดงกราฟ</p>
+            <p className="mt-2 text-sm text-[#64748B] dark:text-[#94A3B8]">ไม่มีข้อมูลหุ้นให้แสดงกราฟ</p>
           )}
         </div>
 
@@ -329,7 +342,7 @@ export function PriceChartSection({
           <div className="w-full sm:w-80 lg:w-72">
             <label
               htmlFor="chart-ticker-select"
-              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]"
+              className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]"
             >
               เลือกหุ้นที่ต้องการดูกราฟ
             </label>
@@ -365,14 +378,14 @@ export function PriceChartSection({
       {selectedStock && (
         <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-3">
           <div>
-            <p className="text-[11px] font-medium text-[#64748B]">
+            <p className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
               ราคาปิดล่าสุด
               {displayLatestTradeDate
                 ? ` (${formatDateTH(displayLatestTradeDate)})`
                 : ''}
             </p>
             <div className="mt-0.5 flex items-center gap-2.5">
-              <span className="font-display text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums">
+              <span className="font-display text-2xl font-bold tracking-tight text-[#0F172A] tabular-nums dark:text-[#F8FAFC]">
                 {formatPrice(displayLatestClose, selectedStock.currency)}
               </span>
               <DeltaPill valuePct={displayChange1dPct} size="md" />
@@ -380,17 +393,17 @@ export function PriceChartSection({
           </div>
 
           {periodChangePct !== null && (
-            <div className="border-l border-[#E2E8F0] pl-5">
-              <p className="text-[11px] font-medium text-[#64748B]">
+            <div className="border-l border-[#E2E8F0] pl-5 dark:border-[#334155]">
+              <p className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
                 เปลี่ยนแปลงช่วง {history.length} วันทำการ
               </p>
               <p
                 className={`mt-1 text-sm font-semibold tabular-nums ${
                   periodChangePct > 0
-                    ? 'text-[#047857]'
+                    ? 'text-[#047857] dark:text-[#10B981]'
                     : periodChangePct < 0
-                      ? 'text-[#BE123C]'
-                      : 'text-[#475569]'
+                      ? 'text-[#BE123C] dark:text-[#F43F5E]'
+                      : 'text-[#475569] dark:text-[#CBD5E1]'
                 }`}
               >
                 {formatPercent(periodChangePct)}
@@ -399,22 +412,22 @@ export function PriceChartSection({
           )}
 
           {!isLoadingHistory && history.length === 1 && (
-            <div className="border-l border-[#E2E8F0] pl-5">
-              <p className="text-[11px] font-medium text-[#64748B]">จำนวนข้อมูลราคาย้อนหลัง</p>
-              <p className="mt-1 text-xs font-medium text-[#64748B] tabular-nums">
+            <div className="border-l border-[#E2E8F0] pl-5 dark:border-[#334155]">
+              <p className="text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">จำนวนข้อมูลราคาย้อนหลัง</p>
+              <p className="mt-1 text-xs font-medium text-[#64748B] tabular-nums dark:text-[#94A3B8]">
                 มีข้อมูล 1 วันทำการในระบบ
               </p>
             </div>
           )}
 
           {positionMetrics.avgCostThb !== null && (
-            <div className="border-l border-[#E2E8F0] pl-5">
-              <p className="flex items-center gap-1 text-[11px] font-medium text-[#64748B]">
+            <div className="border-l border-[#E2E8F0] pl-5 dark:border-[#334155]">
+              <p className="flex items-center gap-1 text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
                 <TrendingUp className="h-3 w-3" />
                 ต้นทุนเฉลี่ย (Avg Cost)
               </p>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
-                <span className="text-sm font-semibold text-[#0F172A]">
+                <span className="text-sm font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                   {formatThbAmount(positionMetrics.avgCostThb)}
                 </span>
                 {vsAvgCostPct !== null ? (
@@ -426,11 +439,11 @@ export function PriceChartSection({
                     ({formatPercent(vsAvgCostPct)})
                   </span>
                 ) : (
-                  <span className="text-xs font-semibold text-[#94A3B8]">(-)</span>
+                  <span className="text-xs font-semibold text-[#94A3B8] dark:text-[#64748B]">(-)</span>
                 )}
               </div>
               {approxLocalAvgCost && (
-                <p className="mt-0.5 text-[11px] font-normal text-[#64748B] tabular-nums">
+                <p className="mt-0.5 text-[11px] font-normal text-[#64748B] tabular-nums dark:text-[#94A3B8]">
                   {approxLocalAvgCost}
                 </p>
               )}
@@ -438,8 +451,8 @@ export function PriceChartSection({
           )}
 
           {targetUpside !== null && (
-            <div className="border-l border-[#E2E8F0] pl-5">
-              <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#64748B]">
+            <div className="border-l border-[#E2E8F0] pl-5 dark:border-[#334155]">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
                 <span
                   aria-hidden="true"
                   className="inline-block w-3 border-t-2 border-dashed border-[#10B981]"
@@ -447,13 +460,15 @@ export function PriceChartSection({
                 Target Upside
               </p>
               <div className="mt-1 flex items-center gap-2 tabular-nums">
-                <span className="text-sm font-semibold text-[#047857]">
+                <span className="text-sm font-semibold text-[#047857] dark:text-[#34D399]">
                   {formatPrice(targetUpside, selectedStock.currency)}
                 </span>
                 {vsUpsidePct !== null && (
                   <span
                     className={`text-xs font-semibold ${
-                      vsUpsidePct >= 0 ? 'text-[#047857]' : 'text-[#BE123C]'
+                      vsUpsidePct >= 0
+                        ? 'text-[#047857] dark:text-[#10B981]'
+                        : 'text-[#BE123C] dark:text-[#F43F5E]'
                     }`}
                   >
                     (Upside {formatPercent(vsUpsidePct)})
@@ -464,8 +479,8 @@ export function PriceChartSection({
           )}
 
           {targetDownside !== null && (
-            <div className="border-l border-[#E2E8F0] pl-5">
-              <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#64748B]">
+            <div className="border-l border-[#E2E8F0] pl-5 dark:border-[#334155]">
+              <p className="flex items-center gap-1.5 text-[11px] font-medium text-[#64748B] dark:text-[#94A3B8]">
                 <span
                   aria-hidden="true"
                   className="inline-block w-3 border-t-2 border-dashed border-[#F97316]"
@@ -473,13 +488,15 @@ export function PriceChartSection({
                 Target Downside
               </p>
               <div className="mt-1 flex items-center gap-2 tabular-nums">
-                <span className="text-sm font-semibold text-[#C2410C]">
+                <span className="text-sm font-semibold text-[#C2410C] dark:text-[#FB923C]">
                   {formatPrice(targetDownside, selectedStock.currency)}
                 </span>
                 {vsDownsidePct !== null && (
                   <span
                     className={`text-xs font-semibold ${
-                      vsDownsidePct <= 0 ? 'text-[#EA580C]' : 'text-[#047857]'
+                      vsDownsidePct <= 0
+                        ? 'text-[#EA580C] dark:text-[#FB923C]'
+                        : 'text-[#047857] dark:text-[#10B981]'
                     }`}
                   >
                     (Downside {formatPercent(vsDownsidePct)})
@@ -494,9 +511,9 @@ export function PriceChartSection({
       {/* Recharts Area/Line Chart */}
       <div className="mt-5 w-full h-72 sm:h-80 min-w-0">
         {isLoadingHistory && !hasHistory ? (
-          <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 text-center">
-            <Loader2 className="mb-2 h-6 w-6 animate-spin text-[#0284C7]" />
-            <p className="text-xs font-medium text-[#64748B]">
+          <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 text-center dark:border-[#334155] dark:bg-[#0F172A]">
+            <Loader2 className="mb-2 h-6 w-6 animate-spin text-[#0284C7] dark:text-[#38BDF8]" />
+            <p className="text-xs font-medium text-[#64748B] dark:text-[#94A3B8]">
               กำลังโหลดข้อมูลราคาปิดย้อนหลัง 120 วันทำการ...
             </p>
           </div>
@@ -505,16 +522,16 @@ export function PriceChartSection({
             <AreaChart data={history} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
               <defs>
                 <linearGradient id="priceAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={strokeColor} stopOpacity={0.18} />
+                  <stop offset="0%" stopColor={strokeColor} stopOpacity={isDark ? 0.24 : 0.18} />
                   <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke="#F1F5F9" vertical={false} />
+              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
               <XAxis
                 dataKey="trade_date"
                 tickFormatter={formatShortChartDate}
-                tick={{ fill: '#64748B', fontSize: 11 }}
-                axisLine={{ stroke: '#E2E8F0' }}
+                tick={{ fill: tickFill, fontSize: 11 }}
+                axisLine={{ stroke: axisStroke }}
                 tickLine={false}
                 minTickGap={36}
               />
@@ -530,14 +547,14 @@ export function PriceChartSection({
                         maximumFractionDigits: 2,
                       })
                 }
-                tick={{ fill: '#64748B', fontSize: 11 }}
+                tick={{ fill: tickFill, fontSize: 11 }}
                 axisLine={false}
                 tickLine={false}
                 width={64}
               />
               <Tooltip
                 content={<ChartTooltip currency={selectedStock?.currency} />}
-                cursor={{ stroke: '#CBD5E1', strokeWidth: 1, strokeDasharray: '3 3' }}
+                cursor={{ stroke: cursorStroke, strokeWidth: 1, strokeDasharray: '3 3' }}
               />
               {targetUpside !== null && (
                 <ReferenceLine
@@ -549,7 +566,7 @@ export function PriceChartSection({
                   label={{
                     value: `Target Upside ${formatPrice(targetUpside, selectedStock?.currency)}`,
                     position: 'insideTopLeft',
-                    fill: '#047857',
+                    fill: upsideLabelFill,
                     fontSize: 11,
                     fontWeight: 600,
                   }}
@@ -565,7 +582,7 @@ export function PriceChartSection({
                   label={{
                     value: `Target Downside ${formatPrice(targetDownside, selectedStock?.currency)}`,
                     position: 'insideBottomLeft',
-                    fill: '#C2410C',
+                    fill: downsideLabelFill,
                     fontSize: 11,
                     fontWeight: 600,
                   }}
@@ -582,7 +599,7 @@ export function PriceChartSection({
                     ? {
                         r: 4,
                         fill: strokeColor,
-                        stroke: '#FFFFFF',
+                        stroke: dotStroke,
                         strokeWidth: 2,
                       }
                     : false
@@ -590,7 +607,7 @@ export function PriceChartSection({
                 activeDot={{
                   r: 4,
                   fill: strokeColor,
-                  stroke: '#FFFFFF',
+                  stroke: dotStroke,
                   strokeWidth: 2,
                 }}
                 isAnimationActive={false}
@@ -598,12 +615,12 @@ export function PriceChartSection({
             </AreaChart>
           </ResponsiveContainer>
         ) : (
-          <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 text-center">
-            <LineChartIcon className="mb-2 h-7 w-7 text-[#94A3B8]" />
-            <p className="text-sm font-semibold text-[#334155]">
+          <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 text-center dark:border-[#334155] dark:bg-[#0F172A]">
+            <LineChartIcon className="mb-2 h-7 w-7 text-[#94A3B8] dark:text-[#64748B]" />
+            <p className="text-sm font-semibold text-[#334155] dark:text-[#E2E8F0]">
               ยังไม่มีข้อมูลราคาปิดย้อนหลังในตาราง stock_prices
             </p>
-            <p className="mt-1 text-xs text-[#64748B]">
+            <p className="mt-1 text-xs text-[#64748B] dark:text-[#94A3B8]">
               {selectedStock
                 ? `ไม่พบข้อมูลราคาสำหรับ ${selectedStock.symbol}`
                 : 'กรุณาเลือกหลักทรัพย์หรือตรวจสอบข้อมูลใน Supabase'}

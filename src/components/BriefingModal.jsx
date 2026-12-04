@@ -63,31 +63,31 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
       aria-modal="true"
       aria-labelledby="briefing-modal-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/25 p-4 backdrop-blur-[4px] sm:p-6"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/25 p-4 backdrop-blur-[4px] dark:bg-black/60 sm:p-6"
     >
       <div
         onClick={(e) => e.stopPropagation()}
         className="modal-executive flex max-h-[90vh] w-full max-w-3xl flex-col overflow-hidden"
       >
         {/* Modal Header */}
-        <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] px-6 py-4">
+        <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] px-6 py-4 dark:border-[#334155]">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
               <h2
                 id="briefing-modal-title"
-                className="font-display text-xl font-bold tracking-tight text-[#0F172A]"
+                className="font-display text-xl font-bold tracking-tight text-[#0F172A] dark:text-[#F8FAFC]"
               >
                 {stock.symbol}
               </h2>
               <MarketBadge market={stock.market} />
               <SentimentBadge sentiment={briefing?.sentiment} />
               {briefing?.briefing_type && (
-                <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+                <span className="rounded-full border border-[#E2E8F0] bg-[#F8FAFC] px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#94A3B8]">
                   {briefing.briefing_type}
                 </span>
               )}
             </div>
-            <p className="mt-1 text-sm text-[#475569]">
+            <p className="mt-1 text-sm text-[#475569] dark:text-[#CBD5E1]">
               {stock.company_name ?? '—'}
               {stock.sector ? ` • ${stock.sector}` : ''}
             </p>
@@ -97,7 +97,7 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
             type="button"
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+            className="cursor-pointer rounded p-1.5 text-[#64748B] transition-colors hover:bg-[#F1F5F9] hover:text-[#0F172A] dark:text-[#94A3B8] dark:hover:bg-[#1E293B] dark:hover:text-[#F8FAFC]"
           >
             <X className="h-5 w-5" />
           </button>
@@ -106,24 +106,24 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
         {/* Modal Body */}
         <div className="flex-1 space-y-5 overflow-y-auto px-6 py-5">
           {/* Price & Position Strip */}
-          <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 sm:grid-cols-4 tabular-nums">
+          <div className="grid grid-cols-2 gap-3 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 tabular-nums dark:border-[#334155] dark:bg-[#0F172A] sm:grid-cols-4">
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                 ราคาปิดล่าสุด
               </span>
               <div className="mt-1 flex flex-wrap items-center gap-1.5">
-                <span className="text-base font-bold text-[#0F172A]">
+                <span className="text-base font-bold text-[#0F172A] dark:text-[#F8FAFC]">
                   {formatPrice(stock.latestClose, stock.currency)}
                 </span>
                 <DeltaPill valuePct={stock.change1dPct} size="sm" />
               </div>
             </div>
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                 ต้นทุนเฉลี่ย (Avg Cost)
               </span>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
-                <span className="text-base font-semibold text-[#0F172A]">
+                <span className="text-base font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                   {pos.avgCostThb !== null ? formatThbAmount(pos.avgCostThb) : '-'}
                 </span>
                 {pos.avgCostThb !== null &&
@@ -136,27 +136,29 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
                       ({formatPercent(pos.pnlPct)})
                     </span>
                   ) : (
-                    <span className="text-xs font-semibold text-[#94A3B8]">(-)</span>
+                    <span className="text-xs font-semibold text-[#94A3B8] dark:text-[#64748B]">
+                      (-)
+                    </span>
                   ))}
               </div>
               {approxLocalAvgCost && (
-                <span className="mt-0.5 block text-[11px] font-normal text-[#64748B]">
+                <span className="mt-0.5 block text-[11px] font-normal text-[#64748B] dark:text-[#94A3B8]">
                   {approxLocalAvgCost}
                 </span>
               )}
             </div>
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                 เป้าหมาย (Up / Down)
               </span>
               <div className="mt-1 space-y-0.5 text-sm font-semibold">
-                <span className="block text-[#047857]">
+                <span className="block text-[#047857] dark:text-[#34D399]">
                   Up:{' '}
                   {targetUpside !== null
                     ? formatPrice(targetUpside, stock.currency)
                     : '—'}
                 </span>
-                <span className="block text-[#C2410C]">
+                <span className="block text-[#C2410C] dark:text-[#FB923C]">
                   Down:{' '}
                   {targetDownside !== null
                     ? formatPrice(targetDownside, stock.currency)
@@ -165,10 +167,10 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
               </div>
             </div>
             <div>
-              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B]">
+              <span className="block text-[11px] font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                 จำนวนหุ้นที่ถือ
               </span>
-              <span className="mt-1 block text-base font-semibold text-[#0F172A]">
+              <span className="mt-1 block text-base font-semibold text-[#0F172A] dark:text-[#F8FAFC]">
                 {stock.holding_amount !== null ? formatNumber(stock.holding_amount, 2) : '—'}
               </span>
             </div>
@@ -176,9 +178,9 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
 
           {/* Headline */}
           <div>
-            <div className="mb-1.5 flex items-center justify-between text-xs text-[#64748B]">
+            <div className="mb-1.5 flex items-center justify-between text-xs text-[#64748B] dark:text-[#94A3B8]">
               <span className="inline-flex items-center gap-1.5 font-semibold uppercase tracking-wider">
-                <FileText className="h-3.5 w-3.5 text-[#0284C7]" />
+                <FileText className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
                 พาดหัวข่าวสำคัญ
               </span>
               {briefing?.briefing_date && (
@@ -188,27 +190,27 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
                 </span>
               )}
             </div>
-            <h3 className="font-display text-lg font-bold leading-snug text-[#0F172A]">
+            <h3 className="font-display text-lg font-bold leading-snug text-[#0F172A] dark:text-[#F8FAFC]">
               {headline}
             </h3>
           </div>
 
           {/* Key Developments */}
           <div>
-            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+            <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
               ประเด็นพัฒนาการสำคัญ (Key Developments)
             </h4>
             {developments.length > 0 ? (
-              <ul className="space-y-2 rounded-lg border border-[#E2E8F0] bg-white p-4 text-sm leading-relaxed text-[#1E293B]">
+              <ul className="space-y-2 rounded-lg border border-[#E2E8F0] bg-white p-4 text-sm leading-relaxed text-[#1E293B] dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#E2E8F0]">
                 {developments.map((item, idx) => (
                   <li key={idx} className="flex items-start gap-2.5">
-                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0284C7]" />
+                    <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0284C7] dark:bg-[#38BDF8]" />
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
             ) : (
-              <p className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B]">
+              <p className="rounded-lg border border-dashed border-[#E2E8F0] bg-[#F8FAFC] px-4 py-3 text-xs text-[#64748B] dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#94A3B8]">
                 ไม่มีรายการประเด็นข่าวสำคัญเพิ่มเติมในรอบรายงานนี้
               </p>
             )}
@@ -216,12 +218,12 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
 
           {/* Analyst View */}
           {analystView && (
-            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4">
-              <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#475569]">
-                <Sparkles className="h-3.5 w-3.5 text-[#0284C7]" />
+            <div className="rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] p-4 dark:border-[#334155] dark:bg-[#0F172A]">
+              <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#475569] dark:text-[#CBD5E1]">
+                <Sparkles className="h-3.5 w-3.5 text-[#0284C7] dark:text-[#38BDF8]" />
                 ความเห็นนักวิเคราะห์ (Analyst View)
               </h4>
-              <p className="whitespace-pre-line text-sm leading-relaxed text-[#1E293B]">
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#1E293B] dark:text-[#E2E8F0]">
                 {analystView}
               </p>
             </div>
@@ -229,12 +231,12 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
 
           {/* Portfolio Action Note */}
           {actionNote && (
-            <div className="rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] p-4">
-              <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0369A1]">
+            <div className="rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] p-4 dark:border-[#0284C7]/40 dark:bg-[#0284C7]/15">
+              <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#0369A1] dark:text-[#38BDF8]">
                 <Briefcase className="h-3.5 w-3.5" />
                 แนวทางบริหารพอร์ต (Portfolio Action Note)
               </h4>
-              <p className="whitespace-pre-line text-sm leading-relaxed text-[#0C4A6E]">
+              <p className="whitespace-pre-line text-sm leading-relaxed text-[#0C4A6E] dark:text-[#BAE6FD]">
                 {actionNote}
               </p>
             </div>
@@ -244,23 +246,23 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
           {(bullCase || bearCase) && (
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               {bullCase && (
-                <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5]/70 p-4">
-                  <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#047857]">
+                <div className="rounded-lg border border-[#A7F3D0] bg-[#ECFDF5]/70 p-4 dark:border-[#10B981]/35 dark:bg-[#10B981]/15">
+                  <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#047857] dark:text-[#34D399]">
                     <TrendingUp className="h-3.5 w-3.5" />
                     มุมมองเชิงบวก (Bull Case)
                   </h4>
-                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#065F46]">
+                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#065F46] dark:text-[#A7F3D0]">
                     {bullCase}
                   </p>
                 </div>
               )}
               {bearCase && (
-                <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2]/70 p-4">
-                  <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#BE123C]">
+                <div className="rounded-lg border border-[#FECDD3] bg-[#FFF1F2]/70 p-4 dark:border-[#F43F5E]/35 dark:bg-[#F43F5E]/15">
+                  <h4 className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#BE123C] dark:text-[#FB7185]">
                     <TrendingDown className="h-3.5 w-3.5" />
                     ความเสี่ยงที่ต้องระวัง (Bear Case)
                   </h4>
-                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#881337]">
+                  <p className="whitespace-pre-line text-xs leading-relaxed text-[#881337] dark:text-[#FECDD3]">
                     {bearCase}
                   </p>
                 </div>
@@ -271,19 +273,19 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
           {/* References (if present in DB) */}
           {references.length > 0 && (
             <div>
-              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#64748B]">
+              <h4 className="mb-2 text-xs font-semibold uppercase tracking-wider text-[#64748B] dark:text-[#94A3B8]">
                 แหล่งอ้างอิง ({references.length})
               </h4>
               <ul className="space-y-1.5 text-xs">
                 {references.map((ref, idx) => (
-                  <li key={idx} className="flex items-start gap-2 text-[#475569]">
-                    <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#94A3B8]" />
+                  <li key={idx} className="flex items-start gap-2 text-[#475569] dark:text-[#CBD5E1]">
+                    <ExternalLink className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#94A3B8] dark:text-[#64748B]" />
                     {ref.url ? (
                       <a
                         href={ref.url}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="break-all text-[#0284C7] hover:underline"
+                        className="break-all text-[#0284C7] hover:underline dark:text-[#38BDF8]"
                       >
                         {ref.title}
                         {ref.source ? ` (${ref.source})` : ''}
@@ -302,7 +304,7 @@ export function BriefingModal({ stock, portfolioSummary = null, onClose }) {
         </div>
 
         {/* Modal Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-3 text-[11px] text-[#64748B]">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#E2E8F0] bg-[#F8FAFC] px-6 py-3 text-[11px] text-[#64748B] dark:border-[#334155] dark:bg-[#0F172A] dark:text-[#94A3B8]">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1 tabular-nums">
             {briefing?.model_name && <span>Model: {briefing.model_name}</span>}
             {briefing?.created_at && <span>สร้างเมื่อ: {formatDateTimeTH(briefing.created_at)}</span>}

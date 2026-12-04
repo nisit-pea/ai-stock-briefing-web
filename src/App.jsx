@@ -3,6 +3,7 @@ import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { toFiniteNumber } from './lib/formatters';
 import { useDashboardData } from './hooks/useDashboardData';
+import { useTheme } from './hooks/useTheme';
 import { LoginView } from './components/LoginView';
 import { Header } from './components/Header';
 import { GlobalMarketIndexStrip } from './components/GlobalMarketIndexStrip';
@@ -20,21 +21,21 @@ function DashboardSkeleton() {
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {[0, 1, 2, 3].map((i) => (
           <div key={i} className="card-executive h-32 p-5">
-            <div className="h-3 w-24 rounded bg-[#E2E8F0]" />
-            <div className="mt-4 h-7 w-28 rounded bg-[#E2E8F0]" />
-            <div className="mt-5 h-3 w-40 rounded bg-[#F1F5F9]" />
+            <div className="h-3 w-24 rounded bg-[#E2E8F0] dark:bg-[#334155]" />
+            <div className="mt-4 h-7 w-28 rounded bg-[#E2E8F0] dark:bg-[#334155]" />
+            <div className="mt-5 h-3 w-40 rounded bg-[#F1F5F9] dark:bg-[#1E293B]" />
           </div>
         ))}
       </div>
       <div className="card-executive h-[420px] p-6">
-        <div className="h-4 w-48 rounded bg-[#E2E8F0]" />
-        <div className="mt-6 h-[320px] rounded bg-[#F1F5F9]" />
+        <div className="h-4 w-48 rounded bg-[#E2E8F0] dark:bg-[#334155]" />
+        <div className="mt-6 h-[320px] rounded bg-[#F1F5F9] dark:bg-[#1E293B]" />
       </div>
       <div className="card-executive h-72 p-6">
-        <div className="h-4 w-56 rounded bg-[#E2E8F0]" />
+        <div className="h-4 w-56 rounded bg-[#E2E8F0] dark:bg-[#334155]" />
         <div className="mt-5 space-y-3">
           {[0, 1, 2, 3, 4].map((r) => (
-            <div key={r} className="h-10 rounded bg-[#F1F5F9]" />
+            <div key={r} className="h-10 rounded bg-[#F1F5F9] dark:bg-[#1E293B]" />
           ))}
         </div>
       </div>
@@ -42,7 +43,7 @@ function DashboardSkeleton() {
   );
 }
 
-function Dashboard({ session }) {
+function Dashboard({ session, isDark, onToggleTheme }) {
   const [briefingType, setBriefingType] = useState('daily');
   const [selectedMarket, setSelectedMarket] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
@@ -180,13 +181,15 @@ function Dashboard({ session }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A]">
+    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] transition-colors dark:bg-[#090D16] dark:text-slate-50">
       <Header
         userEmail={session?.user?.email ?? ''}
         latestPipelineLog={latestPipelineLog}
         refreshing={refreshing}
         onRefresh={refetch}
         onSignOut={handleSignOut}
+        isDark={isDark}
+        onToggleTheme={onToggleTheme}
       />
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
@@ -194,6 +197,7 @@ function Dashboard({ session }) {
           <StockDetailView
             stock={selectedDetailStock}
             portfolioSummary={portfolioSummary}
+            isDark={isDark}
             onBack={() => setSelectedDetailTicker(null)}
           />
         ) : (
@@ -224,7 +228,7 @@ function Dashboard({ session }) {
             {error && (
               <div
                 role="alert"
-                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm text-[#BE123C]"
+                className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-sm text-[#BE123C] dark:border-[#F43F5E]/40 dark:bg-[#F43F5E]/15 dark:text-[#FDA4AF]"
               >
                 <div className="flex items-center gap-2.5">
                   <AlertCircle className="h-4 w-4 shrink-0" />
@@ -233,7 +237,7 @@ function Dashboard({ session }) {
                 <button
                   type="button"
                   onClick={refetch}
-                  className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2]"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-[#F43F5E]/50 dark:bg-[#1E293B] dark:text-[#FDA4AF] dark:hover:bg-[#F43F5E]/20"
                 >
                   <RefreshCw className="h-3.5 w-3.5" />
                   <span>ลองใหม่</span>
@@ -262,6 +266,7 @@ function Dashboard({ session }) {
                   topMoverId={topMoverId}
                   onSelectTicker={setSelectedTickerId}
                   portfolioSummary={portfolioSummary}
+                  isDark={isDark}
                 />
 
                 {/* Row 3: Top 5 Highlights Table + All Stock Briefing Cards View */}
@@ -292,6 +297,7 @@ function Dashboard({ session }) {
         isOpen={showPortfolioDetail}
         stocks={stocks}
         portfolioSummary={portfolioSummary}
+        isDark={isDark}
         onClose={() => setShowPortfolioDetail(false)}
         onSelectStock={handleSelectPortfolioStock}
       />
@@ -300,6 +306,7 @@ function Dashboard({ session }) {
 }
 
 export default function App() {
+  const { isDark, toggleTheme } = useTheme();
   const [session, setSession] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
 
@@ -342,9 +349,9 @@ export default function App() {
 
   if (authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC]">
-        <div className="flex items-center gap-2.5 text-sm font-medium text-[#64748B]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#0284C7]" />
+      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] dark:bg-[#090D16]">
+        <div className="flex items-center gap-2.5 text-sm font-medium text-[#64748B] dark:text-[#94A3B8]">
+          <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-[#38BDF8]" />
           <span>กำลังตรวจสอบสถานะการเข้าสู่ระบบ...</span>
         </div>
       </div>
@@ -352,8 +359,8 @@ export default function App() {
   }
 
   if (!session) {
-    return <LoginView />;
+    return <LoginView isDark={isDark} onToggleTheme={toggleTheme} />;
   }
 
-  return <Dashboard session={session} />;
+  return <Dashboard session={session} isDark={isDark} onToggleTheme={toggleTheme} />;
 }
