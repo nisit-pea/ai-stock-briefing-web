@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   ArrowDownUp,
+  Calculator,
   CheckCircle2,
   ChevronDown,
   Coins,
@@ -11,8 +12,18 @@ import {
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
-import { formatNumber, formatPrice, isSetIndexTicker, toFiniteNumber } from '../lib/formatters';
-import { formatThbAmount, isHoldingPosition } from '../utils/portfolioCalculations';
+import {
+  formatNumber,
+  formatPercent,
+  formatPrice,
+  isSetIndexTicker,
+  toFiniteNumber,
+} from '../lib/formatters';
+import {
+  computeStockPositionMetrics,
+  formatThbAmount,
+  isHoldingPosition,
+} from '../utils/portfolioCalculations';
 import { MarketBadge } from './Badges';
 
 const DIVIDEND_CURRENCIES = ['THB', 'USD', 'HKD'];
@@ -58,6 +69,15 @@ function formatCalculatedUnitPrice(value, currency) {
   if (cur === 'USD') return `$${formatted}`;
   if (cur === 'HKD') return `HK$${formatted}`;
   return cur ? `${formatted} ${cur}` : formatted;
+}
+
+function formatShareQty(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '-';
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 6,
+  }).format(num);
 }
 
 function resolveDefaultFxRate(stock, portfolioSummary) {
@@ -258,6 +278,7 @@ export function AddTransactionModal({
   const [fxRate, setFxRate] = useState('1');
   const [realizedCgThb, setRealizedCgThb] = useState('');
   const [txNotes, setTxNotes] = useState('');
+  const [simulateOnly, setSimulateOnly] = useState(false);
 
   // Dividend mode state
   const [divDate, setDivDate] = useState(getTodayLocalDate);
@@ -450,6 +471,124 @@ export function AddTransactionModal({
     };
   }, [quantity, priceLocal, totalLocal, priceInputMode, feeLocal, fxRate, txType, txCurrency]);
 
+  // Real-time Average Cost Simulator (BUY mode only — uses existing holdings from stocks + portfolioSummary)
+  const buyAvgCostSimulation = useMemo(() => {
+    if (mode !== 'transaction' || txType !== 'BUY') return null;
+
+    const buyQty = parseInputNumber(quantity);
+    const localTotal = txPreview.netLocal;
+    const netThb = txPreview.netAmountThb;
+
+    if (
+      buyQty === null ||
+      buyQty <= 0 ||
+      txPreview.unitPrice === null ||
+      txPreview.unitPrice <= 0 ||
+      localTotal === null ||
+      localTotal <= 0
+    ) {
+      return null;
+    }
+
+    const upperSymbol = txSymbol.trim().toUpperCase();
+    const matchedStock = upperSymbol
+      ? (Array.isArray(stocks) ? stocks : []).find(
+          (s) => String(s?.symbol ?? '').trim().toUpperCase() === upperSymbol
+        ) ?? null
+      : null;
+
+    const hasExistingHolding = isHoldingPosition(matchedStock);
+    const metrics = matchedStock
+      ? computeStockPositionMetrics(matchedStock, { portfolioSummary })
+      : null;
+
+    const prevQty =
+      hasExistingHolding && metrics?.holdingAmount !== null && metrics.holdingAmount > 0
+        ? metrics.holdingAmount
+        : 0;
+    const prevAvgCostThb =
+      prevQty > 0 && metrics?.avgCostThb !== null && metrics.avgCostThb >= 0
+        ? metrics.avgCostThb
+        : 0;
+    const prevTotalCostThb =
+      prevQty > 0
+        ? metrics?.costThb !== null && metrics.costThb >= 0
+          ? metrics.costThb
+          : prevAvgCostThb * prevQty
+        : 0;
+
+    let prevAvgCostLocal = null;
+    if (prevQty === 0) {
+      prevAvgCostLocal = 0;
+    } else if (txCurrency === 'THB') {
+      prevAvgCostLocal = prevQty > 0 ? prevTotalCostThb / prevQty : 0;
+    } else if (
+      metrics?.currency === txCurrency &&
+      metrics?.avgCostLocal !== null &&
+      metrics.avgCostLocal >= 0
+    ) {
+      prevAvgCostLocal = metrics.avgCostLocal;
+    }
+
+    const newQty = prevQty + buyQty;
+    const newTotalCostThb = netThb !== null ? prevTotalCostThb + netThb : null;
+    const newAvgCostThb =
+      newTotalCostThb !== null && newQty > 0 ? newTotalCostThb / newQty : null;
+    const avgCostThbDiffPct =
+      prevQty > 0 && prevAvgCostThb > 0 && newAvgCostThb !== null
+        ? ((newAvgCostThb - prevAvgCostThb) / prevAvgCostThb) * 100
+        : null;
+
+    const newAvgCostLocal =
+      prevAvgCostLocal !== null && newQty > 0
+        ? (prevAvgCostLocal * prevQty + localTotal) / newQty
+        : null;
+    const avgCostLocalDiffPct =
+      prevQty > 0 &&
+      prevAvgCostLocal !== null &&
+      prevAvgCostLocal > 0 &&
+      newAvgCostLocal !== null
+        ? ((newAvgCostLocal - prevAvgCostLocal) / prevAvgCostLocal) * 100
+        : null;
+
+    const stockCurrencyUpper = String(matchedStock?.currency ?? '').trim().toUpperCase();
+    const rawCurrentPrice = toFiniteNumber(matchedStock?.latestClose);
+    const currentPrice =
+      rawCurrentPrice !== null &&
+      rawCurrentPrice > 0 &&
+      stockCurrencyUpper === txCurrency
+        ? rawCurrentPrice
+        : null;
+    const vsCurrentPricePct =
+      currentPrice !== null && newAvgCostLocal !== null && newAvgCostLocal > 0
+        ? ((currentPrice - newAvgCostLocal) / newAvgCostLocal) * 100
+        : null;
+
+    return {
+      prevQty,
+      newQty,
+      prevAvgCostThb,
+      newAvgCostThb,
+      avgCostThbDiffPct,
+      prevAvgCostLocal,
+      newAvgCostLocal,
+      avgCostLocalDiffPct,
+      currentPrice,
+      vsCurrentPricePct,
+    };
+  }, [
+    mode,
+    txType,
+    quantity,
+    txPreview.netLocal,
+    txPreview.netAmountThb,
+    txPreview.unitPrice,
+    txSymbol,
+    stocks,
+    portfolioSummary,
+    txCurrency,
+  ]);
+
   // Real-time Dividend & Tax Credit summary calculation (supports THB, USD, HKD -> THB)
   const divPreview = useMemo(() => {
     const grossAmount = parseInputNumber(divGrossAmount);
@@ -496,8 +635,11 @@ export function AddTransactionModal({
     setSuccessMsg(null);
   };
 
+  const isBuySimulateOnly = mode === 'transaction' && txType === 'BUY' && simulateOnly;
+
   const handleSubmit = async (e) => {
     e.preventDefault();
+    if (isBuySimulateOnly) return;
     setErrorMsg(null);
     setSuccessMsg(null);
 
@@ -1175,6 +1317,144 @@ export function AddTransactionModal({
                     </div>
                   </div>
                 </div>
+
+                {/* BUY-only: Average Cost Simulator & Simulate-Only Toggle */}
+                {txType === 'BUY' && (
+                  <div className="space-y-3">
+                    {buyAvgCostSimulation && (
+                      <div className="rounded-lg border border-[#BAE6FD] bg-[#F0F9FF]/80 p-4 dark:border-sky-500/35 dark:bg-sky-950/25">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div className="flex items-center gap-1.5 text-xs md:text-sm font-semibold text-[#0369A1] dark:text-sky-300">
+                            <Calculator className="h-4 w-4 shrink-0" />
+                            <span>จำลองต้นทุนเฉลี่ยหลังซื้อ</span>
+                          </div>
+                          <span className="rounded-full border border-[#BAE6FD] bg-white px-2 py-0.5 text-[11px] font-semibold text-[#0369A1] tabular-nums dark:border-sky-500/40 dark:bg-slate-900/70 dark:text-sky-300">
+                            {buyAvgCostSimulation.prevQty > 0
+                              ? `ถือเดิม ${formatShareQty(buyAvgCostSimulation.prevQty)} หุ้น`
+                              : 'ซื้อใหม่ (ยังไม่เคยถือ)'}
+                          </span>
+                        </div>
+
+                        <div className="mt-3 space-y-2 text-xs md:text-sm tabular-nums">
+                          {/* Quantity: Old -> New */}
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="text-slate-600 dark:text-slate-400">จำนวนหุ้น</span>
+                            <span className="font-semibold text-slate-900 dark:text-slate-50">
+                              {formatShareQty(buyAvgCostSimulation.prevQty)} →{' '}
+                              <span className="text-[#0284C7] dark:text-sky-400">
+                                {formatShareQty(buyAvgCostSimulation.newQty)}
+                              </span>{' '}
+                              หุ้น
+                            </span>
+                          </div>
+
+                          {/* Avg Cost in Local Currency */}
+                          <div className="border-t border-[#BAE6FD]/60 pt-2 dark:border-sky-500/20">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <span className="text-slate-600 dark:text-slate-400">
+                                ต้นทุนเฉลี่ย ({txCurrency})
+                              </span>
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <span className="font-semibold text-slate-900 dark:text-slate-50">
+                                  {buyAvgCostSimulation.prevQty > 0 &&
+                                  buyAvgCostSimulation.prevAvgCostLocal !== null
+                                    ? formatPrice(buyAvgCostSimulation.prevAvgCostLocal, txCurrency)
+                                    : '-'}{' '}
+                                  →{' '}
+                                  <span className="font-display text-sm md:text-base font-bold text-slate-900 dark:text-slate-50">
+                                    {buyAvgCostSimulation.newAvgCostLocal !== null
+                                      ? formatPrice(buyAvgCostSimulation.newAvgCostLocal, txCurrency)
+                                      : '-'}
+                                  </span>
+                                </span>
+                                {buyAvgCostSimulation.avgCostLocalDiffPct !== null && (
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                                      buyAvgCostSimulation.avgCostLocalDiffPct < 0
+                                        ? 'bg-[#ECFDF5] text-[#047857] dark:bg-emerald-500/15 dark:text-emerald-400'
+                                        : buyAvgCostSimulation.avgCostLocalDiffPct > 0
+                                          ? 'bg-[#FFF1F2] text-[#BE123C] dark:bg-rose-500/15 dark:text-rose-400'
+                                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    {formatPercent(buyAvgCostSimulation.avgCostLocalDiffPct)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+
+                            {buyAvgCostSimulation.currentPrice !== null && (
+                              <div className="mt-1 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-400">
+                                <span>เทียบราคาตลาดปัจจุบัน</span>
+                                <span>
+                                  {formatPrice(buyAvgCostSimulation.currentPrice, txCurrency)}
+                                  {buyAvgCostSimulation.vsCurrentPricePct !== null && (
+                                    <span
+                                      className={`ml-1.5 font-semibold ${
+                                        buyAvgCostSimulation.vsCurrentPricePct >= 0
+                                          ? 'text-[#10B981] dark:text-emerald-400'
+                                          : 'text-[#F43F5E] dark:text-rose-400'
+                                      }`}
+                                    >
+                                      ({formatPercent(buyAvgCostSimulation.vsCurrentPricePct)})
+                                    </span>
+                                  )}
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Avg Cost in THB (shown alongside for USD / HKD) */}
+                          {txCurrency !== 'THB' && (
+                            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[#BAE6FD]/60 pt-2 dark:border-sky-500/20">
+                              <span className="text-slate-600 dark:text-slate-400">
+                                ต้นทุนเฉลี่ย (THB)
+                              </span>
+                              <div className="flex flex-wrap items-center justify-end gap-1.5">
+                                <span className="font-semibold text-slate-900 dark:text-slate-50">
+                                  {buyAvgCostSimulation.prevQty > 0
+                                    ? formatThbAmount(buyAvgCostSimulation.prevAvgCostThb)
+                                    : '-'}{' '}
+                                  →{' '}
+                                  <span className="font-display text-sm md:text-base font-bold text-slate-900 dark:text-slate-50">
+                                    {buyAvgCostSimulation.newAvgCostThb !== null
+                                      ? formatThbAmount(buyAvgCostSimulation.newAvgCostThb)
+                                      : '-'}
+                                  </span>
+                                </span>
+                                {buyAvgCostSimulation.avgCostThbDiffPct !== null && (
+                                  <span
+                                    className={`rounded-full px-2 py-0.5 text-xs font-bold ${
+                                      buyAvgCostSimulation.avgCostThbDiffPct < 0
+                                        ? 'bg-[#ECFDF5] text-[#047857] dark:bg-emerald-500/15 dark:text-emerald-400'
+                                        : buyAvgCostSimulation.avgCostThbDiffPct > 0
+                                          ? 'bg-[#FFF1F2] text-[#BE123C] dark:bg-rose-500/15 dark:text-rose-400'
+                                          : 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-300'
+                                    }`}
+                                  >
+                                    {formatPercent(buyAvgCostSimulation.avgCostThbDiffPct)}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Simulate-Only Toggle Checkbox */}
+                    <label className="flex cursor-pointer select-none items-center gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs md:text-sm font-medium text-slate-700 transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-slate-600">
+                      <input
+                        type="checkbox"
+                        checked={simulateOnly}
+                        disabled={submitting}
+                        onChange={(e) => setSimulateOnly(e.target.checked)}
+                        className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-[#0284C7] dark:border-slate-600 dark:accent-sky-500"
+                      />
+                      <span>จำลองคำนวณอย่างเดียว (ยังไม่บันทึกลง Sheet)</span>
+                    </label>
+                  </div>
+                )}
               </>
             ) : (
               <>
@@ -1480,13 +1760,22 @@ export function AddTransactionModal({
             </button>
             <button
               type="submit"
-              disabled={submitting}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-70 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              disabled={submitting || isBuySimulateOnly}
+              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs md:text-sm font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:focus:ring-offset-[#111827] ${
+                isBuySimulateOnly
+                  ? 'cursor-not-allowed border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
+                  : 'cursor-pointer bg-[#0284C7] text-white hover:bg-[#0369A1] disabled:cursor-not-allowed disabled:opacity-70 dark:bg-sky-500 dark:hover:bg-sky-400'
+              }`}
             >
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>กำลังบันทึกและซิงก์ข้อมูล...</span>
+                </>
+              ) : isBuySimulateOnly ? (
+                <>
+                  <Calculator className="h-4 w-4" />
+                  <span>โหมดจำลอง (ยังไม่บันทึกลง Sheet)</span>
                 </>
               ) : (
                 <>
