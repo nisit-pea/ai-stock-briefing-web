@@ -9,8 +9,10 @@ import {
 
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 25;
-const PRICE_LOOKBACK_DAYS = 210; // Covers >= 120 trading days across US/SET/HK/TSE calendars
-const MAX_CHART_TRADING_DAYS = 120;
+// Load only recent trading days upfront for latest close & 1D delta on the overview;
+// full 120-trading-day history is lazy-loaded per ticker inside PriceChartSection.
+const INITIAL_PRICE_LOOKBACK_DAYS = 21;
+const MAX_INITIAL_TRADING_DAYS = 10;
 
 function subtractDaysFromDateString(dateStr, days) {
   const parts = String(dateStr ?? '').split('-');
@@ -128,10 +130,10 @@ export function useDashboardData(session, briefingType) {
         const latestLog = pipelineRes.data?.[0] ?? null;
         const latestTradeDate = latestPriceDateRes.data?.[0]?.trade_date ?? null;
         const cutoffDate = latestTradeDate
-          ? subtractDaysFromDateString(latestTradeDate, PRICE_LOOKBACK_DAYS)
+          ? subtractDaysFromDateString(latestTradeDate, INITIAL_PRICE_LOOKBACK_DAYS)
           : null;
 
-        // 2. Fetch stock_prices (paginated for 120-day window) and stock_briefings for selected briefing_type
+        // 2. Fetch recent stock_prices (for latest close & 1D delta) and stock_briefings for selected briefing_type
         const [priceRows, briefingRows] = await Promise.all([
           cutoffDate
             ? fetchPaginatedRows(() =>
@@ -158,7 +160,7 @@ export function useDashboardData(session, briefingType) {
           ),
         ]);
 
-        // 3. Group prices by ticker_id (keep latest 120 trading days sorted ascending)
+        // 3. Group recent prices by ticker_id (keep latest trading days sorted ascending for 1D delta)
         const pricesByTickerId = new Map();
         for (const row of priceRows) {
           const tid = row?.ticker_id;
@@ -180,7 +182,7 @@ export function useDashboardData(session, briefingType) {
           });
         }
 
-        // Deduplicate by trade_date per ticker and trim to 120 latest trading days
+        // Deduplicate by trade_date per ticker and trim to recent trading days
         for (const [tid, list] of pricesByTickerId.entries()) {
           const dedupedMap = new Map();
           for (const item of list) {
@@ -189,7 +191,7 @@ export function useDashboardData(session, briefingType) {
           const sorted = Array.from(dedupedMap.values()).sort((a, b) =>
             String(a.trade_date).localeCompare(String(b.trade_date))
           );
-          pricesByTickerId.set(tid, sorted.slice(-MAX_CHART_TRADING_DAYS));
+          pricesByTickerId.set(tid, sorted.slice(-MAX_INITIAL_TRADING_DAYS));
         }
 
         // 4. Pick the latest briefing per ticker_id (already ordered by briefing_date desc, created_at desc)

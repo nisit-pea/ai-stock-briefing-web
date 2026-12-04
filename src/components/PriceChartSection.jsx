@@ -23,10 +23,16 @@ import {
   computeStockPositionMetrics,
   formatApproxLocalCost,
   formatThbAmount,
+  isHoldingPosition,
 } from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge } from './Badges';
 
 const MAX_CHART_TRADING_DAYS = 120;
+const TIMEFRAME_OPTIONS = [
+  { value: 30, label: '30D' },
+  { value: 60, label: '60D' },
+  { value: 120, label: '120D' },
+];
 
 function normalizePriceRows(rows) {
   if (!Array.isArray(rows) || rows.length === 0) return [];
@@ -54,24 +60,32 @@ function normalizePriceRows(rows) {
     .slice(-MAX_CHART_TRADING_DAYS);
 }
 
-function ChartTooltip({ active, payload, currency }) {
+function ChartTooltip({ active, payload, currency, avgCostChartPrice = null }) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
 
+  const diffVsAvgCostPct =
+    avgCostChartPrice !== null &&
+    avgCostChartPrice > 0 &&
+    point?.close_price !== null &&
+    Number.isFinite(point?.close_price)
+      ? ((point.close_price - avgCostChartPrice) / avgCostChartPrice) * 100
+      : null;
+
   return (
-    <div className="flyout-executive min-w-[190px] p-3 text-xs md:text-sm">
+    <div className="min-w-[200px] rounded-lg border border-slate-200 bg-white p-3 text-xs text-slate-900 shadow-lg md:text-sm dark:border-slate-700 dark:bg-[#0F172A] dark:text-slate-50">
       <p className="mb-1.5 border-b border-slate-200 pb-1 font-semibold text-slate-900 dark:border-slate-700 dark:text-slate-50">
-        {formatDateTH(point.trade_date)}
+        {formatDateTH(point?.trade_date)}
       </p>
       <div className="space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-4">
           <span className="text-slate-600 dark:text-slate-400">ราคาปิด</span>
           <span className="font-semibold text-slate-900 dark:text-slate-50">
-            {formatPrice(point.close_price, currency)}
+            {formatPrice(point?.close_price, currency)}
           </span>
         </div>
-        {point.open_price !== null && (
+        {point?.open_price !== null && point?.open_price !== undefined && (
           <div className="flex items-center justify-between gap-4">
             <span className="text-slate-600 dark:text-slate-400">เปิด</span>
             <span className="text-slate-700 dark:text-slate-200">
@@ -79,19 +93,36 @@ function ChartTooltip({ active, payload, currency }) {
             </span>
           </div>
         )}
-        {point.high_price !== null && point.low_price !== null && (
-          <div className="flex items-center justify-between gap-4">
-            <span className="text-slate-600 dark:text-slate-400">สูงสุด / ต่ำสุด</span>
-            <span className="text-slate-700 dark:text-slate-200">
-              {formatPrice(point.high_price, currency)} / {formatPrice(point.low_price, currency)}
-            </span>
-          </div>
-        )}
-        {point.volume !== null && (
+        {point?.high_price !== null &&
+          point?.high_price !== undefined &&
+          point?.low_price !== null &&
+          point?.low_price !== undefined && (
+            <div className="flex items-center justify-between gap-4">
+              <span className="text-slate-600 dark:text-slate-400">สูงสุด / ต่ำสุด</span>
+              <span className="text-slate-700 dark:text-slate-200">
+                {formatPrice(point.high_price, currency)} / {formatPrice(point.low_price, currency)}
+              </span>
+            </div>
+          )}
+        {point?.volume !== null && point?.volume !== undefined && (
           <div className="flex items-center justify-between gap-4">
             <span className="text-slate-600 dark:text-slate-400">ปริมาณซื้อขาย</span>
             <span className="text-slate-700 dark:text-slate-200">
               {formatCompactNumber(point.volume)}
+            </span>
+          </div>
+        )}
+        {diffVsAvgCostPct !== null && (
+          <div className="flex items-center justify-between gap-4 border-t border-slate-100 pt-1 dark:border-slate-800">
+            <span className="text-slate-600 dark:text-slate-400">เทียบทุนเฉลี่ย</span>
+            <span
+              className={`font-semibold ${
+                diffVsAvgCostPct >= 0
+                  ? 'text-[#10B981] dark:text-emerald-400'
+                  : 'text-[#F43F5E] dark:text-rose-400'
+              }`}
+            >
+              {formatPercent(diffVsAvgCostPct)}
             </span>
           </div>
         )}
@@ -110,9 +141,13 @@ export function PriceChartSection({
   isDark = false,
 }) {
   const selectedStock = useMemo(
-    () => stocks.find((s) => s.id === selectedTickerId) ?? stocks[0] ?? null,
+    () => (Array.isArray(stocks) ? stocks.find((s) => s?.id === selectedTickerId) ?? stocks[0] ?? null : null),
     [stocks, selectedTickerId]
   );
+
+  const activeTickerId = selectedStock?.id ?? null;
+
+  const [timeframeDays, setTimeframeDays] = useState(MAX_CHART_TRADING_DAYS);
 
   const [priceQueryState, setPriceQueryState] = useState({
     tickerId: null,
@@ -121,19 +156,18 @@ export function PriceChartSection({
     error: null,
   });
 
-  // Query stock_prices directly for the selected ticker's latest 120 trading days
-  // and sort chronologically ascending (oldest -> newest) for chart rendering.
+  // Lazy-load stock_prices for the selected ticker_id only:
+  // query latest 120 trading days (descending) and reverse/sort chronologically (oldest -> newest).
   useEffect(() => {
-    const tickerId = selectedStock?.id ?? null;
-    if (!tickerId || !supabase) {
+    if (!activeTickerId || !supabase) {
       setPriceQueryState({ tickerId: null, rows: [], loading: false, error: null });
       return undefined;
     }
 
     let cancelled = false;
     setPriceQueryState((prev) => ({
-      tickerId,
-      rows: prev.tickerId === tickerId ? prev.rows : [],
+      tickerId: activeTickerId,
+      rows: prev.tickerId === activeTickerId ? prev.rows : [],
       loading: true,
       error: null,
     }));
@@ -145,17 +179,18 @@ export function PriceChartSection({
           .select(
             'id, ticker_id, trade_date, currency, open_price, high_price, low_price, close_price, volume, data_source'
           )
-          .eq('ticker_id', tickerId)
+          .eq('ticker_id', activeTickerId)
           .order('trade_date', { ascending: false })
           .limit(MAX_CHART_TRADING_DAYS);
 
         if (error) throw error;
         if (cancelled) return;
 
-        // Sort ascending: true (oldest -> newest) after grabbing the latest 120 trading days
-        const sortedAsc = normalizePriceRows(data);
+        // Reverse descending result and normalize chronologically (oldest -> newest)
+        const reversed = Array.isArray(data) ? [...data].reverse() : [];
+        const sortedAsc = normalizePriceRows(reversed);
         setPriceQueryState({
-          tickerId,
+          tickerId: activeTickerId,
           rows: sortedAsc,
           loading: false,
           error: null,
@@ -164,7 +199,7 @@ export function PriceChartSection({
         if (cancelled) return;
         console.error('Failed to query stock_prices for chart:', err);
         setPriceQueryState({
-          tickerId,
+          tickerId: activeTickerId,
           rows: [],
           loading: false,
           error: err?.message ?? 'ไม่สามารถโหลดข้อมูลราคาย้อนหลังได้',
@@ -175,7 +210,7 @@ export function PriceChartSection({
     return () => {
       cancelled = true;
     };
-  }, [selectedStock]);
+  }, [activeTickerId]);
 
   const fallbackHistory = useMemo(
     () => normalizePriceRows(selectedStock?.priceHistory ?? []),
@@ -183,25 +218,31 @@ export function PriceChartSection({
   );
 
   const isLoadingHistory =
-    Boolean(selectedStock?.id && supabase) &&
-    (priceQueryState.tickerId !== selectedStock.id || priceQueryState.loading);
+    Boolean(activeTickerId && supabase) &&
+    (priceQueryState.tickerId !== activeTickerId || priceQueryState.loading);
 
-  const history = useMemo(() => {
-    if (!selectedStock?.id) return [];
-    if (priceQueryState.tickerId === selectedStock.id && !priceQueryState.loading) {
+  // Full 120-trading-day series held in memory (switching 30D/60D/120D slices this without re-querying)
+  const fullHistory = useMemo(() => {
+    if (!activeTickerId) return [];
+    if (priceQueryState.tickerId === activeTickerId && !priceQueryState.loading) {
       if (!priceQueryState.error) {
         return priceQueryState.rows;
       }
       return fallbackHistory;
     }
-    return fallbackHistory;
-  }, [selectedStock?.id, priceQueryState, fallbackHistory]);
+    return [];
+  }, [activeTickerId, priceQueryState, fallbackHistory]);
 
-  const hasHistory = history.length > 0;
+  const visibleHistory = useMemo(
+    () => fullHistory.slice(-timeframeDays),
+    [fullHistory, timeframeDays]
+  );
+
+  const hasEnoughHistory = visibleHistory.length >= 2;
   const isTopMover = Boolean(selectedStock && topMoverId && selectedStock.id === topMoverId);
 
-  const latestPoint = history.length > 0 ? history[history.length - 1] : null;
-  const prevPoint = history.length > 1 ? history[history.length - 2] : null;
+  const latestPoint = fullHistory.length > 0 ? fullHistory[fullHistory.length - 1] : null;
+  const prevPoint = fullHistory.length > 1 ? fullHistory[fullHistory.length - 2] : null;
 
   const displayLatestClose =
     latestPoint?.close_price ?? toFiniteNumber(selectedStock?.latestClose);
@@ -214,24 +255,64 @@ export function PriceChartSection({
     return toFiniteNumber(selectedStock?.change1dPct);
   }, [latestPoint, prevPoint, selectedStock?.change1dPct]);
 
+  // Period performance over the selected timeframe (30D / 60D / 120D)
+  const periodChangePct = useMemo(() => {
+    if (visibleHistory.length < 2) return null;
+    const first = visibleHistory[0]?.close_price;
+    const last = visibleHistory[visibleHistory.length - 1]?.close_price;
+    if (!first || first <= 0 || last === null || last === undefined) return null;
+    return ((last - first) / first) * 100;
+  }, [visibleHistory]);
+
+  // 120-day High / Low from the full loaded dataset (prefers intraday high/low when present, else close)
+  const range120d = useMemo(() => {
+    if (fullHistory.length === 0) {
+      return { high: null, highDate: null, low: null, lowDate: null };
+    }
+
+    let high = null;
+    let highDate = null;
+    let low = null;
+    let lowDate = null;
+
+    for (const point of fullHistory) {
+      const hiCandidate =
+        point?.high_price !== null && point?.high_price > 0
+          ? point.high_price
+          : point?.close_price;
+      const loCandidate =
+        point?.low_price !== null && point?.low_price > 0
+          ? point.low_price
+          : point?.close_price;
+
+      if (hiCandidate !== null && Number.isFinite(hiCandidate)) {
+        if (high === null || hiCandidate > high) {
+          high = hiCandidate;
+          highDate = point?.trade_date ?? null;
+        }
+      }
+      if (loCandidate !== null && Number.isFinite(loCandidate)) {
+        if (low === null || loCandidate < low) {
+          low = loCandidate;
+          lowDate = point?.trade_date ?? null;
+        }
+      }
+    }
+
+    return { high, highDate, low, lowDate };
+  }, [fullHistory]);
+
   // Determine stroke color per DESIGN.md: #10B981 gain, #F43F5E decline, #0284C7 neutral
+  const trendPctForStroke = periodChangePct ?? displayChange1dPct;
   const strokeColor =
-    displayChange1dPct === null || displayChange1dPct === 0
+    trendPctForStroke === null || trendPctForStroke === 0
       ? '#0284C7'
-      : displayChange1dPct > 0
+      : trendPctForStroke > 0
         ? '#10B981'
         : '#F43F5E';
 
-  // Period performance over the displayed 120-day window
-  const periodChangePct = useMemo(() => {
-    if (history.length < 2) return null;
-    const first = history[0]?.close_price;
-    const last = history[history.length - 1]?.close_price;
-    if (!first || !last) return null;
-    return ((last - first) / first) * 100;
-  }, [history]);
-
   // Unrealized P&L vs avg_cost (FX-adjusted via portfolio_summary), Target Upside, and Target Downside
+  const isHolding = useMemo(() => isHoldingPosition(selectedStock), [selectedStock]);
   const positionMetrics = useMemo(
     () =>
       computeStockPositionMetrics(selectedStock, {
@@ -240,11 +321,23 @@ export function PriceChartSection({
       }),
     [selectedStock, portfolioSummary, displayLatestClose]
   );
-  const vsAvgCostPct = positionMetrics.pnlPct;
+  const vsAvgCostPct = positionMetrics?.pnlPct ?? null;
   const approxLocalAvgCost = formatApproxLocalCost(
-    positionMetrics.avgCostLocal,
-    positionMetrics.currency
+    positionMetrics?.avgCostLocal,
+    positionMetrics?.currency
   );
+
+  // Local-currency Avg Cost for Recharts ReferenceLine (only shown when currently holding the stock;
+  // THB uses avg_cost directly, HKD/USD uses FX-converted avgCostLocal from portfolio_summary).
+  const avgCostChartPrice = useMemo(() => {
+    if (!isHolding) return null;
+    if (positionMetrics?.currency === 'THB') {
+      const thb = positionMetrics?.avgCostThb ?? null;
+      return thb !== null && thb > 0 ? thb : null;
+    }
+    const local = positionMetrics?.avgCostLocal ?? null;
+    return local !== null && local > 0 ? local : null;
+  }, [isHolding, positionMetrics?.currency, positionMetrics?.avgCostThb, positionMetrics?.avgCostLocal]);
 
   const targetUpside = useMemo(() => {
     const val = toFiniteNumber(selectedStock?.target_upside);
@@ -268,12 +361,13 @@ export function PriceChartSection({
     return ((targetDownside - close) / close) * 100;
   }, [displayLatestClose, targetDownside]);
 
-  // Auto-scale Y-axis domain to encompass price history, target_upside, and target_downside
+  // Auto-scale Y-axis domain to encompass visible price history, avgCostChartPrice, target_upside, and target_downside
   const yAxisDomain = useMemo(() => {
-    const values = history
-      .map((point) => point.close_price)
+    const values = visibleHistory
+      .map((point) => point?.close_price)
       .filter((val) => val !== null && Number.isFinite(val));
 
+    if (avgCostChartPrice !== null) values.push(avgCostChartPrice);
     if (targetUpside !== null) values.push(targetUpside);
     if (targetDownside !== null) values.push(targetDownside);
 
@@ -292,15 +386,18 @@ export function PriceChartSection({
     const domainMax = maxVal + pad;
 
     return [domainMin, domainMax];
-  }, [history, targetUpside, targetDownside]);
+  }, [visibleHistory, avgCostChartPrice, targetUpside, targetDownside]);
 
   const gridStroke = isDark ? '#1E293B' : '#E2E8F0';
   const axisStroke = isDark ? '#334155' : '#E2E8F0';
-  const tickFill = isDark ? '#94A3B8' : '#64748B';
+  const tickFill = isDark ? '#94A3B8' : '#475569';
   const cursorStroke = isDark ? '#475569' : '#CBD5E1';
   const dotStroke = isDark ? '#111827' : '#FFFFFF';
+  const avgCostLineStroke = isDark ? '#818CF8' : '#6366F1';
+  const avgCostLabelFill = isDark ? '#A5B4FC' : '#4F46E5';
   const upsideLabelFill = isDark ? '#34D399' : '#047857';
   const downsideLabelFill = isDark ? '#FB923C' : '#C2410C';
+  const gradientId = `priceAreaGradient-${activeTickerId ?? 'default'}`;
 
   return (
     <section aria-label="กราฟราคาปิดย้อนหลัง 120 วัน" className="card-executive p-5 sm:p-6">
@@ -339,41 +436,75 @@ export function PriceChartSection({
           )}
         </div>
 
-        {/* Ticker Selector Dropdown */}
-        {!hideTickerSelector && (
-          <div className="w-full sm:w-80 lg:w-72">
-            <label
-              htmlFor="chart-ticker-select"
-              className="mb-1 block text-xs font-semibold tracking-wide text-slate-600 dark:text-slate-400"
+        {/* Right Controls: Timeframe Switcher (30D / 60D / 120D) + Optional Ticker Selector */}
+        <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end lg:items-end">
+          <div className="flex flex-col gap-1">
+            <span className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
+              ช่วงเวลากราฟ
+            </span>
+            <div
+              role="group"
+              aria-label="เลือกช่วงเวลาแสดงกราฟราคา"
+              className="inline-flex items-center rounded-md border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
             >
-              เลือกหุ้นที่ต้องการดูกราฟ
-            </label>
-            <select
-              id="chart-ticker-select"
-              value={selectedStock?.id ?? ''}
-              onChange={(e) => onSelectTicker(e.target.value)}
-              disabled={stocks.length === 0}
-              className="input-executive w-full cursor-pointer px-3 py-2 text-xs md:text-sm font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-            >
-              {stocks.length === 0 ? (
-                <option value="">ไม่มีรายการหุ้น</option>
-              ) : (
-                stocks.map((item) => {
-                  const pctText =
-                    item.change1dPct !== null ? ` (${formatPercent(item.change1dPct)})` : '';
-                  const topTag = item.id === topMoverId ? ' ★ Top Mover' : '';
-                  return (
-                    <option key={item.id} value={item.id}>
-                      {item.symbol} [{item.market ?? 'N/A'}] — {item.company_name ?? ''}
-                      {pctText}
-                      {topTag}
-                    </option>
-                  );
-                })
-              )}
-            </select>
+              {TIMEFRAME_OPTIONS.map((opt) => {
+                const isActive = timeframeDays === opt.value;
+                return (
+                  <button
+                    key={opt.value}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setTimeframeDays(opt.value)}
+                    className={`cursor-pointer rounded px-3 py-1.5 text-xs md:text-sm font-semibold tabular-nums transition-colors ${
+                      isActive
+                        ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-slate-700/70 dark:hover:text-slate-100'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        )}
+
+          {!hideTickerSelector && (
+            <div className="w-full sm:w-72">
+              <label
+                htmlFor="chart-ticker-select"
+                className="mb-1 block text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400"
+              >
+                เลือกหุ้นที่ต้องการดูกราฟ
+              </label>
+              <select
+                id="chart-ticker-select"
+                value={selectedStock?.id ?? ''}
+                onChange={(e) => onSelectTicker(e.target.value)}
+                disabled={stocks.length === 0}
+                className="input-executive w-full cursor-pointer px-3 py-2 text-xs md:text-sm font-medium tabular-nums disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              >
+                {stocks.length === 0 ? (
+                  <option value="">ไม่มีรายการหุ้น</option>
+                ) : (
+                  stocks.map((item) => {
+                    const pctText =
+                      item?.change1dPct !== null && item?.change1dPct !== undefined
+                        ? ` (${formatPercent(item.change1dPct)})`
+                        : '';
+                    const topTag = item?.id === topMoverId ? ' ★ Top Mover' : '';
+                    return (
+                      <option key={item.id} value={item.id}>
+                        {item?.symbol ?? '—'} [{item?.market ?? 'N/A'}] — {item?.company_name ?? ''}
+                        {pctText}
+                        {topTag}
+                      </option>
+                    );
+                  })
+                )}
+              </select>
+            </div>
+          )}
+        </div>
       </div>
 
       {/* Selected Ticker Telemetry Row */}
@@ -388,7 +519,7 @@ export function PriceChartSection({
             </p>
             <div className="mt-0.5 flex items-center gap-2.5">
               <span className="font-display text-xl md:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-                {formatPrice(displayLatestClose, selectedStock.currency)}
+                {formatPrice(displayLatestClose, selectedStock?.currency)}
               </span>
               <DeltaPill valuePct={displayChange1dPct} size="md" />
             </div>
@@ -396,11 +527,11 @@ export function PriceChartSection({
 
           {periodChangePct !== null && (
             <div className="border-l border-slate-200 pl-5 dark:border-slate-800">
-              <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                เปลี่ยนแปลงช่วง {history.length} วันทำการ
+              <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
+                เปลี่ยนแปลง ({timeframeDays}D • {visibleHistory.length} วันทำการ)
               </p>
               <p
-                className={`mt-1 text-sm md:text-base font-bold tabular-nums ${
+                className={`mt-1 text-base md:text-lg font-bold tabular-nums ${
                   periodChangePct > 0
                     ? 'text-[#10B981] dark:text-emerald-400'
                     : periodChangePct < 0
@@ -413,25 +544,38 @@ export function PriceChartSection({
             </div>
           )}
 
-          {!isLoadingHistory && history.length === 1 && (
+          {range120d.high !== null && range120d.low !== null && (
             <div className="border-l border-slate-200 pl-5 dark:border-slate-800">
-              <p className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                จำนวนข้อมูลราคาย้อนหลัง
+              <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
+                สูงสุด / ต่ำสุด (120D)
               </p>
-              <p className="mt-1 text-xs md:text-sm font-medium text-slate-600 tabular-nums dark:text-slate-400">
-                มีข้อมูล 1 วันทำการในระบบ
-              </p>
+              <div className="mt-1 flex flex-wrap items-baseline gap-1.5 text-base md:text-lg font-semibold tabular-nums">
+                <span className="text-[#10B981] dark:text-emerald-400">
+                  {formatPrice(range120d.high, selectedStock?.currency)}
+                </span>
+                <span className="text-xs md:text-sm text-slate-400 dark:text-slate-500">/</span>
+                <span className="text-[#F43F5E] dark:text-rose-400">
+                  {formatPrice(range120d.low, selectedStock?.currency)}
+                </span>
+              </div>
             </div>
           )}
 
-          {positionMetrics.avgCostThb !== null && (
+          {positionMetrics?.avgCostThb !== null && positionMetrics?.avgCostThb !== undefined && (
             <div className="border-l border-slate-200 pl-5 dark:border-slate-800">
-              <p className="flex items-center gap-1 text-xs font-medium text-slate-600 dark:text-slate-400">
-                <TrendingUp className="h-3.5 w-3.5" />
+              <p className="flex items-center gap-1.5 text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
+                {avgCostChartPrice !== null ? (
+                  <span
+                    aria-hidden="true"
+                    className="inline-block w-3 border-t-2 border-dashed border-[#6366F1] dark:border-[#818CF8]"
+                  />
+                ) : (
+                  <TrendingUp className="h-3.5 w-3.5" />
+                )}
                 ต้นทุนเฉลี่ย (Avg Cost)
               </p>
               <div className="mt-1 flex flex-wrap items-baseline gap-x-2 gap-y-0.5 tabular-nums">
-                <span className="text-sm md:text-base font-semibold text-slate-900 dark:text-slate-50">
+                <span className="text-base md:text-lg font-semibold text-slate-900 dark:text-slate-50">
                   {formatThbAmount(positionMetrics.avgCostThb)}
                 </span>
                 {vsAvgCostPct !== null ? (
@@ -460,7 +604,7 @@ export function PriceChartSection({
 
           {targetUpside !== null && (
             <div className="border-l border-slate-200 pl-5 dark:border-slate-800">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+              <p className="flex items-center gap-1.5 text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
                 <span
                   aria-hidden="true"
                   className="inline-block w-3 border-t-2 border-dashed border-[#10B981]"
@@ -468,8 +612,8 @@ export function PriceChartSection({
                 Target Upside
               </p>
               <div className="mt-1 flex items-center gap-2 tabular-nums">
-                <span className="text-sm md:text-base font-semibold text-[#10B981] dark:text-emerald-400">
-                  {formatPrice(targetUpside, selectedStock.currency)}
+                <span className="text-base md:text-lg font-semibold text-[#10B981] dark:text-emerald-400">
+                  {formatPrice(targetUpside, selectedStock?.currency)}
                 </span>
                 {vsUpsidePct !== null && (
                   <span
@@ -488,7 +632,7 @@ export function PriceChartSection({
 
           {targetDownside !== null && (
             <div className="border-l border-slate-200 pl-5 dark:border-slate-800">
-              <p className="flex items-center gap-1.5 text-xs font-medium text-slate-600 dark:text-slate-400">
+              <p className="flex items-center gap-1.5 text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
                 <span
                   aria-hidden="true"
                   className="inline-block w-3 border-t-2 border-dashed border-[#F97316]"
@@ -496,8 +640,8 @@ export function PriceChartSection({
                 Target Downside
               </p>
               <div className="mt-1 flex items-center gap-2 tabular-nums">
-                <span className="text-sm md:text-base font-semibold text-[#C2410C] dark:text-orange-400">
-                  {formatPrice(targetDownside, selectedStock.currency)}
+                <span className="text-base md:text-lg font-semibold text-[#C2410C] dark:text-orange-400">
+                  {formatPrice(targetDownside, selectedStock?.currency)}
                 </span>
                 {vsDownsidePct !== null && (
                   <span
@@ -518,18 +662,18 @@ export function PriceChartSection({
 
       {/* Recharts Area/Line Chart */}
       <div className="mt-5 w-full h-72 sm:h-80 min-w-0">
-        {isLoadingHistory && !hasHistory ? (
+        {isLoadingHistory ? (
           <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 text-center dark:border-slate-700 dark:bg-slate-800/80">
             <Loader2 className="mb-2 h-6 w-6 animate-spin text-[#0284C7] dark:text-sky-400" />
             <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
               กำลังโหลดข้อมูลราคาปิดย้อนหลัง 120 วันทำการ...
             </p>
           </div>
-        ) : hasHistory ? (
+        ) : hasEnoughHistory ? (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={history} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
+            <AreaChart data={visibleHistory} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
               <defs>
-                <linearGradient id="priceAreaGradient" x1="0" y1="0" x2="0" y2="1">
+                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
                   <stop offset="0%" stopColor={strokeColor} stopOpacity={isDark ? 0.24 : 0.18} />
                   <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
                 </linearGradient>
@@ -561,9 +705,30 @@ export function PriceChartSection({
                 width={68}
               />
               <Tooltip
-                content={<ChartTooltip currency={selectedStock?.currency} />}
+                content={
+                  <ChartTooltip
+                    currency={selectedStock?.currency}
+                    avgCostChartPrice={avgCostChartPrice}
+                  />
+                }
                 cursor={{ stroke: cursorStroke, strokeWidth: 1, strokeDasharray: '3 3' }}
               />
+              {avgCostChartPrice !== null && (
+                <ReferenceLine
+                  y={avgCostChartPrice}
+                  stroke={avgCostLineStroke}
+                  strokeDasharray="4 4"
+                  strokeWidth={1.5}
+                  ifOverflow="extendDomain"
+                  label={{
+                    value: `ทุนเฉลี่ย ${formatPrice(avgCostChartPrice, selectedStock?.currency)}`,
+                    position: 'insideTopRight',
+                    fill: avgCostLabelFill,
+                    fontSize: 12,
+                    fontWeight: 600,
+                  }}
+                />
+              )}
               {targetUpside !== null && (
                 <ReferenceLine
                   y={targetUpside}
@@ -601,17 +766,8 @@ export function PriceChartSection({
                 dataKey="close_price"
                 stroke={strokeColor}
                 strokeWidth={1.75}
-                fill="url(#priceAreaGradient)"
-                dot={
-                  history.length === 1
-                    ? {
-                        r: 4,
-                        fill: strokeColor,
-                        stroke: dotStroke,
-                        strokeWidth: 2,
-                      }
-                    : false
-                }
+                fill={`url(#${gradientId})`}
+                dot={false}
                 activeDot={{
                   r: 4,
                   fill: strokeColor,
@@ -626,11 +782,13 @@ export function PriceChartSection({
           <div className="flex h-full flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 text-center dark:border-slate-700 dark:bg-slate-800/80">
             <LineChartIcon className="mb-2 h-7 w-7 text-slate-400 dark:text-slate-500" />
             <p className="text-sm md:text-base font-semibold text-slate-700 dark:text-slate-200">
-              ยังไม่มีข้อมูลราคาปิดย้อนหลังในตาราง stock_prices
+              ยังไม่มีข้อมูลราคาย้อนหลังเพียงพอสำหรับแสดงกราฟ
             </p>
-            <p className="mt-1 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-1 text-xs md:text-sm text-slate-600 tabular-nums dark:text-slate-400">
               {selectedStock
-                ? `ไม่พบข้อมูลราคาสำหรับ ${selectedStock.symbol}`
+                ? fullHistory.length === 1
+                  ? `พบข้อมูลราคาปิดของ ${selectedStock.symbol} เพียง 1 วันทำการในตาราง stock_prices (ต้องการอย่างน้อย 2 วันทำการ)`
+                  : `ไม่พบข้อมูลราคาย้อนหลังสำหรับ ${selectedStock.symbol} ในตาราง stock_prices`
                 : 'กรุณาเลือกหลักทรัพย์หรือตรวจสอบข้อมูลใน Supabase'}
             </p>
           </div>

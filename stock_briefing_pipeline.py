@@ -1,10 +1,12 @@
 import os
 import sys
 import json
+import math
 import time
+import argparse
 import urllib.parse
 from datetime import datetime, timedelta, timezone
-from typing import Optional, List, Dict, Any
+from typing import Optional, List, Dict, Any, Tuple
 
 import requests
 import feedparser
@@ -200,38 +202,80 @@ def resolve_and_save_company_name(ticker: Dict[str, Any]) -> Optional[str]:
 # ==============================================================================
 # 4. Data Adapters: ดึงราคาปิด (Yahoo Finance + Finnhub Quote Fallback)
 # ==============================================================================
-def fetch_and_save_price(ticker: Dict[str, Any]) -> Optional[Dict[str, Any]]:
+def _safe_float(val: Any) -> Optional[float]:
+    if val is None:
+        return None
+    try:
+        num = float(val)
+        if not math.isfinite(num):
+            return None
+        return num
+    except (TypeError, ValueError):
+        return None
+
+
+def _safe_int(val: Any, default: int = 0) -> int:
+    num = _safe_float(val)
+    if num is None or num < 0:
+        return default
+    return int(num)
+
+
+def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict[str, Any]]:
     ticker_id = ticker["id"]
+    symbol = ticker.get("symbol") or ticker_id
     market = ticker["market"]
     currency = ticker["currency"]
     price_symbol = ticker["price_symbol"]
     news_symbol = ticker["news_symbol"]
+    target_days = max(1, int(days))
 
-    price_record = None
-
-    # สำหรับตลาด US ใช้ Finnhub Quote เป็นตัวหลัก (อัปเดตไวกว่าในช่วงเช้าเวลาไทย)
-    if market == "US" and FINNHUB_API_KEY:
-        price_record = _fetch_finnhub_quote(news_symbol, currency)
-
-    # ใช้ Yahoo Finance เป็นหลักสำหรับตลาดอื่น และเป็นตัวสำรองสำหรับ US
-    if not price_record:
-        price_record = _fetch_yahoo_history(price_symbol, currency)
-
-    # หาก Yahoo ล้มเหลวในตลาด US ให้ลอง Finnhub Quote อีกรอบ
-    if not price_record and market == "US" and FINNHUB_API_KEY:
-        price_record = _fetch_finnhub_quote(news_symbol, currency)
-
-    if price_record:
-        db_fields = {k: v for k, v in price_record.items() if k != "change_pct"}
-        payload = {
-            "ticker_id": ticker_id,
-            **db_fields,
+    try:
+        yahoo_rows, yahoo_latest = _fetch_yahoo_history(price_symbol, currency, days=target_days)
+        rows_by_date: Dict[str, Dict[str, Any]] = {
+            row["trade_date"]: row for row in yahoo_rows
         }
+        latest_record = yahoo_latest
+
+        # สำหรับตลาด US ในรอบรายวัน (days <= 5) ใช้ Finnhub Quote เสริมเผื่อราคาปิดอัปเดตไวกว่าในช่วงเช้าเวลาไทย
+        # ส่วนโหมด Backfill (days > 5) ใช้ Yahoo 1y เป็นหลัก และ fallback ไป Finnhub เฉพาะกรณี Yahoo ดึงไม่ได้
+        if market == "US" and FINNHUB_API_KEY and (target_days <= 5 or not yahoo_rows):
+            finnhub_record = _fetch_finnhub_quote(news_symbol, currency)
+            if finnhub_record:
+                fh_db_row = {k: v for k, v in finnhub_record.items() if k != "change_pct"}
+                rows_by_date[fh_db_row["trade_date"]] = fh_db_row
+                if (
+                    latest_record is None
+                    or finnhub_record["trade_date"] >= latest_record["trade_date"]
+                ):
+                    latest_record = finnhub_record
+
+        if not rows_by_date:
+            print(f"  [WARN] ไม่พบข้อมูลราคาสำหรับ {symbol} ({price_symbol}) — ข้ามไปหุ้นตัวถัดไป")
+            return None
+
+        payload_rows = [
+            {
+                "ticker_id": ticker_id,
+                **rows_by_date[trade_date],
+            }
+            for trade_date in sorted(rows_by_date.keys())
+        ]
+
         supabase.table("stock_prices").upsert(
-            payload, on_conflict="ticker_id,trade_date"
+            payload_rows, on_conflict="ticker_id,trade_date"
         ).execute()
 
-    return price_record
+        if target_days > 5:
+            print(f"  [Price-Backfill] บันทึกประวัติราคา {len(payload_rows)} วันทำการ ({price_symbol})")
+
+        return latest_record
+    except Exception as e:
+        print(f"  [WARN] ดึงหรือบันทึกราคาหุ้น {symbol} ({price_symbol}) ไม่สำเร็จ: {e}")
+        return None
+    finally:
+        # หน่วงเวลา 0.4 วินาทีต่อหุ้นเพื่อป้องกัน Rate Limit ของแหล่งข้อมูลราคา
+        time.sleep(0.4)
 
 
 def get_latest_price_with_change(
@@ -279,37 +323,61 @@ def get_latest_price_with_change(
         return latest_price
 
 
-def _fetch_yahoo_history(price_symbol: str, currency: str) -> Optional[Dict[str, Any]]:
+def _fetch_yahoo_history(
+    price_symbol: str, currency: str, days: int = 5
+) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
     try:
-        hist = yf.Ticker(price_symbol).history(period="5d")
-        if hist.empty or "Close" not in hist.columns:
-            return None
+        period = "1y" if days > 5 else "5d"
+        hist = yf.Ticker(price_symbol).history(period=period, interval="1d")
+        if hist is None or hist.empty or "Close" not in hist.columns:
+            return [], None
+
         hist = hist.dropna(subset=["Close"])
         if hist.empty:
-            return None
-        last = hist.iloc[-1]
-        close_p = float(last["Close"])
-        change_pct = None
-        if len(hist) >= 2:
-            prev_close = float(hist.iloc[-2]["Close"])
-            if prev_close > 0:
-                change_pct = round(((close_p - prev_close) / prev_close) * 100, 2)
+            return [], None
 
-        trade_date = hist.index[-1].strftime("%Y-%m-%d")
-        return {
-            "trade_date": trade_date,
-            "currency": currency,
-            "open_price": round(float(last["Open"]), 4) if last.get("Open") else None,
-            "high_price": round(float(last["High"]), 4) if last.get("High") else None,
-            "low_price": round(float(last["Low"]), 4) if last.get("Low") else None,
-            "close_price": round(close_p, 4),
-            "change_pct": change_pct,
-            "volume": int(last["Volume"]) if last.get("Volume") else 0,
-            "data_source": "yahoo_finance",
-        }
+        hist = hist.tail(days)
+        rows_by_date: Dict[str, Dict[str, Any]] = {}
+        for idx, row in hist.iterrows():
+            close_p = _safe_float(row.get("Close"))
+            if close_p is None:
+                continue
+
+            open_p = _safe_float(row.get("Open"))
+            high_p = _safe_float(row.get("High"))
+            low_p = _safe_float(row.get("Low"))
+            volume_val = _safe_int(row.get("Volume"), 0)
+            trade_date = idx.strftime("%Y-%m-%d")
+
+            rows_by_date[trade_date] = {
+                "trade_date": trade_date,
+                "currency": currency,
+                "open_price": round(open_p, 4) if open_p is not None else None,
+                "high_price": round(high_p, 4) if high_p is not None else None,
+                "low_price": round(low_p, 4) if low_p is not None else None,
+                "close_price": round(close_p, 4),
+                "volume": volume_val,
+                "data_source": "yahoo_finance",
+            }
+
+        ordered_rows = [rows_by_date[d] for d in sorted(rows_by_date.keys())]
+        if not ordered_rows:
+            return [], None
+
+        latest_record = dict(ordered_rows[-1])
+        change_pct = None
+        if len(ordered_rows) >= 2:
+            prev_close = ordered_rows[-2]["close_price"]
+            if prev_close and prev_close > 0:
+                change_pct = round(
+                    ((latest_record["close_price"] - prev_close) / prev_close) * 100, 2
+                )
+        latest_record["change_pct"] = change_pct
+
+        return ordered_rows, latest_record
     except Exception as e:
-        print(f"  [Price-Yahoo Error] {price_symbol}: {e}")
-        return None
+        print(f"  [WARN] [Price-Yahoo Error] {price_symbol}: {e}")
+        return [], None
 
 
 def _fetch_finnhub_quote(symbol: str, currency: str) -> Optional[Dict[str, Any]]:
@@ -700,12 +768,28 @@ def send_line_briefing(
 # ==============================================================================
 # 7. Main Pipeline Execution
 # ==============================================================================
-def main():
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="AI Global Stock Briefing & Price Pipeline"
+    )
+    parser.add_argument(
+        "--days",
+        type=int,
+        default=5,
+        help="จำนวนวันทำการย้อนหลังที่ดึงราคาหุ้นลง stock_prices (ค่าเริ่มต้น: 5 สำหรับรายวัน, 120 สำหรับ Backfill)",
+    )
+    args = parser.parse_args()
+    if args.days < 1:
+        parser.error("--days must be at least 1")
+    return args
+
+
+def main(days: int = 5):
     now_bkk = datetime.now(TZ_BANGKOK)
     today_bkk_str = now_bkk.strftime("%Y-%m-%d")
     job_name = f"{BRIEFING_TYPE}_{MARKET_GROUP.lower()}"
 
-    print(f"=== เริ่มรัน Pipeline: {job_name} | วันที่ {today_bkk_str} (เวลาไทย) ===")
+    print(f"=== เริ่มรัน Pipeline: {job_name} | วันที่ {today_bkk_str} (เวลาไทย) | price_days={days} ===")
     log_id = start_pipeline_log(job_name, MARKET_GROUP)
 
     tickers_processed = 0
@@ -717,10 +801,10 @@ def main():
     try:
         target_markets = get_target_markets(MARKET_GROUP)
 
-        # 1) ตรวจสอบวันหยุดรายตลาด (เฉพาะรอบ daily)
+        # 1) ตรวจสอบวันหยุดรายตลาด (เฉพาะรอบ daily ปกติ; หากสั่ง Backfill --days > 5 จะไม่ข้ามวันหยุด)
         active_markets = []
         for m in target_markets:
-            if BRIEFING_TYPE == "daily" and is_market_holiday(m, today_bkk_str):
+            if BRIEFING_TYPE == "daily" and days <= 5 and is_market_holiday(m, today_bkk_str):
                 print(f"  [Holiday Skip] ตลาด {m} หยุดทำการวันที่ {today_bkk_str}")
             else:
                 active_markets.append(m)
@@ -752,10 +836,10 @@ def main():
                 # 3.0) ตรวจสอบและอัปเดตชื่อบริษัทให้ครบถ้วน
                 resolve_and_save_company_name(ticker)
 
-                # 3.1) ดึงราคาปิด (เฉพาะรอบ daily)
+                # 3.1) ดึงราคาปิด (รอบ daily หรือเมื่อสั่ง Backfill ด้วย --days > 5)
                 latest_price = None
-                if BRIEFING_TYPE == "daily":
-                    latest_price = fetch_and_save_price(ticker)
+                if BRIEFING_TYPE == "daily" or days > 5:
+                    latest_price = fetch_and_save_price(ticker, days=days)
                     if latest_price:
                         chg_log = f" ({latest_price['change_pct']:+.2f}%)" if latest_price.get("change_pct") is not None else ""
                         print(f"  [Price] บันทึกราคา {latest_price['close_price']}{chg_log} ({latest_price['data_source']})")
@@ -852,4 +936,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    cli_args = parse_args()
+    main(days=cli_args.days)

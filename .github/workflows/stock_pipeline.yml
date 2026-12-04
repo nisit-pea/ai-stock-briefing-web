@@ -35,6 +35,14 @@ on:
         options:
           - daily
           - weekly
+      days:
+        description: 'จำนวนวันทำการย้อนหลังที่ดึงราคาหุ้น (5 = รายวันปกติ, 120 = Backfill ย้อนหลัง 120 วันทำการ)'
+        required: true
+        default: '5'
+        type: choice
+        options:
+          - '5'
+          - '120'
 
 # ป้องกันไม่ให้ Workflow รันซ้อนทับกันหากรอบก่อนหน้ายังทำงานไม่เสร็จ
 concurrency:
@@ -67,21 +75,27 @@ jobs:
           if [ "${{ github.event_name }}" == "workflow_dispatch" ]; then
             echo "market_group=${{ github.event.inputs.market_group }}" >> $GITHUB_OUTPUT
             echo "briefing_type=${{ github.event.inputs.briefing_type }}" >> $GITHUB_OUTPUT
+            echo "days=${{ github.event.inputs.days || '5' }}" >> $GITHUB_OUTPUT
           elif [ "${{ github.event.schedule }}" == "30 8 * * 1-5" ]; then
             echo "market_group=TSE_HK" >> $GITHUB_OUTPUT
             echo "briefing_type=daily" >> $GITHUB_OUTPUT
+            echo "days=5" >> $GITHUB_OUTPUT
           elif [ "${{ github.event.schedule }}" == "30 10 * * 1-5" ]; then
             echo "market_group=SET_MAI" >> $GITHUB_OUTPUT
             echo "briefing_type=daily" >> $GITHUB_OUTPUT
+            echo "days=5" >> $GITHUB_OUTPUT
           elif [ "${{ github.event.schedule }}" == "0 22 * * 1-5" ]; then
             echo "market_group=US" >> $GITHUB_OUTPUT
             echo "briefing_type=daily" >> $GITHUB_OUTPUT
+            echo "days=5" >> $GITHUB_OUTPUT
           elif [ "${{ github.event.schedule }}" == "0 2 * * 6" ]; then
             echo "market_group=ALL" >> $GITHUB_OUTPUT
             echo "briefing_type=weekly" >> $GITHUB_OUTPUT
+            echo "days=5" >> $GITHUB_OUTPUT
           else
             echo "market_group=ALL" >> $GITHUB_OUTPUT
             echo "briefing_type=daily" >> $GITHUB_OUTPUT
+            echo "days=5" >> $GITHUB_OUTPUT
           fi
 
       - name: 5. Run Stock Briefing Pipeline
@@ -92,8 +106,9 @@ jobs:
           FINNHUB_API_KEY: ${{ secrets.FINNHUB_API_KEY }}
           MARKET_GROUP: ${{ steps.config.outputs.market_group }}
           BRIEFING_TYPE: ${{ steps.config.outputs.briefing_type }}
+          PRICE_DAYS: ${{ steps.config.outputs.days }}
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
         run: |
-          echo "Running MARKET_GROUP=$MARKET_GROUP | BRIEFING_TYPE=$BRIEFING_TYPE"
-          python stock_briefing_pipeline.py
+          echo "Running MARKET_GROUP=$MARKET_GROUP | BRIEFING_TYPE=$BRIEFING_TYPE | DAYS=$PRICE_DAYS"
+          python stock_briefing_pipeline.py --days "$PRICE_DAYS"
