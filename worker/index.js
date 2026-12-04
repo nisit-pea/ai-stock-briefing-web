@@ -8,19 +8,18 @@ function jsonResponse(payload, status = 200) {
   });
 }
 
-export async function onRequestPost(context) {
-  const env = context?.env ?? {};
-  const supabaseUrl = String(env.VITE_SUPABASE_URL ?? env.SUPABASE_URL ?? '')
+async function handleAddTransaction(request, env) {
+  const supabaseUrl = String(env?.VITE_SUPABASE_URL ?? env?.SUPABASE_URL ?? '')
     .trim()
     .replace(/\/+$/, '');
   const supabaseAnonKey = String(
-    env.VITE_SUPABASE_ANON_KEY ?? env.SUPABASE_ANON_KEY ?? ''
+    env?.VITE_SUPABASE_ANON_KEY ?? env?.SUPABASE_ANON_KEY ?? ''
   ).trim();
-  const gasWebAppUrl = String(env.GAS_WEBAPP_URL ?? '').trim();
-  const apiSecretToken = String(env.API_SECRET_TOKEN ?? '').trim();
+  const gasWebAppUrl = String(env?.GAS_WEBAPP_URL ?? '').trim();
+  const apiSecretToken = String(env?.API_SECRET_TOKEN ?? '').trim();
 
   // 1. Validate Authorization Bearer header
-  const authHeader = context?.request?.headers?.get('Authorization') ?? '';
+  const authHeader = request.headers.get('Authorization') ?? '';
   const bearerMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   const accessToken = bearerMatch?.[1]?.trim() ?? '';
 
@@ -42,7 +41,7 @@ export async function onRequestPost(context) {
     );
   }
 
-  // 2. Verify Supabase session token against Supabase Auth (/auth/v1/user)
+  // 2. Verify Supabase session token via /auth/v1/user
   try {
     const authRes = await fetch(`${supabaseUrl}/auth/v1/user`, {
       method: 'GET',
@@ -74,7 +73,7 @@ export async function onRequestPost(context) {
     );
   }
 
-  // 3. Validate Google Apps Script proxy secrets from Cloudflare environment
+  // 3. Validate Google Apps Script proxy secrets from Cloudflare Worker env
   if (!gasWebAppUrl || !apiSecretToken) {
     return jsonResponse(
       {
@@ -89,7 +88,7 @@ export async function onRequestPost(context) {
   // 4. Parse incoming JSON body safely
   let requestBody;
   try {
-    requestBody = await context.request.json();
+    requestBody = await request.json();
   } catch {
     return jsonResponse({ ok: false, error: 'Invalid JSON request body' }, 400);
   }
@@ -183,3 +182,18 @@ export async function onRequestPost(context) {
     );
   }
 }
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+
+    if (url.pathname === '/api/add-transaction') {
+      if (request.method === 'POST') {
+        return handleAddTransaction(request, env);
+      }
+      return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405);
+    }
+
+    return env.ASSETS.fetch(request);
+  },
+};
