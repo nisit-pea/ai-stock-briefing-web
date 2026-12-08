@@ -1,0 +1,85 @@
+name: Update Other Assets & Monthly Wealth Snapshot
+
+on:
+  schedule:
+    # รันอัตโนมัติทุกวันเวลา 21:00 น. เวลาไทย (14:00 UTC)
+    - cron: '0 14 * * *'
+
+  workflow_dispatch:
+    inputs:
+      run_snapshot:
+        description: 'บังคับบันทึก Total Wealth Snapshot ทันที (true / false)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+concurrency:
+  group: update-other-assets
+  cancel-in-progress: false
+
+jobs:
+  update-other-assets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: 3. Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install requests supabase python-dotenv
+
+      - name: 4. Fetch Other Assets Prices
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          SEC_API_KEY: ${{ secrets.SEC_API_KEY }}
+        run: |
+          python scripts/fetch_other_prices.py
+
+      - name: 5. Record Total Wealth Snapshot (Month-End UTC+7 or Manual)
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          RUN_SNAPSHOT: ${{ inputs.run_snapshot || 'false' }}
+        run: |
+          python - <<'PY'
+          import os
+          from datetime import datetime, timedelta, timezone
+          from supabase import create_client
+
+          tz_bkk = timezone(timedelta(hours=7))
+          now_bkk = datetime.now(tz_bkk)
+          is_month_end = (now_bkk + timedelta(days=1)).day == 1
+          force_snapshot = os.getenv("RUN_SNAPSHOT", "false").strip().lower() == "true"
+
+          if not (is_month_end or force_snapshot):
+              print(
+                  f"[SKIP] {now_bkk.strftime('%Y-%m-%d')} (UTC+7) is not month-end "
+                  f"and run_snapshot != 'true'. Skipping record_total_wealth_snapshot."
+              )
+              raise SystemExit(0)
+
+          reason = "manual run_snapshot=true" if force_snapshot else "month-end (UTC+7)"
+          print(
+              f"[RUN] Calling Supabase RPC record_total_wealth_snapshot "
+              f"({reason}, date={now_bkk.strftime('%Y-%m-%d')} UTC+7)"
+          )
+
+          supabase = create_client(
+              os.environ["SUPABASE_URL"],
+              os.environ["SUPABASE_SERVICE_ROLE_KEY"],
+          )
+          res = supabase.rpc("record_total_wealth_snapshot", {}).execute()
+          print(f"[OK] record_total_wealth_snapshot completed: {res.data}")
+          PY

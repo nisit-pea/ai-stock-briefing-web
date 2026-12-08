@@ -24,7 +24,7 @@ export function Header({
           </div>
           <div>
             <h1 className="font-display text-base font-bold leading-tight tracking-tight text-[#0F172A] dark:text-[#F8FAFC] sm:text-lg">
-              AI Global Stock Briefing
+              Total Wealth Dashboard
             </h1>
             <p className="text-[11px] font-medium tracking-wide text-[#64748B] dark:text-[#94A3B8]">
               Executive Financial Intelligence Dashboard

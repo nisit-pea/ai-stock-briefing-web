@@ -1,5 +1,15 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Briefcase,
+  CheckCircle2,
+  Coins,
+  Landmark,
+  Layers,
+  Loader2,
+  RefreshCw,
+  X,
+} from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { toFiniteNumber } from './lib/formatters';
 import { isHoldingPosition } from './utils/portfolioCalculations';
@@ -20,6 +30,16 @@ import { AddTransactionModal } from './components/AddTransactionModal';
 import { UpdateCashModal } from './components/UpdateCashModal';
 import { ManageSymbolModal } from './components/ManageSymbolModal';
 import { HistoryModal } from './components/HistoryModal';
+import { TotalWealthDashboard } from './components/wealth/TotalWealthDashboard';
+import { CryptoGoldView } from './components/wealth/CryptoGoldView';
+import { RetirementFundsView } from './components/wealth/RetirementFundsView';
+
+const MAIN_NAV_TABS = [
+  { id: 'total_wealth', label: 'Total Wealth', icon: Layers },
+  { id: 'stocks', label: 'พอร์ตหุ้น', icon: Briefcase },
+  { id: 'crypto_gold', label: 'Crypto & ทองคำ', icon: Coins },
+  { id: 'funds_pvd', label: 'RMF / LTF & PVD', icon: Landmark },
+];
 
 function DashboardSkeleton() {
   return (
@@ -50,6 +70,7 @@ function DashboardSkeleton() {
 }
 
 function Dashboard({ session, isDark, onToggleTheme }) {
+  const [activeTab, setActiveTab] = useState('total_wealth'); // 'total_wealth' | 'stocks' | 'crypto_gold' | 'funds_pvd'
   const [briefingType, setBriefingType] = useState('daily');
   const [selectedMarket, setSelectedMarket] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('all'); // 'all' | 'holding' | 'watchlist' | 'closed'
@@ -265,6 +286,15 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     refetch();
   };
 
+  const handleNavigateTab = (tabId) => {
+    if (!tabId) return;
+    setActiveTab(tabId);
+    if (tabId !== 'stocks') {
+      setSelectedDetailTicker(null);
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] transition-colors dark:bg-[#090D16] dark:text-slate-50">
       <Header
@@ -277,8 +307,43 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         onToggleTheme={onToggleTheme}
       />
 
+      {/* Top Navigation Tab Bar */}
+      <nav
+        aria-label="เมนูหลัก"
+        className="border-b border-slate-200 bg-white/90 backdrop-blur-xs dark:border-slate-800 dark:bg-[#111827]/90"
+      >
+        <div className="mx-auto flex max-w-[1440px] items-center gap-1.5 overflow-x-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 lg:px-8">
+          {MAIN_NAV_TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                aria-current={isActive ? 'page' : undefined}
+                onClick={() => handleNavigateTab(tab.id)}
+                className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs md:text-sm font-semibold transition-colors ${
+                  isActive
+                    ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
+                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50'
+                }`}
+              >
+                <Icon className="h-4 w-4 shrink-0" />
+                <span>{tab.label}</span>
+              </button>
+            );
+          })}
+        </div>
+      </nav>
+
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
-        {selectedDetailStock && !loading ? (
+        {activeTab === 'total_wealth' ? (
+          <TotalWealthDashboard isDark={isDark} onNavigateTab={handleNavigateTab} />
+        ) : activeTab === 'crypto_gold' ? (
+          <CryptoGoldView />
+        ) : activeTab === 'funds_pvd' ? (
+          <RetirementFundsView />
+        ) : selectedDetailStock && !loading ? (
           <StockDetailView
             stock={selectedDetailStock}
             portfolioSummary={portfolioSummary}
