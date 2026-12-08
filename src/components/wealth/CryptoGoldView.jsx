@@ -4,6 +4,7 @@ import {
   CheckCircle2,
   Coins,
   Loader2,
+  Pencil,
   Percent,
   Plus,
   RefreshCw,
@@ -14,9 +15,11 @@ import {
   X,
 } from 'lucide-react';
 import { useOtherAssets } from '../../hooks/useOtherAssets';
-import { formatDateTH, formatPercent, toFiniteNumber } from '../../lib/formatters';
+import { useOtherCash } from '../../hooks/useOtherCash';
+import { formatDateTH, formatDateTimeTH, formatNumber, formatPercent, toFiniteNumber } from '../../lib/formatters';
 import { formatSignedThbAmount, formatThbAmount } from '../../utils/portfolioCalculations';
 import { OtherAssetTxModal } from './OtherAssetTxModal';
+import { OtherCashModal } from './OtherCashModal';
 
 const CRYPTO_GOLD_CLASSES = ['GOLD_TH', 'CRYPTO'];
 
@@ -129,13 +132,32 @@ export function CryptoGoldView() {
     error,
     refetch,
     addTransaction,
+    updateTransaction,
     deleteTransaction,
   } = useOtherAssets(CRYPTO_GOLD_CLASSES);
 
+  const {
+    accounts: cashAccounts,
+    totalCashThb,
+    cryptoCashThb,
+    goldCashThb,
+    loading: loadingCash,
+    error: cashError,
+    refetch: refetchCash,
+    addCashAccount,
+    updateCashAccount,
+    deleteCashAccount,
+  } = useOtherCash();
+
   const [assetFilter, setAssetFilter] = useState('ALL'); // 'ALL' | 'GOLD_TH' | 'CRYPTO'
   const [showTxModal, setShowTxModal] = useState(false);
+  const [editingTx, setEditingTx] = useState(null);
+  const [showCashModal, setShowCashModal] = useState(false);
+  const [editingCash, setEditingCash] = useState(null);
   const [submitting, setSubmitting] = useState(false);
+  const [submittingCash, setSubmittingCash] = useState(false);
   const [confirmDeleteTx, setConfirmDeleteTx] = useState(null);
+  const [confirmDeleteCash, setConfirmDeleteCash] = useState(null);
   const [deleting, setDeleting] = useState(false);
   const [toastMsg, setToastMsg] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -198,14 +220,61 @@ export function CryptoGoldView() {
     };
   }, [filteredHoldings]);
 
-  const handleAddTransaction = async (payload) => {
+  const filteredCashAccounts = useMemo(() => {
+    if (assetFilter === 'ALL') return cashAccounts;
+    return cashAccounts.filter((acc) => acc.asset_group === assetFilter);
+  }, [cashAccounts, assetFilter]);
+
+  const handleRefreshAll = () => {
+    setActionError(null);
+    refetch();
+    refetchCash();
+  };
+
+  const handleSaveTransaction = async (payload, editId = null) => {
     setSubmitting(true);
     setActionError(null);
     try {
-      await addTransaction(payload);
-      setToastMsg(`บันทึกรายการ ${payload.tx_type} ${payload.symbol} เรียบร้อยแล้ว`);
+      if (editId !== null && editId !== undefined) {
+        await updateTransaction(editId, payload);
+        setToastMsg(`แก้ไขรายการ ${payload.tx_type} ${payload.symbol} เรียบร้อยแล้ว`);
+      } else {
+        await addTransaction(payload);
+        setToastMsg(`บันทึกรายการ ${payload.tx_type} ${payload.symbol} เรียบร้อยแล้ว`);
+      }
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const handleSaveCashAccount = async (payload, editId = null) => {
+    setSubmittingCash(true);
+    setActionError(null);
+    try {
+      if (editId !== null && editId !== undefined) {
+        await updateCashAccount(editId, payload);
+        setToastMsg(`แก้ไขบัญชีเงินสด "${payload.account_name}" เรียบร้อยแล้ว`);
+      } else {
+        await addCashAccount(payload);
+        setToastMsg(`เพิ่มบัญชีเงินสด "${payload.account_name}" เรียบร้อยแล้ว`);
+      }
+    } finally {
+      setSubmittingCash(false);
+    }
+  };
+
+  const handleConfirmDeleteCash = async () => {
+    if (!confirmDeleteCash?.id) return;
+    setDeleting(true);
+    setActionError(null);
+    try {
+      await deleteCashAccount(confirmDeleteCash.id);
+      setToastMsg(`ลบบัญชีเงินสด "${confirmDeleteCash.account_name}" เรียบร้อยแล้ว`);
+      setConfirmDeleteCash(null);
+    } catch (err) {
+      setActionError(err?.message ?? 'ไม่สามารถลบบัญชีเงินสดได้ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setDeleting(false);
     }
   };
 
@@ -287,12 +356,14 @@ export function CryptoGoldView() {
           {/* Refresh */}
           <button
             type="button"
-            onClick={refetch}
-            disabled={loading}
+            onClick={handleRefreshAll}
+            disabled={loading || loadingCash}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${loading ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${
+                loading || loadingCash ? 'animate-spin' : ''
+              }`}
             />
             <span>รีเฟรชข้อมูล</span>
           </button>
@@ -300,7 +371,10 @@ export function CryptoGoldView() {
           {/* Add Transaction */}
           <button
             type="button"
-            onClick={() => setShowTxModal(true)}
+            onClick={() => {
+              setEditingTx(null);
+              setShowTxModal(true);
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
           >
             <Plus className="h-4 w-4" />
@@ -331,21 +405,18 @@ export function CryptoGoldView() {
       )}
 
       {/* Error Banner */}
-      {(error || actionError) && (
+      {(error || cashError || actionError) && (
         <div
           role="alert"
           className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{actionError || error}</span>
+            <span>{actionError || error || cashError}</span>
           </div>
           <button
             type="button"
-            onClick={() => {
-              setActionError(null);
-              refetch();
-            }}
+            onClick={handleRefreshAll}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-rose-500/50 dark:bg-slate-800 dark:text-rose-300"
           >
             <RefreshCw className="h-3.5 w-3.5" />
@@ -444,6 +515,138 @@ export function CryptoGoldView() {
             ผลตอบแทนตามตัวกรองที่เลือก
           </p>
         </div>
+      </section>
+
+      {/* Section: Cash Waiting to Invest (Crypto & Gold) */}
+      <section className="card-executive overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+                เงินสดรอลงทุน (Crypto &amp; ทองคำ)
+              </h3>
+              <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2.5 py-0.5 text-xs font-bold text-cyan-700 tabular-nums dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300">
+                รวม {formatThbAmount(totalCashThb)}
+              </span>
+            </div>
+            <p className="mt-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+              Crypto: {formatThbAmount(cryptoCashThb)} • ทองคำไทย: {formatThbAmount(goldCashThb)}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditingCash(null);
+              setShowCashModal(true);
+            }}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs md:text-sm font-semibold text-cyan-700 shadow-xs transition-colors hover:border-cyan-600 hover:bg-cyan-600 hover:text-white dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500 dark:hover:text-white"
+          >
+            <Plus className="h-4 w-4" />
+            <span>เพิ่มบัญชีเงินสด</span>
+          </button>
+        </div>
+
+        {loadingCash && filteredCashAccounts.length === 0 ? (
+          <div className="flex items-center justify-center gap-2 px-5 py-8 text-sm text-slate-500 dark:text-slate-400">
+            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+            <span>กำลังโหลดข้อมูลบัญชีเงินสด...</span>
+          </div>
+        ) : filteredCashAccounts.length === 0 ? (
+          <div className="px-5 py-8 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            ยังไม่มีบัญชีเงินสดรอลงทุนในหมวดนี้ กดปุ่ม &quot;+ เพิ่มบัญชีเงินสด&quot; เพื่อเริ่มต้นบันทึก
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[760px] border-collapse text-left text-xs md:text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                  <th className="px-5 py-3">ชื่อบัญชี</th>
+                  <th className="px-4 py-3">พอร์ต</th>
+                  <th className="px-4 py-3 text-right">ยอดคงเหลือ</th>
+                  <th className="px-4 py-3 text-right">ยอดเทียบเท่า (THB)</th>
+                  <th className="px-4 py-3">หมายเหตุ</th>
+                  <th className="px-5 py-3 text-right">จัดการ</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                {filteredCashAccounts.map((acc) => {
+                  const groupBadge = getAssetClassBadge(acc.asset_group);
+                  const isUsdtAcc = acc.currency === 'USDT';
+                  const fxLabel = isUsdtAcc ? formatFxRate(acc.fx_rate_thb) : null;
+
+                  return (
+                    <tr
+                      key={acc.id}
+                      className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                    >
+                      <td className="px-5 py-3.5">
+                        <div className="font-display font-bold text-slate-900 dark:text-slate-50">
+                          {acc.account_name}
+                        </div>
+                        {acc.updated_at && (
+                          <div className="text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                            อัปเดต {formatDateTimeTH(acc.updated_at)}
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span
+                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${groupBadge.className}`}
+                        >
+                          {groupBadge.label}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right tabular-nums">
+                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                          {isUsdtAcc
+                            ? `${formatNumber(acc.balance, 2)} USDT`
+                            : formatThbAmount(acc.balance)}
+                        </div>
+                        {fxLabel && (
+                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            เรท {fxLabel} THB/USDT
+                          </div>
+                        )}
+                      </td>
+                      <td className="px-4 py-3.5 text-right font-bold text-cyan-700 tabular-nums dark:text-cyan-400">
+                        {formatThbAmount(acc.balance_thb)}
+                      </td>
+                      <td className="max-w-[200px] truncate px-4 py-3.5 text-xs text-slate-600 dark:text-slate-400">
+                        {acc.note || '—'}
+                      </td>
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingCash(acc);
+                              setShowCashModal(true);
+                            }}
+                            aria-label={`แก้ไขบัญชี ${acc.account_name}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>แก้ไข</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteCash(acc)}
+                            aria-label={`ลบบัญชี ${acc.account_name}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>ลบ</span>
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
       </section>
 
       {/* Table 1: Current Holdings */}
@@ -669,16 +872,30 @@ export function CryptoGoldView() {
                       <td className="max-w-[200px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
                         {tx.note || '—'}
                       </td>
-                      <td className="px-5 py-3 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDeleteTx(tx)}
-                          aria-label={`ลบรายการ ${tx.symbol}`}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>ลบ</span>
-                        </button>
+                      <td className="whitespace-nowrap px-5 py-3 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingTx(tx);
+                              setShowTxModal(true);
+                            }}
+                            aria-label={`แก้ไขรายการ ${tx.symbol}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>แก้ไข</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteTx(tx)}
+                            aria-label={`ลบรายการ ${tx.symbol}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>ลบ</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   );
@@ -689,15 +906,96 @@ export function CryptoGoldView() {
         )}
       </section>
 
-      {/* Add Transaction Modal */}
+      {/* Add / Edit Transaction Modal */}
       <OtherAssetTxModal
         isOpen={showTxModal}
-        onClose={() => setShowTxModal(false)}
+        onClose={() => {
+          setShowTxModal(false);
+          setEditingTx(null);
+        }}
         assets={assets}
         defaultUsdtRate={defaultUsdtRate}
-        onSubmit={handleAddTransaction}
+        initialData={editingTx}
+        onSubmit={handleSaveTransaction}
         submitting={submitting}
       />
+
+      {/* Add / Edit Other Cash Account Modal */}
+      <OtherCashModal
+        isOpen={showCashModal}
+        onClose={() => {
+          setShowCashModal(false);
+          setEditingCash(null);
+        }}
+        initialData={editingCash}
+        defaultUsdtRate={defaultUsdtRate}
+        onSubmit={handleSaveCashAccount}
+        submitting={submittingCash}
+      />
+
+      {/* Delete Cash Account Confirmation Modal */}
+      {confirmDeleteCash && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="confirm-delete-other-cash-title"
+          onClick={() => {
+            if (!deleting) setConfirmDeleteCash(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+          >
+            <h3
+              id="confirm-delete-other-cash-title"
+              className="font-display text-base font-bold text-slate-900 dark:text-slate-50"
+            >
+              ยืนยันการลบบัญชีเงินสด
+            </h3>
+            <p className="mt-2 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+              คุณต้องการลบบัญชีเงินสด{' '}
+              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                {confirmDeleteCash.account_name}
+              </span>{' '}
+              ยอดเทียบเท่า{' '}
+              <span className="font-semibold tabular-nums">
+                {formatThbAmount(confirmDeleteCash.balance_thb)}
+              </span>{' '}
+              ใช่หรือไม่?
+            </p>
+            <div className="mt-5 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setConfirmDeleteCash(null)}
+                className="cursor-pointer rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDeleteCash}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#F43F5E] px-3.5 py-2 text-xs md:text-sm font-semibold text-white hover:bg-[#E11D48] disabled:opacity-60 dark:bg-rose-500 dark:hover:bg-rose-400"
+              >
+                {deleting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>กำลังลบ...</span>
+                  </>
+                ) : (
+                  <>
+                    <Trash2 className="h-4 w-4" />
+                    <span>ยืนยันการลบ</span>
+                  </>
+                )}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* Delete Confirmation Modal */}
       {confirmDeleteTx && (

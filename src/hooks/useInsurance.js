@@ -131,6 +131,27 @@ export function useInsurance() {
     [fetchAll]
   );
 
+  const updatePolicy = useCallback(
+    async (id, payload) => {
+      if (!supabase) {
+        throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      }
+      if (id === null || id === undefined) {
+        throw new Error('ไม่พบรหัสกรมธรรม์ที่ต้องการแก้ไข');
+      }
+      const { id: _ignoredId, paidTotalThb: _ignoredPaid, created_at: _ignoredCreated, ...safePayload } =
+        payload ?? {};
+      const { error: updateError } = await supabase
+        .from('insurance_policies')
+        .update(safePayload)
+        .eq('id', id);
+
+      if (updateError) throw updateError;
+      await fetchAll();
+    },
+    [fetchAll]
+  );
+
   const deletePolicy = useCallback(
     async (id) => {
       if (!supabase) {
@@ -165,6 +186,32 @@ export function useInsurance() {
     [fetchAll]
   );
 
+  const updatePayment = useCallback(
+    async (id, payload) => {
+      if (!supabase) {
+        throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      }
+      if (id === null || id === undefined) {
+        throw new Error('ไม่พบรหัสรายการจ่ายเบี้ยที่ต้องการแก้ไข');
+      }
+      const {
+        id: _ignoredId,
+        policy_name: _ignoredName,
+        insurer: _ignoredInsurer,
+        created_at: _ignoredCreated,
+        ...safePayload
+      } = payload ?? {};
+      const { error: updateError } = await supabase
+        .from('insurance_payments')
+        .update(safePayload)
+        .eq('id', id);
+
+      if (updateError) throw updateError;
+      await fetchAll();
+    },
+    [fetchAll]
+  );
+
   const deletePayment = useCallback(
     async (id) => {
       if (!supabase) {
@@ -192,8 +239,10 @@ export function useInsurance() {
     error,
     refetch: fetchAll,
     addPolicy,
+    updatePolicy,
     deletePolicy,
     addPayment,
+    updatePayment,
     deletePayment,
   };
 }

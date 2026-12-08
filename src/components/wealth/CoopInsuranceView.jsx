@@ -6,10 +6,12 @@ import {
   Coins,
   FileCheck2,
   Loader2,
+  Pencil,
   Plus,
   ReceiptText,
   RefreshCw,
   RotateCcw,
+  Save,
   Shield,
   ShieldCheck,
   Trash2,
@@ -54,7 +56,14 @@ function parseInputNum(raw) {
   return Number.isFinite(num) ? num : null;
 }
 
-function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
+function CoopShareTxModal({
+  isOpen,
+  onClose,
+  initialData = null,
+  onSubmit,
+  submitting = false,
+}) {
+  const isEditMode = Boolean(initialData?.id);
   const [txDate, setTxDate] = useState(getTodayBangkokDate);
   const [txType, setTxType] = useState('BUY'); // 'BUY' | 'SELL'
   const [quantity, setQuantity] = useState('');
@@ -67,10 +76,39 @@ function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
-    setTxDate(getTodayBangkokDate());
-    setPricePerUnit(String(DEFAULT_COOP_PAR_THB));
-    setIsTotalManual(false);
-  }, [isOpen]);
+
+    if (initialData?.id) {
+      setTxDate(String(initialData?.tx_date ?? '').slice(0, 10) || getTodayBangkokDate());
+      setTxType(
+        String(initialData?.tx_type ?? 'BUY').trim().toUpperCase() === 'SELL' ? 'SELL' : 'BUY'
+      );
+      setQuantity(
+        initialData?.quantity !== null && initialData?.quantity !== undefined
+          ? String(initialData.quantity)
+          : ''
+      );
+      setPricePerUnit(
+        initialData?.price_per_unit !== null && initialData?.price_per_unit !== undefined
+          ? String(initialData.price_per_unit)
+          : String(DEFAULT_COOP_PAR_THB)
+      );
+      setTotalAmountThb(
+        initialData?.total_amount_thb !== null && initialData?.total_amount_thb !== undefined
+          ? String(initialData.total_amount_thb)
+          : ''
+      );
+      setIsTotalManual(true);
+      setNote(String(initialData?.note ?? '').trim());
+    } else {
+      setTxDate(getTodayBangkokDate());
+      setTxType('BUY');
+      setQuantity('');
+      setPricePerUnit(String(DEFAULT_COOP_PAR_THB));
+      setTotalAmountThb('');
+      setIsTotalManual(false);
+      setNote('');
+    }
+  }, [isOpen, initialData]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -142,12 +180,14 @@ function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
     };
 
     try {
-      await onSubmit?.(payload);
-      setQuantity('');
-      setPricePerUnit(String(DEFAULT_COOP_PAR_THB));
-      setTotalAmountThb('');
-      setIsTotalManual(false);
-      setNote('');
+      await onSubmit?.(payload, initialData?.id ?? null);
+      if (!isEditMode) {
+        setQuantity('');
+        setPricePerUnit(String(DEFAULT_COOP_PAR_THB));
+        setTotalAmountThb('');
+        setIsTotalManual(false);
+        setNote('');
+      }
       onClose?.();
     } catch (err) {
       setFormError(err?.message ?? 'ไม่สามารถบันทึกรายการหุ้นสหกรณ์ได้ กรุณาลองใหม่อีกครั้ง');
@@ -171,14 +211,14 @@ function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-400">
-              <Building2 className="h-4 w-4" />
+              {isEditMode ? <Pencil className="h-4 w-4" /> : <Building2 className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="coop-tx-modal-title"
                 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
               >
-                บันทึกซื้อ/ส่งค่าหุ้นสหกรณ์
+                {isEditMode ? 'แก้ไขรายการหุ้นสหกรณ์' : 'บันทึกซื้อ/ส่งค่าหุ้นสหกรณ์'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 บันทึกลงตาราง other_transactions (COOP_SHARES)
@@ -281,7 +321,10 @@ function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
                   required
                   disabled={submitting}
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setQuantity(e.target.value);
+                  }}
                   placeholder="เช่น 500"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
@@ -302,7 +345,10 @@ function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
                   required
                   disabled={submitting}
                   value={pricePerUnit}
-                  onChange={(e) => setPricePerUnit(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setPricePerUnit(e.target.value);
+                  }}
                   placeholder="10"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
@@ -403,6 +449,11 @@ function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>กำลังบันทึก...</span>
                 </>
+              ) : isEditMode ? (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>บันทึกการแก้ไข</span>
+                </>
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
@@ -417,7 +468,14 @@ function CoopShareTxModal({ isOpen, onClose, onSubmit, submitting = false }) {
   );
 }
 
-function AddPolicyModal({ isOpen, onClose, onSubmit, submitting = false }) {
+function AddPolicyModal({
+  isOpen,
+  onClose,
+  initialData = null,
+  onSubmit,
+  submitting = false,
+}) {
+  const isEditMode = Boolean(initialData?.id);
   const [policyName, setPolicyName] = useState('');
   const [insurer, setInsurer] = useState('');
   const [sumAssured, setSumAssured] = useState('');
@@ -429,7 +487,35 @@ function AddPolicyModal({ isOpen, onClose, onSubmit, submitting = false }) {
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
-  }, [isOpen]);
+
+    if (initialData?.id) {
+      setPolicyName(String(initialData?.policy_name ?? '').trim());
+      setInsurer(String(initialData?.insurer ?? '').trim());
+      setSumAssured(
+        initialData?.sum_assured !== null && initialData?.sum_assured !== undefined
+          ? String(initialData.sum_assured)
+          : ''
+      );
+      setAnnualPremium(
+        initialData?.annual_premium !== null && initialData?.annual_premium !== undefined
+          ? String(initialData.annual_premium)
+          : ''
+      );
+      setMaturityYear(
+        initialData?.maturity_year !== null && initialData?.maturity_year !== undefined
+          ? String(initialData.maturity_year)
+          : ''
+      );
+      setNote(String(initialData?.note ?? '').trim());
+    } else {
+      setPolicyName('');
+      setInsurer('');
+      setSumAssured('');
+      setAnnualPremium('');
+      setMaturityYear('');
+      setNote('');
+    }
+  }, [isOpen, initialData]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -487,13 +573,15 @@ function AddPolicyModal({ isOpen, onClose, onSubmit, submitting = false }) {
     };
 
     try {
-      await onSubmit?.(payload);
-      setPolicyName('');
-      setInsurer('');
-      setSumAssured('');
-      setAnnualPremium('');
-      setMaturityYear('');
-      setNote('');
+      await onSubmit?.(payload, initialData?.id ?? null);
+      if (!isEditMode) {
+        setPolicyName('');
+        setInsurer('');
+        setSumAssured('');
+        setAnnualPremium('');
+        setMaturityYear('');
+        setNote('');
+      }
       onClose?.();
     } catch (err) {
       setFormError(err?.message ?? 'ไม่สามารถเพิ่มกรมธรรม์ได้ กรุณาลองใหม่อีกครั้ง');
@@ -517,14 +605,14 @@ function AddPolicyModal({ isOpen, onClose, onSubmit, submitting = false }) {
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-pink-200 bg-pink-50 text-pink-600 dark:border-pink-500/40 dark:bg-pink-500/15 dark:text-pink-400">
-              <Shield className="h-4 w-4" />
+              {isEditMode ? <Pencil className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="add-policy-modal-title"
                 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
               >
-                เพิ่มกรมธรรม์ประกันชีวิต
+                {isEditMode ? 'แก้ไขกรมธรรม์ประกันชีวิต' : 'เพิ่มกรมธรรม์ประกันชีวิต'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 บันทึกรายละเอียดกรมธรรม์ลงตาราง insurance_policies
@@ -699,6 +787,11 @@ function AddPolicyModal({ isOpen, onClose, onSubmit, submitting = false }) {
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>กำลังบันทึก...</span>
                 </>
+              ) : isEditMode ? (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>บันทึกการแก้ไข</span>
+                </>
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
@@ -713,7 +806,15 @@ function AddPolicyModal({ isOpen, onClose, onSubmit, submitting = false }) {
   );
 }
 
-function AddPaymentModal({ isOpen, onClose, policies = [], onSubmit, submitting = false }) {
+function AddPaymentModal({
+  isOpen,
+  onClose,
+  policies = [],
+  initialData = null,
+  onSubmit,
+  submitting = false,
+}) {
+  const isEditMode = Boolean(initialData?.id);
   const initialDate = getTodayBangkokDate();
   const [policyId, setPolicyId] = useState('');
   const [paymentDate, setPaymentDate] = useState(initialDate);
@@ -726,21 +827,46 @@ function AddPaymentModal({ isOpen, onClose, policies = [], onSubmit, submitting 
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
+
+    if (initialData?.id) {
+      const initDate =
+        String(initialData?.payment_date ?? '').slice(0, 10) || getTodayBangkokDate();
+      const initTaxYr =
+        initialData?.tax_year !== null && initialData?.tax_year !== undefined
+          ? String(initialData.tax_year)
+          : String(getYearFromDateString(initDate));
+
+      setPolicyId(
+        initialData?.policy_id !== null && initialData?.policy_id !== undefined
+          ? String(initialData.policy_id)
+          : ''
+      );
+      setPaymentDate(initDate);
+      setAmountThb(
+        initialData?.amount_thb !== null && initialData?.amount_thb !== undefined
+          ? String(initialData.amount_thb)
+          : ''
+      );
+      setTaxYear(initTaxYr);
+      setIsTaxDeductible(initialData?.is_tax_deductible !== false);
+      setNote(String(initialData?.note ?? '').trim());
+      return;
+    }
+
     const today = getTodayBangkokDate();
     setPaymentDate(today);
     setTaxYear(String(getYearFromDateString(today)));
     setIsTaxDeductible(true);
+    setNote('');
     if (Array.isArray(policies) && policies.length > 0) {
-      const existing = policies.find((p) => String(p.id) === String(policyId));
-      const target = existing ?? policies[0];
+      const target = policies[0];
       setPolicyId(String(target.id));
-      if (!amountThb && target.annual_premium > 0) {
-        setAmountThb(String(target.annual_premium));
-      }
+      setAmountThb(target.annual_premium > 0 ? String(target.annual_premium) : '');
     } else {
       setPolicyId('');
+      setAmountThb('');
     }
-  }, [isOpen, policies]);
+  }, [isOpen, policies, initialData]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -813,9 +939,11 @@ function AddPaymentModal({ isOpen, onClose, policies = [], onSubmit, submitting 
     };
 
     try {
-      await onSubmit?.(payload);
-      setAmountThb('');
-      setNote('');
+      await onSubmit?.(payload, initialData?.id ?? null);
+      if (!isEditMode) {
+        setAmountThb('');
+        setNote('');
+      }
       onClose?.();
     } catch (err) {
       setFormError(err?.message ?? 'ไม่สามารถบันทึกการจ่ายเบี้ยประกันได้ กรุณาลองใหม่อีกครั้ง');
@@ -839,14 +967,14 @@ function AddPaymentModal({ isOpen, onClose, policies = [], onSubmit, submitting 
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-600 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-400">
-              <ReceiptText className="h-4 w-4" />
+              {isEditMode ? <Pencil className="h-4 w-4" /> : <ReceiptText className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="add-payment-modal-title"
                 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
               >
-                บันทึกจ่ายเบี้ยประกันชีวิต
+                {isEditMode ? 'แก้ไขประวัติจ่ายเบี้ยประกันชีวิต' : 'บันทึกจ่ายเบี้ยประกันชีวิต'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 บันทึกลงตาราง insurance_payments พร้อมระบุปีภาษีลดหย่อน
@@ -1023,6 +1151,11 @@ function AddPaymentModal({ isOpen, onClose, policies = [], onSubmit, submitting 
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>กำลังบันทึก...</span>
                 </>
+              ) : isEditMode ? (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>บันทึกการแก้ไข</span>
+                </>
               ) : (
                 <>
                   <Plus className="h-4 w-4" />
@@ -1045,6 +1178,7 @@ export function CoopInsuranceView() {
     error: coopError,
     refetch: refetchCoop,
     addTransaction: addCoopTransaction,
+    updateTransaction: updateCoopTransaction,
     deleteTransaction: deleteCoopTransaction,
   } = useOtherAssets(COOP_ASSET_CLASSES);
 
@@ -1056,14 +1190,19 @@ export function CoopInsuranceView() {
     error: insuranceError,
     refetch: refetchInsurance,
     addPolicy,
+    updatePolicy,
     deletePolicy,
     addPayment,
+    updatePayment,
     deletePayment,
   } = useInsurance();
 
   const [showCoopModal, setShowCoopModal] = useState(false);
+  const [editingCoopTx, setEditingCoopTx] = useState(null);
   const [showPolicyModal, setShowPolicyModal] = useState(false);
+  const [editingPolicy, setEditingPolicy] = useState(null);
   const [showPaymentModal, setShowPaymentModal] = useState(false);
+  const [editingPayment, setEditingPayment] = useState(null);
   const [submittingCoop, setSubmittingCoop] = useState(false);
   const [submittingPolicy, setSubmittingPolicy] = useState(false);
   const [submittingPayment, setSubmittingPayment] = useState(false);
@@ -1102,38 +1241,57 @@ export function CoopInsuranceView() {
     refetchInsurance();
   };
 
-  const handleAddCoopTx = async (payload) => {
+  const handleSaveCoopTx = async (payload, editId = null) => {
     setSubmittingCoop(true);
     setActionError(null);
     try {
-      await addCoopTransaction(payload);
-      setToastMsg(
-        `บันทึกรายการ ${payload.tx_type} หุ้นสหกรณ์จำนวน ${formatNumber(payload.quantity, 0)} หุ้น เรียบร้อยแล้ว`
-      );
+      if (editId !== null && editId !== undefined) {
+        await updateCoopTransaction(editId, payload);
+        setToastMsg(
+          `แก้ไขรายการ ${payload.tx_type} หุ้นสหกรณ์จำนวน ${formatNumber(payload.quantity, 0)} หุ้น เรียบร้อยแล้ว`
+        );
+      } else {
+        await addCoopTransaction(payload);
+        setToastMsg(
+          `บันทึกรายการ ${payload.tx_type} หุ้นสหกรณ์จำนวน ${formatNumber(payload.quantity, 0)} หุ้น เรียบร้อยแล้ว`
+        );
+      }
     } finally {
       setSubmittingCoop(false);
     }
   };
 
-  const handleAddPolicy = async (payload) => {
+  const handleSavePolicy = async (payload, editId = null) => {
     setSubmittingPolicy(true);
     setActionError(null);
     try {
-      await addPolicy(payload);
-      setToastMsg(`เพิ่มกรมธรรม์ "${payload.policy_name}" เรียบร้อยแล้ว`);
+      if (editId !== null && editId !== undefined) {
+        await updatePolicy(editId, payload);
+        setToastMsg(`แก้ไขกรมธรรม์ "${payload.policy_name}" เรียบร้อยแล้ว`);
+      } else {
+        await addPolicy(payload);
+        setToastMsg(`เพิ่มกรมธรรม์ "${payload.policy_name}" เรียบร้อยแล้ว`);
+      }
     } finally {
       setSubmittingPolicy(false);
     }
   };
 
-  const handleAddPayment = async (payload) => {
+  const handleSavePayment = async (payload, editId = null) => {
     setSubmittingPayment(true);
     setActionError(null);
     try {
-      await addPayment(payload);
-      setToastMsg(
-        `บันทึกจ่ายเบี้ยประกันยอด ${formatThbAmount(payload.amount_thb)} เรียบร้อยแล้ว`
-      );
+      if (editId !== null && editId !== undefined) {
+        await updatePayment(editId, payload);
+        setToastMsg(
+          `แก้ไขประวัติจ่ายเบี้ยประกันยอด ${formatThbAmount(payload.amount_thb)} เรียบร้อยแล้ว`
+        );
+      } else {
+        await addPayment(payload);
+        setToastMsg(
+          `บันทึกจ่ายเบี้ยประกันยอด ${formatThbAmount(payload.amount_thb)} เรียบร้อยแล้ว`
+        );
+      }
     } finally {
       setSubmittingPayment(false);
     }
@@ -1249,7 +1407,10 @@ export function CoopInsuranceView() {
           </h3>
           <button
             type="button"
-            onClick={() => setShowCoopModal(true)}
+            onClick={() => {
+              setEditingCoopTx(null);
+              setShowCoopModal(true);
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
           >
             <Plus className="h-4 w-4" />
@@ -1386,15 +1547,29 @@ export function CoopInsuranceView() {
                         <td className="max-w-[220px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
                           {tx.note || '—'}
                         </td>
-                        <td className="px-5 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete({ kind: 'coop', item: tx })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>ลบ</span>
-                          </button>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingCoopTx(tx);
+                                setShowCoopModal(true);
+                              }}
+                              aria-label="แก้ไขรายการหุ้นสหกรณ์"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              <span>แก้ไข</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete({ kind: 'coop', item: tx })}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>ลบ</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1415,7 +1590,10 @@ export function CoopInsuranceView() {
           <div className="flex flex-wrap items-center gap-2.5">
             <button
               type="button"
-              onClick={() => setShowPolicyModal(true)}
+              onClick={() => {
+                setEditingPolicy(null);
+                setShowPolicyModal(true);
+              }}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-pink-200 bg-pink-50 px-3.5 py-2 text-xs md:text-sm font-semibold text-pink-700 shadow-xs transition-colors hover:border-pink-500 hover:bg-pink-600 hover:text-white dark:border-pink-500/40 dark:bg-pink-500/15 dark:text-pink-300 dark:hover:bg-pink-500 dark:hover:text-white"
             >
               <Plus className="h-4 w-4" />
@@ -1423,7 +1601,10 @@ export function CoopInsuranceView() {
             </button>
             <button
               type="button"
-              onClick={() => setShowPaymentModal(true)}
+              onClick={() => {
+                setEditingPayment(null);
+                setShowPaymentModal(true);
+              }}
               className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
             >
               <Plus className="h-4 w-4" />
@@ -1554,15 +1735,29 @@ export function CoopInsuranceView() {
                       <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
                         {pol.maturity_year !== null ? pol.maturity_year : '—'}
                       </td>
-                      <td className="px-5 py-3.5 text-right">
-                        <button
-                          type="button"
-                          onClick={() => setConfirmDelete({ kind: 'policy', item: pol })}
-                          className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" />
-                          <span>ลบ</span>
-                        </button>
+                      <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEditingPolicy(pol);
+                              setShowPolicyModal(true);
+                            }}
+                            aria-label={`แก้ไขกรมธรรม์ ${pol.policy_name}`}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                            <span>แก้ไข</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDelete({ kind: 'policy', item: pol })}
+                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                            <span>ลบ</span>
+                          </button>
+                        </div>
                       </td>
                     </tr>
                   ))}
@@ -1637,15 +1832,29 @@ export function CoopInsuranceView() {
                         <td className="max-w-[200px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
                           {pay.note || '—'}
                         </td>
-                        <td className="px-5 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete({ kind: 'payment', item: pay })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>ลบ</span>
-                          </button>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPayment(pay);
+                                setShowPaymentModal(true);
+                              }}
+                              aria-label={`แก้ไขประวัติจ่ายเบี้ย ${pay.policy_name}`}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              <span>แก้ไข</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete({ kind: 'payment', item: pay })}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>ลบ</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1660,23 +1869,35 @@ export function CoopInsuranceView() {
       {/* Modals */}
       <CoopShareTxModal
         isOpen={showCoopModal}
-        onClose={() => setShowCoopModal(false)}
-        onSubmit={handleAddCoopTx}
+        onClose={() => {
+          setShowCoopModal(false);
+          setEditingCoopTx(null);
+        }}
+        initialData={editingCoopTx}
+        onSubmit={handleSaveCoopTx}
         submitting={submittingCoop}
       />
 
       <AddPolicyModal
         isOpen={showPolicyModal}
-        onClose={() => setShowPolicyModal(false)}
-        onSubmit={handleAddPolicy}
+        onClose={() => {
+          setShowPolicyModal(false);
+          setEditingPolicy(null);
+        }}
+        initialData={editingPolicy}
+        onSubmit={handleSavePolicy}
         submitting={submittingPolicy}
       />
 
       <AddPaymentModal
         isOpen={showPaymentModal}
-        onClose={() => setShowPaymentModal(false)}
+        onClose={() => {
+          setShowPaymentModal(false);
+          setEditingPayment(null);
+        }}
         policies={policies}
-        onSubmit={handleAddPayment}
+        initialData={editingPayment}
+        onSubmit={handleSavePayment}
         submitting={submittingPayment}
       />
 

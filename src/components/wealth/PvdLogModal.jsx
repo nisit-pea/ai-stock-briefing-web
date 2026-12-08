@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Landmark, Loader2, Plus, X } from 'lucide-react';
+import { AlertCircle, Landmark, Loader2, Pencil, Plus, Save, X } from 'lucide-react';
 import { formatSignedThbAmount, formatThbAmount } from '../../utils/portfolioCalculations';
 
 function getTodayBangkokDate() {
@@ -27,7 +27,14 @@ function parseInputNum(raw) {
   return Number.isFinite(num) ? num : null;
 }
 
-export function PvdLogModal({ isOpen, onClose, onSubmit, submitting = false }) {
+export function PvdLogModal({
+  isOpen,
+  onClose,
+  initialData = null,
+  onSubmit,
+  submitting = false,
+}) {
+  const isEditMode = Boolean(initialData?.id);
   const [recordDate, setRecordDate] = useState(getTodayBangkokDate);
   const [investmentPlan, setInvestmentPlan] = useState('');
   const [employeeContrib, setEmployeeContrib] = useState('');
@@ -40,8 +47,41 @@ export function PvdLogModal({ isOpen, onClose, onSubmit, submitting = false }) {
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
-    setRecordDate(getTodayBangkokDate());
-  }, [isOpen]);
+
+    if (initialData?.id) {
+      setRecordDate(String(initialData?.record_date ?? '').slice(0, 10) || getTodayBangkokDate());
+      setInvestmentPlan(String(initialData?.investment_plan ?? '').trim());
+      setEmployeeContrib(
+        initialData?.employee_contrib !== null && initialData?.employee_contrib !== undefined
+          ? String(initialData.employee_contrib)
+          : ''
+      );
+      setEmployerContrib(
+        initialData?.employer_contrib !== null && initialData?.employer_contrib !== undefined
+          ? String(initialData.employer_contrib)
+          : ''
+      );
+      setEmployeeBenefit(
+        initialData?.employee_benefit !== null && initialData?.employee_benefit !== undefined
+          ? String(initialData.employee_benefit)
+          : '0'
+      );
+      setEmployerBenefit(
+        initialData?.employer_benefit !== null && initialData?.employer_benefit !== undefined
+          ? String(initialData.employer_benefit)
+          : '0'
+      );
+      setNote(String(initialData?.note ?? '').trim());
+    } else {
+      setRecordDate(getTodayBangkokDate());
+      setInvestmentPlan('');
+      setEmployeeContrib('');
+      setEmployerContrib('');
+      setEmployeeBenefit('0');
+      setEmployerBenefit('0');
+      setNote('');
+    }
+  }, [isOpen, initialData]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -114,12 +154,14 @@ export function PvdLogModal({ isOpen, onClose, onSubmit, submitting = false }) {
     };
 
     try {
-      await onSubmit?.(payload);
-      setEmployeeContrib('');
-      setEmployerContrib('');
-      setEmployeeBenefit('0');
-      setEmployerBenefit('0');
-      setNote('');
+      await onSubmit?.(payload, initialData?.id ?? null);
+      if (!isEditMode) {
+        setEmployeeContrib('');
+        setEmployerContrib('');
+        setEmployeeBenefit('0');
+        setEmployerBenefit('0');
+        setNote('');
+      }
       onClose?.();
     } catch (err) {
       setFormError(err?.message ?? 'ไม่สามารถบันทึกยอด PVD ได้ กรุณาลองใหม่อีกครั้ง');
@@ -144,14 +186,16 @@ export function PvdLogModal({ isOpen, onClose, onSubmit, submitting = false }) {
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-400">
-              <Landmark className="h-4 w-4" />
+              {isEditMode ? <Pencil className="h-4 w-4" /> : <Landmark className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="pvd-log-modal-title"
                 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
               >
-                อัปเดตยอดกองทุนสำรองเลี้ยงชีพ (PVD)
+                {isEditMode
+                  ? 'แก้ไขประวัติกองทุนสำรองเลี้ยงชีพ (PVD)'
+                  : 'อัปเดตยอดกองทุนสำรองเลี้ยงชีพ (PVD)'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 บันทึกหรืออัปเดตตามวันที่รายงานลงตาราง pvd_logs
@@ -391,6 +435,11 @@ export function PvdLogModal({ isOpen, onClose, onSubmit, submitting = false }) {
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>กำลังบันทึก...</span>
+                </>
+              ) : isEditMode ? (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>บันทึกการแก้ไข</span>
                 </>
               ) : (
                 <>

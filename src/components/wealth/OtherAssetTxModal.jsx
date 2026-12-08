@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Coins, Loader2, Plus, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, Coins, Loader2, Pencil, Plus, RotateCcw, Save, X } from 'lucide-react';
 import { formatThbAmount } from '../../utils/portfolioCalculations';
 
 function getTodayBangkokDate() {
@@ -46,9 +46,11 @@ export function OtherAssetTxModal({
   onClose,
   assets = [],
   defaultUsdtRate = null,
+  initialData = null,
   onSubmit,
   submitting = false,
 }) {
+  const isEditMode = Boolean(initialData?.id);
   const [txDate, setTxDate] = useState(getTodayBangkokDate);
   const [symbol, setSymbol] = useState('');
   const [txType, setTxType] = useState('BUY'); // 'BUY' | 'SELL'
@@ -70,28 +72,84 @@ export function OtherAssetTxModal({
     [assets, symbol]
   );
 
-  // Reset form errors and initialize defaults when modal opens
+  // Reset form errors and initialize defaults (or pre-fill initialData in edit mode) when modal opens
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
-    setTxDate(getTodayBangkokDate());
-    setIsTotalManual(false);
-    setFxRateThb(formatDefaultFxRate(defaultUsdtRate));
 
     const list = Array.isArray(assets) ? assets : [];
+
+    if (initialData?.id) {
+      const initSymbol = String(initialData?.symbol ?? '').trim().toUpperCase();
+      const matchedAsset =
+        list.find((a) => String(a?.symbol ?? '').trim().toUpperCase() === initSymbol) ?? null;
+      const initType =
+        String(initialData?.tx_type ?? 'BUY').trim().toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
+      const initExchange =
+        String(initialData?.exchange ?? '').trim().toLowerCase().includes('binance')
+          ? 'Binance'
+          : String(initialData?.exchange ?? '').trim().toLowerCase().includes('bitkub')
+            ? 'Bitkub'
+            : resolveDefaultCryptoExchange(matchedAsset);
+      const initFx =
+        parseInputNum(initialData?.fx_rate_thb) !== null &&
+        parseInputNum(initialData?.fx_rate_thb) > 0
+          ? String(initialData.fx_rate_thb)
+          : formatDefaultFxRate(defaultUsdtRate);
+
+      setTxDate(String(initialData?.tx_date ?? '').slice(0, 10) || getTodayBangkokDate());
+      setSymbol(initSymbol || matchedAsset?.symbol || '');
+      setTxType(initType);
+      setExchange(initExchange);
+      setFxRateThb(initFx);
+      setQuantity(
+        initialData?.quantity !== null && initialData?.quantity !== undefined
+          ? String(initialData.quantity)
+          : ''
+      );
+      setPricePerUnit(
+        initialData?.price_per_unit !== null && initialData?.price_per_unit !== undefined
+          ? String(initialData.price_per_unit)
+          : ''
+      );
+      setFee(
+        initialData?.fee !== null && initialData?.fee !== undefined
+          ? String(initialData.fee)
+          : '0'
+      );
+      setTotalAmountThb(
+        initialData?.total_amount_thb !== null && initialData?.total_amount_thb !== undefined
+          ? String(initialData.total_amount_thb)
+          : ''
+      );
+      setIsTotalManual(true);
+      setNote(String(initialData?.note ?? '').trim());
+      return;
+    }
+
+    setTxDate(getTodayBangkokDate());
+    setTxType('BUY');
+    setQuantity('');
+    setPricePerUnit('');
+    setFee('0');
+    setTotalAmountThb('');
+    setIsTotalManual(false);
+    setNote('');
+    setFxRateThb(formatDefaultFxRate(defaultUsdtRate));
+
     const currentAsset =
       list.find(
         (a) => String(a?.symbol ?? '').trim().toUpperCase() === symbol.trim().toUpperCase()
       ) ?? list[0] ?? null;
 
-    if (!symbol && currentAsset?.symbol) {
+    if (currentAsset?.symbol) {
       setSymbol(currentAsset.symbol);
     }
     if (String(currentAsset?.asset_class ?? '').trim().toUpperCase() === 'CRYPTO') {
       setExchange(resolveDefaultCryptoExchange(currentAsset));
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, initialData]);
 
   // If assets load after modal is already open, initialize default symbol & exchange once
   useEffect(() => {
@@ -249,13 +307,15 @@ export function OtherAssetTxModal({
     };
 
     try {
-      await onSubmit?.(payload);
-      setQuantity('');
-      setPricePerUnit('');
-      setFee('0');
-      setTotalAmountThb('');
-      setIsTotalManual(false);
-      setNote('');
+      await onSubmit?.(payload, initialData?.id ?? null);
+      if (!isEditMode) {
+        setQuantity('');
+        setPricePerUnit('');
+        setFee('0');
+        setTotalAmountThb('');
+        setIsTotalManual(false);
+        setNote('');
+      }
       onClose?.();
     } catch (err) {
       setFormError(err?.message ?? 'ไม่สามารถบันทึกรายการได้ กรุณาลองใหม่อีกครั้ง');
@@ -280,14 +340,14 @@ export function OtherAssetTxModal({
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
-              <Coins className="h-4 w-4" />
+              {isEditMode ? <Pencil className="h-4 w-4" /> : <Coins className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="other-asset-tx-modal-title"
                 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
               >
-                บันทึกซื้อ-ขายสินทรัพย์
+                {isEditMode ? 'แก้ไขรายการซื้อ-ขายสินทรัพย์' : 'บันทึกซื้อ-ขายสินทรัพย์'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 บันทึกรายการเข้าสู่ตาราง other_transactions ใน Supabase
@@ -457,7 +517,10 @@ export function OtherAssetTxModal({
                   required
                   disabled={submitting}
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setQuantity(e.target.value);
+                  }}
                   placeholder={
                     assetClass === 'CRYPTO'
                       ? 'เช่น 0.00525000'
@@ -484,7 +547,10 @@ export function OtherAssetTxModal({
                   required
                   disabled={submitting}
                   value={pricePerUnit}
-                  onChange={(e) => setPricePerUnit(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setPricePerUnit(e.target.value);
+                  }}
                   placeholder={
                     isBinanceCrypto
                       ? 'เช่น 95000'
@@ -514,7 +580,10 @@ export function OtherAssetTxModal({
                   required
                   disabled={submitting}
                   value={fxRateThb}
-                  onChange={(e) => setFxRateThb(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setFxRateThb(e.target.value);
+                  }}
                   placeholder="เช่น 34.00"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
@@ -541,7 +610,10 @@ export function OtherAssetTxModal({
                   required
                   disabled={submitting}
                   value={fee}
-                  onChange={(e) => setFee(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setFee(e.target.value);
+                  }}
                   placeholder="0"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
@@ -653,6 +725,11 @@ export function OtherAssetTxModal({
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>กำลังบันทึก...</span>
+                </>
+              ) : isEditMode ? (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>บันทึกการแก้ไข</span>
                 </>
               ) : (
                 <>

@@ -41,6 +41,12 @@ const ASSET_CLASS_META = {
     color: '#10B981',
     targetTab: 'stocks',
   },
+  CASH_OTHER: {
+    label: 'เงินสด (Crypto & ทองคำ)',
+    shortLabel: 'เงินสด (C&G)',
+    color: '#06B6D4',
+    targetTab: 'crypto_gold',
+  },
   GOLD_TH: {
     label: 'ทองคำไทย (Gold)',
     shortLabel: 'Gold TH',

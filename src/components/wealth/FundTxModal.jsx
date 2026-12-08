@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, ArrowLeftRight, Loader2, Plus, RotateCcw, X } from 'lucide-react';
+import { AlertCircle, ArrowLeftRight, Loader2, Pencil, Plus, RotateCcw, Save, X } from 'lucide-react';
 import { formatThbAmount } from '../../utils/portfolioCalculations';
 
 const FUND_TX_TYPES = [
@@ -55,7 +55,15 @@ function parseInputNum(raw) {
   return Number.isFinite(num) ? num : null;
 }
 
-export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting = false }) {
+export function FundTxModal({
+  isOpen,
+  onClose,
+  assets = [],
+  initialData = null,
+  onSubmit,
+  submitting = false,
+}) {
+  const isEditMode = Boolean(initialData?.id);
   const initialDate = getTodayBangkokDate();
   const [txDate, setTxDate] = useState(initialDate);
   const [symbol, setSymbol] = useState('');
@@ -78,20 +86,70 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
     [assets, symbol]
   );
 
-  // Ensure default date & symbol when opening
+  // Ensure default date & symbol (or pre-fill initialData in edit mode) when opening
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
+
+    if (initialData?.id) {
+      const initDate = String(initialData?.tx_date ?? '').slice(0, 10) || getTodayBangkokDate();
+      const initSymbol = String(initialData?.symbol ?? '').trim().toUpperCase();
+      const initType = String(initialData?.tx_type ?? 'BUY').trim().toUpperCase() || 'BUY';
+      const initTaxYr =
+        initialData?.tax_year !== null && initialData?.tax_year !== undefined
+          ? String(initialData.tax_year)
+          : String(getYearFromDateString(initDate));
+
+      setTxDate(initDate);
+      setSymbol(initSymbol);
+      setTxType(initType);
+      setQuantity(
+        initialData?.quantity !== null && initialData?.quantity !== undefined
+          ? String(initialData.quantity)
+          : ''
+      );
+      setPricePerUnit(
+        initialData?.price_per_unit !== null && initialData?.price_per_unit !== undefined
+          ? String(initialData.price_per_unit)
+          : ''
+      );
+      setFee(
+        initialData?.fee !== null && initialData?.fee !== undefined
+          ? String(initialData.fee)
+          : '0'
+      );
+      setTotalAmountThb(
+        initialData?.total_amount_thb !== null && initialData?.total_amount_thb !== undefined
+          ? String(initialData.total_amount_thb)
+          : ''
+      );
+      setIsTotalManual(true);
+      setTaxYear(initTaxYr);
+      setIsTaxDeductible(Boolean(initialData?.is_tax_deductible));
+      setNote(String(initialData?.note ?? '').trim());
+      return;
+    }
+
     const today = getTodayBangkokDate();
     setTxDate(today);
     setTaxYear(String(getYearFromDateString(today)));
+    setTxType('BUY');
+    setQuantity('');
+    setPricePerUnit('');
+    setFee('0');
+    setTotalAmountThb('');
     setIsTotalManual(false);
-    if (!symbol && Array.isArray(assets) && assets.length > 0) {
-      const first = assets[0];
-      setSymbol(first?.symbol ?? '');
-      setIsTaxDeductible(first?.asset_class === 'RMF' && txType === 'BUY');
+    setNote('');
+    if (Array.isArray(assets) && assets.length > 0) {
+      const matched =
+        assets.find(
+          (a) => String(a?.symbol ?? '').trim().toUpperCase() === symbol.trim().toUpperCase()
+        ) ?? assets[0];
+      setSymbol(matched?.symbol ?? '');
+      setIsTaxDeductible(matched?.asset_class === 'RMF');
     }
-  }, [isOpen, assets, symbol, txType]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen, initialData]);
 
   // Auto-update is_tax_deductible whenever selected asset_class or tx_type changes
   const handleSelectSymbol = (nextSymbol) => {
@@ -104,6 +162,7 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
 
   const handleSelectTxType = (nextType) => {
     setTxType(nextType);
+    setIsTotalManual(false);
     setIsTaxDeductible(selectedAsset?.asset_class === 'RMF' && nextType === 'BUY');
   };
 
@@ -221,13 +280,15 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
     };
 
     try {
-      await onSubmit?.(payload);
-      setQuantity('');
-      setPricePerUnit('');
-      setFee('0');
-      setTotalAmountThb('');
-      setIsTotalManual(false);
-      setNote('');
+      await onSubmit?.(payload, initialData?.id ?? null);
+      if (!isEditMode) {
+        setQuantity('');
+        setPricePerUnit('');
+        setFee('0');
+        setTotalAmountThb('');
+        setIsTotalManual(false);
+        setNote('');
+      }
       onClose?.();
     } catch (err) {
       setFormError(err?.message ?? 'ไม่สามารถบันทึกรายการกองทุนได้ กรุณาลองใหม่อีกครั้ง');
@@ -252,14 +313,14 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
             <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-600 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-400">
-              <ArrowLeftRight className="h-4 w-4" />
+              {isEditMode ? <Pencil className="h-4 w-4" /> : <ArrowLeftRight className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="fund-tx-modal-title"
                 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
               >
-                บันทึกรายการกองทุน RMF / LTF
+                {isEditMode ? 'แก้ไขรายการกองทุน RMF / LTF' : 'บันทึกรายการกองทุน RMF / LTF'}
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 รองรับซื้อ ขาย สับเปลี่ยนเข้า-ออก และการนับยอดลดหย่อนภาษีรายปี
@@ -405,7 +466,10 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
                   required
                   disabled={submitting}
                   value={quantity}
-                  onChange={(e) => setQuantity(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setQuantity(e.target.value);
+                  }}
                   placeholder="เช่น 125.4321"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
@@ -426,7 +490,10 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
                   required
                   disabled={submitting}
                   value={pricePerUnit}
-                  onChange={(e) => setPricePerUnit(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setPricePerUnit(e.target.value);
+                  }}
                   placeholder="เช่น 15.8425"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
@@ -450,7 +517,10 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
                   required
                   disabled={submitting}
                   value={fee}
-                  onChange={(e) => setFee(e.target.value)}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setFee(e.target.value);
+                  }}
                   placeholder="0"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
@@ -566,6 +636,11 @@ export function FundTxModal({ isOpen, onClose, assets = [], onSubmit, submitting
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
                   <span>กำลังบันทึก...</span>
+                </>
+              ) : isEditMode ? (
+                <>
+                  <Save className="h-4 w-4" />
+                  <span>บันทึกการแก้ไข</span>
                 </>
               ) : (
                 <>

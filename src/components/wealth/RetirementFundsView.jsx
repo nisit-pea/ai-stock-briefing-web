@@ -5,6 +5,7 @@ import {
   Coins,
   Landmark,
   Loader2,
+  Pencil,
   Percent,
   Plus,
   ReceiptText,
@@ -94,6 +95,7 @@ export function RetirementFundsView() {
     error: fundsError,
     refetch: refetchFunds,
     addTransaction: addFundTransaction,
+    updateTransaction: updateFundTransaction,
     deleteTransaction: deleteFundTransaction,
   } = useOtherAssets(RETIREMENT_FUND_CLASSES);
 
@@ -104,6 +106,7 @@ export function RetirementFundsView() {
     error: pvdError,
     refetch: refetchPvd,
     upsertPvdLog,
+    updatePvdLog,
     deletePvdLog,
   } = usePvdLogs();
 
@@ -116,7 +119,9 @@ export function RetirementFundsView() {
   const currentYear = new Date().getFullYear();
   const [selectedTaxYear, setSelectedTaxYear] = useState(currentYear);
   const [showFundModal, setShowFundModal] = useState(false);
+  const [editingFundTx, setEditingFundTx] = useState(null);
   const [showPvdModal, setShowPvdModal] = useState(false);
+  const [editingPvdLog, setEditingPvdLog] = useState(null);
   const [submittingFund, setSubmittingFund] = useState(false);
   const [submittingPvd, setSubmittingPvd] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null); // { kind: 'fund' | 'pvd', item }
@@ -216,23 +221,33 @@ export function RetirementFundsView() {
     refetchInsurance();
   };
 
-  const handleAddFundTx = async (payload) => {
+  const handleSaveFundTx = async (payload, editId = null) => {
     setSubmittingFund(true);
     setActionError(null);
     try {
-      await addFundTransaction(payload);
-      setToastMsg(`บันทึกรายการ ${payload.tx_type} ${payload.symbol} เรียบร้อยแล้ว`);
+      if (editId !== null && editId !== undefined) {
+        await updateFundTransaction(editId, payload);
+        setToastMsg(`แก้ไขรายการ ${payload.tx_type} ${payload.symbol} เรียบร้อยแล้ว`);
+      } else {
+        await addFundTransaction(payload);
+        setToastMsg(`บันทึกรายการ ${payload.tx_type} ${payload.symbol} เรียบร้อยแล้ว`);
+      }
     } finally {
       setSubmittingFund(false);
     }
   };
 
-  const handleUpsertPvd = async (payload) => {
+  const handleSavePvd = async (payload, editId = null) => {
     setSubmittingPvd(true);
     setActionError(null);
     try {
-      await upsertPvdLog(payload);
-      setToastMsg(`อัปเดตยอด PVD ประจำวันที่ ${formatDateTH(payload.record_date)} เรียบร้อยแล้ว`);
+      if (editId !== null && editId !== undefined) {
+        await updatePvdLog(editId, payload);
+        setToastMsg(`แก้ไขประวัติ PVD ประจำวันที่ ${formatDateTH(payload.record_date)} เรียบร้อยแล้ว`);
+      } else {
+        await upsertPvdLog(payload);
+        setToastMsg(`อัปเดตยอด PVD ประจำวันที่ ${formatDateTH(payload.record_date)} เรียบร้อยแล้ว`);
+      }
     } finally {
       setSubmittingPvd(false);
     }
@@ -309,7 +324,10 @@ export function RetirementFundsView() {
 
           <button
             type="button"
-            onClick={() => setShowFundModal(true)}
+            onClick={() => {
+              setEditingFundTx(null);
+              setShowFundModal(true);
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
           >
             <Plus className="h-4 w-4" />
@@ -318,7 +336,10 @@ export function RetirementFundsView() {
 
           <button
             type="button"
-            onClick={() => setShowPvdModal(true)}
+            onClick={() => {
+              setEditingPvdLog(null);
+              setShowPvdModal(true);
+            }}
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs md:text-sm font-semibold text-indigo-700 shadow-xs transition-colors hover:border-indigo-500 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500 dark:hover:text-white"
           >
             <Plus className="h-4 w-4" />
@@ -736,15 +757,29 @@ export function RetirementFundsView() {
                         <td className="max-w-[180px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
                           {tx.note || '—'}
                         </td>
-                        <td className="px-5 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete({ kind: 'fund', item: tx })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>ลบ</span>
-                          </button>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingFundTx(tx);
+                                setShowFundModal(true);
+                              }}
+                              aria-label={`แก้ไขรายการกองทุน ${tx.symbol}`}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              <span>แก้ไข</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete({ kind: 'fund', item: tx })}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>ลบ</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -902,15 +937,29 @@ export function RetirementFundsView() {
                         <td className="max-w-[180px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
                           {log.note || '—'}
                         </td>
-                        <td className="px-5 py-3 text-right">
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDelete({ kind: 'pvd', item: log })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>ลบ</span>
-                          </button>
+                        <td className="whitespace-nowrap px-5 py-3 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEditingPvdLog(log);
+                                setShowPvdModal(true);
+                              }}
+                              aria-label={`แก้ไขประวัติ PVD วันที่ ${log.record_date}`}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              <span>แก้ไข</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDelete({ kind: 'pvd', item: log })}
+                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                              <span>ลบ</span>
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -925,16 +974,24 @@ export function RetirementFundsView() {
       {/* Modals */}
       <FundTxModal
         isOpen={showFundModal}
-        onClose={() => setShowFundModal(false)}
+        onClose={() => {
+          setShowFundModal(false);
+          setEditingFundTx(null);
+        }}
         assets={fundAssets}
-        onSubmit={handleAddFundTx}
+        initialData={editingFundTx}
+        onSubmit={handleSaveFundTx}
         submitting={submittingFund}
       />
 
       <PvdLogModal
         isOpen={showPvdModal}
-        onClose={() => setShowPvdModal(false)}
-        onSubmit={handleUpsertPvd}
+        onClose={() => {
+          setShowPvdModal(false);
+          setEditingPvdLog(null);
+        }}
+        initialData={editingPvdLog}
+        onSubmit={handleSavePvd}
         submitting={submittingPvd}
       />
 

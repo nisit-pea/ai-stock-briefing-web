@@ -275,6 +275,26 @@ export function useOtherAssets(assetClasses = []) {
     [fetchAll]
   );
 
+  const updateTransaction = useCallback(
+    async (id, payload) => {
+      if (!supabase) {
+        throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      }
+      if (id === null || id === undefined) {
+        throw new Error('ไม่พบรหัสรายการที่ต้องการแก้ไข');
+      }
+      const { id: _ignoredId, ...safePayload } = payload ?? {};
+      const { error: updateError } = await supabase
+        .from('other_transactions')
+        .update(safePayload)
+        .eq('id', id);
+
+      if (updateError) throw updateError;
+      await fetchAll();
+    },
+    [fetchAll]
+  );
+
   const deleteTransaction = useCallback(
     async (id) => {
       if (!supabase) {
@@ -303,6 +323,7 @@ export function useOtherAssets(assetClasses = []) {
     error,
     refetch: fetchAll,
     addTransaction,
+    updateTransaction,
     deleteTransaction,
   };
 }

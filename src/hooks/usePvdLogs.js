@@ -83,6 +83,27 @@ export function usePvdLogs() {
     [fetchLogs]
   );
 
+  const updatePvdLog = useCallback(
+    async (id, payload) => {
+      if (!supabase) {
+        throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      }
+      if (id === null || id === undefined) {
+        throw new Error('ไม่พบรหัสรายการ PVD ที่ต้องการแก้ไข');
+      }
+      // Explicitly strip GENERATED ALWAYS column `total_value` before update
+      const { total_value: _ignoredTotal, id: _ignoredId, ...safePayload } = payload ?? {};
+      const { error: updateError } = await supabase
+        .from('pvd_logs')
+        .update(safePayload)
+        .eq('id', id);
+
+      if (updateError) throw updateError;
+      await fetchLogs();
+    },
+    [fetchLogs]
+  );
+
   const deletePvdLog = useCallback(
     async (id) => {
       if (!supabase) {
@@ -109,6 +130,7 @@ export function usePvdLogs() {
     error,
     refetch: fetchLogs,
     upsertPvdLog,
+    updatePvdLog,
     deletePvdLog,
   };
 }
