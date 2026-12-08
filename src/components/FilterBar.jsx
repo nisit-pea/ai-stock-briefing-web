@@ -6,6 +6,9 @@ export function FilterBar({
   onBriefingTypeChange,
   selectedMarket,
   onMarketChange,
+  selectedStatus = 'all',
+  onStatusChange,
+  statusCounts = null,
   searchQuery,
   onSearchChange,
   hideNoMajorNews,
@@ -17,11 +20,19 @@ export function FilterBar({
   onOpenUpdateCash,
   onOpenAddSymbol,
 }) {
+  const statusTabs = [
+    { key: 'all', label: 'ทั้งหมด', count: statusCounts?.all ?? totalCount },
+    { key: 'holding', label: 'Holding', count: statusCounts?.holding ?? 0 },
+    { key: 'watchlist', label: 'Watchlist', count: statusCounts?.watchlist ?? 0 },
+    { key: 'closed', label: 'Closed', count: statusCounts?.closed ?? 0 },
+  ];
+
   return (
     <section
       aria-label="ตัวกรองข้อมูลหุ้น"
-      className="card-executive flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between"
+      className="card-executive flex flex-col gap-3 p-4"
     >
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
       {/* Left: Briefing Type + Market Filter */}
       <div className="flex flex-wrap items-center gap-3">
         {/* Briefing Type Segmented Control */}
@@ -162,6 +173,53 @@ export function FilterBar({
           แสดง {filteredCount} / {totalCount} ตัว
         </span>
       </div>
+      </div>
+
+      {/* Status Filter Tabs (All / Holding / Watchlist / Closed) */}
+      {onStatusChange && (
+        <div
+          role="tablist"
+          aria-label="กรองตามสถานะหุ้น"
+          className="flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-3 dark:border-slate-800"
+        >
+          <span className="mr-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+            สถานะ:
+          </span>
+          {statusTabs.map((tab) => {
+            const active = selectedStatus === tab.key;
+            const isClosed = tab.key === 'closed';
+            return (
+              <button
+                key={tab.key}
+                type="button"
+                role="tab"
+                aria-selected={active}
+                onClick={() => onStatusChange(tab.key)}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs md:text-sm font-semibold transition-colors tabular-nums ${
+                  active
+                    ? isClosed
+                      ? 'border-slate-700 bg-slate-700 text-white dark:border-slate-200 dark:bg-slate-200 dark:text-slate-900'
+                      : 'border-[#0284C7] bg-[#0284C7] text-white dark:border-sky-500 dark:bg-sky-500'
+                    : 'border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-50 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-slate-600 dark:hover:text-slate-50'
+                }`}
+              >
+                <span>{tab.label}</span>
+                <span
+                  className={`rounded-full px-1.5 py-0.5 text-[11px] leading-none ${
+                    active
+                      ? isClosed
+                        ? 'bg-white/20 text-white dark:bg-slate-900/15 dark:text-slate-900'
+                        : 'bg-white/20 text-white'
+                      : 'bg-slate-200/80 text-slate-600 dark:bg-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  {tab.count}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
     </section>
   );
 }

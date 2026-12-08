@@ -30,6 +30,7 @@ export function HighlightsSection({
   selectedTickerId,
   briefingType,
   portfolioSummary = null,
+  isClosedTab = false,
   onSelectTicker,
   onOpenDetail,
   onOpenModal,
@@ -53,8 +54,8 @@ export function HighlightsSection({
       if (moveA !== moveB) return moveB - moveA;
       return String(a?.symbol ?? '').localeCompare(String(b?.symbol ?? ''));
     });
-    return sorted.slice(0, MAX_HIGHLIGHT_ROWS);
-  }, [filteredStocks]);
+    return isClosedTab ? sorted : sorted.slice(0, MAX_HIGHLIGHT_ROWS);
+  }, [filteredStocks, isClosedTab]);
 
   return (
     <section aria-label="ไฮไลท์ข่าวหุ้นและความเห็นนักวิเคราะห์" className="card-executive overflow-hidden">
@@ -63,19 +64,24 @@ export function HighlightsSection({
         <div>
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="font-display text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
-              {viewMode === 'table'
-                ? 'Highlight ข่าวหุ้น & ความเห็นนักวิเคราะห์'
-                : 'การ์ดสรุปข้อมูลหุ้นรายตัวทั้งหมด'}
+              {isClosedTab
+                ? 'รายการหุ้นที่ปิดสถานะแล้ว (Closed)'
+                : viewMode === 'table'
+                  ? 'Highlight ข่าวหุ้น & ความเห็นนักวิเคราะห์'
+                  : 'การ์ดสรุปข้อมูลหุ้นรายตัวทั้งหมด'}
             </h2>
             <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-600 tabular-nums dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-              {viewMode === 'table'
-                ? `Top ${highlightRows.length} จาก ${filteredStocks.length}`
-                : `${filteredStocks.length} รายการ`}
+              {isClosedTab
+                ? `${filteredStocks.length} รายการ`
+                : viewMode === 'table'
+                  ? `Top ${highlightRows.length} จาก ${filteredStocks.length}`
+                  : `${filteredStocks.length} รายการ`}
             </span>
           </div>
           <p className="mt-1 text-xs md:text-sm text-slate-600 dark:text-slate-400">
-            คลิกที่รายการหุ้นเพื่อซิงก์เปลี่ยนกราฟราคา 120 วันด้านบน หรือกดปุ่มเพื่ออ่านบทวิเคราะห์ฉบับเต็ม (
-            {briefingType === 'weekly' ? 'รายสัปดาห์' : 'รายวัน'})
+            {isClosedTab
+              ? 'กดปุ่มไอคอนดินสอ (แก้ไข) เพื่อเปลี่ยนสถานะกลับเป็น Watchlist หรือ Holding หรือลบหุ้นออกจากระบบ'
+              : `คลิกที่รายการหุ้นเพื่อซิงก์เปลี่ยนกราฟราคา 120 วันด้านบน หรือกดปุ่มเพื่ออ่านบทวิเคราะห์ฉบับเต็ม (${briefingType === 'weekly' ? 'รายสัปดาห์' : 'รายวัน'})`}
           </p>
         </div>
 
@@ -95,7 +101,7 @@ export function HighlightsSection({
             }`}
           >
             <List className="h-3.5 w-3.5" />
-            <span>ตาราง Highlight (5)</span>
+            <span>{isClosedTab ? `ตาราง (${highlightRows.length})` : 'ตาราง Highlight (5)'}</span>
           </button>
           <button
             type="button"
@@ -175,6 +181,11 @@ export function HighlightsSection({
                           {stock.symbol}
                         </span>
                         <MarketBadge market={stock.market} />
+                        {stock?.is_active === false && (
+                          <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            Closed
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 max-w-[210px] truncate text-xs md:text-sm text-slate-600 dark:text-slate-400">
                         {stock.company_name ?? '—'}
@@ -338,6 +349,11 @@ export function HighlightsSection({
                           {stock.symbol}
                         </h3>
                         <MarketBadge market={stock.market} />
+                        {stock?.is_active === false && (
+                          <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
+                            Closed
+                          </span>
+                        )}
                       </div>
                       <p className="mt-0.5 truncate text-xs md:text-sm text-slate-600 dark:text-slate-400">
                         {stock.company_name ?? '—'}

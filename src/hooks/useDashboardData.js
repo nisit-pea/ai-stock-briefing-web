@@ -39,6 +39,7 @@ async function fetchPaginatedRows(buildQuery) {
 
 export function useDashboardData(session, briefingType) {
   const [stocks, setStocks] = useState([]);
+  const [closedStocks, setClosedStocks] = useState([]);
   const [setIndexData, setSetIndexData] = useState(null);
   const [latestPipelineLog, setLatestPipelineLog] = useState(null);
   const [portfolioTotalsByCurrency, setPortfolioTotalsByCurrency] = useState([]);
@@ -169,6 +170,11 @@ export function useDashboardData(session, briefingType) {
 
         const rawTickers = Array.isArray(tickersRes.data) ? tickersRes.data : [];
         const activeTickers = rawTickers.filter((t) => t?.is_active !== false);
+        const closedTickers = rawTickers.filter(
+          (t) =>
+            t?.is_active === false &&
+            String(t?.portfolio_status ?? '').trim().toLowerCase() !== 'deleted'
+        );
         const latestLog = pipelineRes.data?.[0] ?? null;
         const latestTradeDate = latestPriceDateRes.data?.[0]?.trade_date ?? null;
         const cutoffDate = latestTradeDate
@@ -244,12 +250,8 @@ export function useDashboardData(session, briefingType) {
           latestBriefingByTickerId.set(tid, b);
         }
 
-        // 5. Enrich each active ticker with prices, 1-day delta, and briefing
-        let detectedSetIndex = null;
-        const currencyTotalsMap = new Map();
-        const enrichedStocks = [];
-
-        for (const ticker of activeTickers) {
+        // 5. Enrich active tickers (main dashboard) and closed tickers (Closed tab only)
+        const enrichTicker = (ticker) => {
           const history = pricesByTickerId.get(ticker.id) ?? [];
           const latestPriceObj = history.length > 0 ? history[history.length - 1] : null;
           const prevPriceObj = history.length > 1 ? history[history.length - 2] : null;
@@ -285,7 +287,7 @@ export function useDashboardData(session, briefingType) {
               ? holdingAmount * latestClose
               : null;
 
-          const enrichedItem = {
+          return {
             ...ticker,
             currency,
             holding_amount: holdingAmount,
@@ -311,24 +313,38 @@ export function useDashboardData(session, briefingType) {
             keyDevelopments,
             hasMaterialNews: materialNews,
           };
+        };
+
+        let detectedSetIndex = null;
+        const currencyTotalsMap = new Map();
+        const enrichedStocks = [];
+
+        for (const ticker of activeTickers) {
+          const enrichedItem = enrichTicker(ticker);
 
           if (isSetIndexTicker(ticker) && !detectedSetIndex) {
             detectedSetIndex = enrichedItem;
           }
 
-          if (positionValue !== null && !isSetIndexTicker(ticker)) {
-            const curKey = (currency ?? 'UNKNOWN').toUpperCase();
-            currencyTotalsMap.set(curKey, (currencyTotalsMap.get(curKey) ?? 0) + positionValue);
+          if (enrichedItem.positionValue !== null && !isSetIndexTicker(ticker)) {
+            const curKey = (enrichedItem.currency ?? 'UNKNOWN').toUpperCase();
+            currencyTotalsMap.set(
+              curKey,
+              (currencyTotalsMap.get(curKey) ?? 0) + enrichedItem.positionValue
+            );
           }
 
           enrichedStocks.push(enrichedItem);
         }
+
+        const enrichedClosedStocks = closedTickers.map(enrichTicker);
 
         const totalsList = Array.from(currencyTotalsMap.entries())
           .map(([currency, total]) => ({ currency, total }))
           .sort((a, b) => b.total - a.total);
 
         setStocks(enrichedStocks);
+        setClosedStocks(enrichedClosedStocks);
         setSetIndexData(detectedSetIndex);
         setLatestPipelineLog(latestLog);
         setPortfolioTotalsByCurrency(totalsList);
@@ -353,6 +369,7 @@ export function useDashboardData(session, briefingType) {
 
   return {
     stocks,
+    closedStocks,
     setIndexData,
     latestPipelineLog,
     portfolioTotalsByCurrency,

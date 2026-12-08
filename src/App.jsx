@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { toFiniteNumber } from './lib/formatters';
+import { isHoldingPosition } from './utils/portfolioCalculations';
 import { useDashboardData } from './hooks/useDashboardData';
 import { useTheme } from './hooks/useTheme';
 import { LoginView } from './components/LoginView';
@@ -49,6 +50,7 @@ function DashboardSkeleton() {
 function Dashboard({ session, isDark, onToggleTheme }) {
   const [briefingType, setBriefingType] = useState('daily');
   const [selectedMarket, setSelectedMarket] = useState('ALL');
+  const [selectedStatus, setSelectedStatus] = useState('all'); // 'all' | 'holding' | 'watchlist' | 'closed'
   const [searchQuery, setSearchQuery] = useState('');
   const [hideNoMajorNews, setHideNoMajorNews] = useState(false);
   const [selectedTickerId, setSelectedTickerId] = useState(null);
@@ -63,6 +65,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
 
   const {
     stocks,
+    closedStocks,
     setIndexData,
     latestPipelineLog,
     portfolioTotalsByCurrency,
@@ -75,11 +78,42 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     refetch,
   } = useDashboardData(session, briefingType);
 
-  // Filter stocks by market, search query, and "hide no major news" toggle
+  // Status counts for FilterBar tabs (keep active stocks strictly separated from closedStocks)
+  const statusCounts = useMemo(() => {
+    let holding = 0;
+    let watchlist = 0;
+    for (const stock of stocks) {
+      const statusLower = String(stock?.portfolio_status ?? '').trim().toLowerCase();
+      if (isHoldingPosition(stock) || statusLower === 'holding') {
+        holding += 1;
+      } else {
+        watchlist += 1;
+      }
+    }
+    return {
+      all: stocks.length,
+      holding,
+      watchlist,
+      closed: closedStocks.length,
+    };
+  }, [stocks, closedStocks]);
+
+  // Filter stocks by status tab, market, search query, and "hide no major news" toggle
   const filteredStocks = useMemo(() => {
     const query = searchQuery.trim().toLowerCase();
     const selectedLower = String(selectedMarket ?? 'ALL').trim().toLowerCase();
-    return stocks.filter((stock) => {
+
+    const basePool =
+      selectedStatus === 'closed'
+        ? closedStocks
+        : stocks.filter((stock) => {
+            if (selectedStatus === 'all') return true;
+            const statusLower = String(stock?.portfolio_status ?? '').trim().toLowerCase();
+            const isHolding = isHoldingPosition(stock) || statusLower === 'holding';
+            return selectedStatus === 'holding' ? isHolding : !isHolding;
+          });
+
+    return basePool.filter((stock) => {
       if (selectedLower !== 'all') {
         const marketVal = String(stock?.market ?? '').trim().toLowerCase();
         if (selectedLower === 'th') {
@@ -90,11 +124,15 @@ function Dashboard({ session, isDark, onToggleTheme }) {
           if (marketVal !== 'tse' && marketVal !== 'jp') {
             return false;
           }
+        } else if (selectedLower === 'hk') {
+          if (marketVal !== 'hk' && marketVal !== 'hkex') {
+            return false;
+          }
         } else if (marketVal !== selectedLower) {
           return false;
         }
       }
-      if (hideNoMajorNews && !stock.hasMaterialNews) {
+      if (selectedStatus !== 'closed' && hideNoMajorNews && !stock.hasMaterialNews) {
         return false;
       }
       if (query) {
@@ -107,7 +145,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
       }
       return true;
     });
-  }, [stocks, selectedMarket, searchQuery, hideNoMajorNews]);
+  }, [stocks, closedStocks, selectedStatus, selectedMarket, searchQuery, hideNoMajorNews]);
 
   // Identify Top Mover (strongest absolute 1-day % change) for default chart selection
   const topMoverId = useMemo(() => {
@@ -139,17 +177,22 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     return topMoverId;
   }, [filteredStocks, stocks, selectedTickerId, topMoverId]);
 
+  const allLookupStocks = useMemo(
+    () => [...stocks, ...closedStocks],
+    [stocks, closedStocks]
+  );
+
   const selectedDetailStock = useMemo(
     () =>
       selectedDetailTicker
-        ? stocks.find((s) => s.id === selectedDetailTicker) ?? null
+        ? allLookupStocks.find((s) => s.id === selectedDetailTicker) ?? null
         : null,
-    [stocks, selectedDetailTicker]
+    [allLookupStocks, selectedDetailTicker]
   );
 
   const modalStock = useMemo(
-    () => (modalStockId ? stocks.find((s) => s.id === modalStockId) ?? null : null),
-    [stocks, modalStockId]
+    () => (modalStockId ? allLookupStocks.find((s) => s.id === modalStockId) ?? null : null),
+    [allLookupStocks, modalStockId]
   );
 
   const handleOpenDetail = (stock) => {
@@ -209,9 +252,11 @@ function Dashboard({ session, isDark, onToggleTheme }) {
 
   const handleManageSymbolSuccess = ({ mode, symbol, message } = {}) => {
     const fallbackText =
-      mode === 'edit'
-        ? `อัปเดตข้อมูลหุ้น ${symbol ?? ''} เรียบร้อยแล้ว`
-        : `เพิ่มหุ้น ${symbol ?? ''} เข้า Watchlist เรียบร้อยแล้ว`;
+      mode === 'delete'
+        ? `ลบหุ้น ${symbol ?? ''} เรียบร้อยแล้ว`
+        : mode === 'edit'
+          ? `อัปเดตข้อมูลหุ้น ${symbol ?? ''} เรียบร้อยแล้ว`
+          : `เพิ่มหุ้น ${symbol ?? ''} เข้า Watchlist เรียบร้อยแล้ว`;
     setSymbolToast(message || fallbackText);
     refetch();
   };
@@ -251,11 +296,14 @@ function Dashboard({ session, isDark, onToggleTheme }) {
               onBriefingTypeChange={setBriefingType}
               selectedMarket={selectedMarket}
               onMarketChange={setSelectedMarket}
+              selectedStatus={selectedStatus}
+              onStatusChange={setSelectedStatus}
+              statusCounts={statusCounts}
               searchQuery={searchQuery}
               onSearchChange={setSearchQuery}
               hideNoMajorNews={hideNoMajorNews}
               onHideNoMajorNewsChange={setHideNoMajorNews}
-              totalCount={stocks.length}
+              totalCount={selectedStatus === 'closed' ? closedStocks.length : stocks.length}
               filteredCount={filteredStocks.length}
               onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
               onOpenAddTransaction={() => setShowAddTransaction(true)}
@@ -300,7 +348,13 @@ function Dashboard({ session, isDark, onToggleTheme }) {
 
                 {/* Row 2: 120-Day Close Price Line Chart (Recharts) */}
                 <PriceChartSection
-                  stocks={filteredStocks.length > 0 ? filteredStocks : stocks}
+                  stocks={
+                    selectedStatus === 'closed'
+                      ? stocks
+                      : filteredStocks.length > 0
+                        ? filteredStocks
+                        : stocks
+                  }
                   selectedTickerId={activeChartTickerId}
                   topMoverId={topMoverId}
                   onSelectTicker={setSelectedTickerId}
@@ -314,6 +368,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
                   selectedTickerId={activeChartTickerId}
                   briefingType={briefingType}
                   portfolioSummary={portfolioSummary}
+                  isClosedTab={selectedStatus === 'closed'}
                   onSelectTicker={setSelectedTickerId}
                   onOpenDetail={handleOpenDetail}
                   onOpenModal={(stock) => setModalStockId(stock.id)}

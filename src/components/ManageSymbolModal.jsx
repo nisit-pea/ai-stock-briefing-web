@@ -1,10 +1,12 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  AlertTriangle,
   Loader2,
   Pencil,
   PlusCircle,
   Save,
+  Trash2,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
@@ -51,6 +53,9 @@ function normalizeStatusValue(stock) {
   if (raw === 'watchlist' || raw === 'watch' || raw === 'watching' || raw === 'ติดตาม') {
     return 'Watchlist';
   }
+  if (stock?.is_active === false) {
+    return 'Closed';
+  }
   const holdingAmount = toFiniteNumber(stock?.holding_amount);
   return holdingAmount !== null && holdingAmount > 0 ? 'Holding' : 'Watchlist';
 }
@@ -85,7 +90,14 @@ export function ManageSymbolModal({
   const [targetUpside, setTargetUpside] = useState('');
   const [targetDownside, setTargetDownside] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [deleting, setDeleting] = useState(false);
+  const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
+
+  const isBusy = submitting || deleting;
+  const holdingAmount = toFiniteNumber(stock?.holding_amount);
+  const hasHolding = holdingAmount !== null && holdingAmount > 0;
+  const canDelete = isEditMode && !hasHolding;
 
   const existingSectors = useMemo(() => {
     const set = new Set();
@@ -100,6 +112,7 @@ export function ManageSymbolModal({
   useEffect(() => {
     if (!isOpen) return;
     setErrorMsg(null);
+    setShowDeleteConfirm(false);
 
     if (stock?.symbol) {
       const normalizedMarket = normalizeMarketValue(stock?.market);
@@ -131,8 +144,12 @@ export function ManageSymbolModal({
   useEffect(() => {
     if (!isOpen) return undefined;
     const handleKeyDown = (e) => {
-      if (e.key === 'Escape' && !submitting) {
-        onClose?.();
+      if (e.key === 'Escape' && !isBusy) {
+        if (showDeleteConfirm) {
+          setShowDeleteConfirm(false);
+        } else {
+          onClose?.();
+        }
       }
     };
     const previousOverflow = document.body.style.overflow;
@@ -142,7 +159,7 @@ export function ManageSymbolModal({
       document.body.style.overflow = previousOverflow;
       window.removeEventListener('keydown', handleKeyDown);
     };
-  }, [isOpen, submitting, onClose]);
+  }, [isOpen, isBusy, showDeleteConfirm, onClose]);
 
   if (!isOpen) return null;
 
@@ -156,7 +173,7 @@ export function ManageSymbolModal({
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    if (submitting) return;
+    if (isBusy) return;
     setErrorMsg(null);
 
     const trimmedSymbol = String(symbol ?? '').trim().toUpperCase();
@@ -233,19 +250,80 @@ export function ManageSymbolModal({
     }
   };
 
+  const handleConfirmDelete = async () => {
+    if (!canDelete || isBusy) return;
+    setErrorMsg(null);
+
+    const trimmedSymbol = String(symbol ?? '').trim().toUpperCase();
+    if (!trimmedSymbol) {
+      setErrorMsg('ไม่พบชื่อหุ้นที่ต้องการลบ');
+      setShowDeleteConfirm(false);
+      return;
+    }
+
+    setDeleting(true);
+    try {
+      let accessToken = session?.access_token ?? null;
+      if (!accessToken && supabase) {
+        const { data } = await supabase.auth.getSession();
+        accessToken = data?.session?.access_token ?? null;
+      }
+
+      if (!accessToken) {
+        throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+      }
+
+      const response = await fetch('/api/add-transaction', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify({
+          action: 'delete_symbol',
+          symbol: trimmedSymbol,
+          market,
+        }),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok || result?.ok === false) {
+        const serverErr =
+          result?.error ??
+          result?.message ??
+          `เกิดข้อผิดพลาดในการลบหุ้น (HTTP ${response.status})`;
+        throw new Error(serverErr);
+      }
+
+      setShowDeleteConfirm(false);
+      onSuccess?.({
+        mode: 'delete',
+        symbol: trimmedSymbol,
+        message: result?.message ?? null,
+      });
+      onClose?.();
+    } catch (err) {
+      setShowDeleteConfirm(false);
+      setErrorMsg(err?.message ?? 'ไม่สามารถลบหุ้นได้ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="manage-symbol-modal-title"
       onClick={() => {
-        if (!submitting) onClose?.();
+        if (!isBusy) onClose?.();
       }}
       className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="relative flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
       >
         {/* Header */}
         <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-[#111827] sm:px-6">
@@ -270,7 +348,7 @@ export function ManageSymbolModal({
 
           <button
             type="button"
-            disabled={submitting}
+            disabled={isBusy}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
             className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
@@ -312,7 +390,7 @@ export function ManageSymbolModal({
                     }
                   }}
                   readOnly={isEditMode}
-                  disabled={submitting}
+                  disabled={isBusy}
                   required
                   placeholder="เช่น HMPRO, NVDA, 1522"
                   className={`input-executive w-full px-3 py-2 text-sm font-semibold uppercase tracking-wide dark:border-slate-700 dark:text-slate-100 ${
@@ -334,7 +412,7 @@ export function ManageSymbolModal({
                   id="manage-symbol-status"
                   value={status}
                   onChange={(e) => setStatus(e.target.value)}
-                  disabled={submitting}
+                  disabled={isBusy}
                   className="input-executive w-full px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   {STATUS_OPTIONS.map((opt) => (
@@ -359,7 +437,7 @@ export function ManageSymbolModal({
                 type="text"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                disabled={submitting}
+                disabled={isBusy}
                 placeholder="ชื่อบริษัท เช่น NVIDIA Corporation"
                 className="input-executive w-full px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
@@ -378,7 +456,7 @@ export function ManageSymbolModal({
                   id="manage-symbol-market"
                   value={market}
                   onChange={(e) => handleMarketChange(e.target.value)}
-                  disabled={submitting}
+                  disabled={isBusy}
                   className="input-executive w-full px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   {MARKET_OPTIONS.map((opt) => (
@@ -400,7 +478,7 @@ export function ManageSymbolModal({
                   id="manage-symbol-currency"
                   value={currency}
                   onChange={(e) => setCurrency(e.target.value)}
-                  disabled={submitting}
+                  disabled={isBusy}
                   className="input-executive w-full px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 >
                   {CURRENCY_OPTIONS.map((opt) => (
@@ -426,7 +504,7 @@ export function ManageSymbolModal({
                 list="manage-symbol-sector-options"
                 value={sector}
                 onChange={(e) => setSector(e.target.value)}
-                disabled={submitting}
+                disabled={isBusy}
                 placeholder="เช่น Technology, Commerce, Energy"
                 className="input-executive w-full px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               />
@@ -466,7 +544,7 @@ export function ManageSymbolModal({
                     min="0"
                     value={targetUpside}
                     onChange={(e) => setTargetUpside(e.target.value)}
-                    disabled={submitting}
+                    disabled={isBusy}
                     placeholder="เช่น 150.00"
                     className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
@@ -487,7 +565,7 @@ export function ManageSymbolModal({
                     min="0"
                     value={targetDownside}
                     onChange={(e) => setTargetDownside(e.target.value)}
-                    disabled={submitting}
+                    disabled={isBusy}
                     placeholder="เช่น 110.00"
                     className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                   />
@@ -497,34 +575,123 @@ export function ManageSymbolModal({
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-[#0F172A] sm:px-6">
-            <button
-              type="button"
-              disabled={submitting}
-              onClick={onClose}
-              className="cursor-pointer rounded border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
-            >
-              ยกเลิก
-            </button>
-            <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[#0284C7] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#0F172A]"
-            >
-              {submitting ? (
-                <>
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                  <span>กำลังบันทึกและซิงก์...</span>
-                </>
-              ) : (
-                <>
-                  <Save className="h-3.5 w-3.5" />
-                  <span>{isEditMode ? 'บันทึกการแก้ไข' : 'บันทึกหุ้นใหม่'}</span>
-                </>
-              )}
-            </button>
+          <div className="flex flex-wrap items-center justify-between gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-[#0F172A] sm:px-6">
+            <div>
+              {isEditMode &&
+                (canDelete ? (
+                  <button
+                    type="button"
+                    disabled={isBusy}
+                    onClick={() => setShowDeleteConfirm(true)}
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-[#FFF1F2] px-3 py-2 text-xs font-semibold text-[#BE123C] transition-colors hover:border-[#F43F5E] hover:bg-[#F43F5E] hover:text-white disabled:cursor-not-allowed disabled:opacity-50 dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-400 dark:hover:border-rose-500 dark:hover:bg-rose-500 dark:hover:text-white"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    <span>ลบหุ้น</span>
+                  </button>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      disabled
+                      className="inline-flex cursor-not-allowed items-center gap-1.5 rounded border border-slate-200 bg-slate-100 px-3 py-2 text-xs font-semibold text-slate-400 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-500"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>ลบหุ้น</span>
+                    </button>
+                    <span className="text-[11px] font-medium text-slate-500 dark:text-slate-400">
+                      ขายหุ้นออกให้หมดก่อนลบ
+                    </span>
+                  </div>
+                ))}
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                disabled={isBusy}
+                onClick={onClose}
+                className="cursor-pointer rounded border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              >
+                ยกเลิก
+              </button>
+              <button
+                type="submit"
+                disabled={isBusy}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[#0284C7] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#0F172A]"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    <span>กำลังบันทึกและซิงก์...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="h-3.5 w-3.5" />
+                    <span>{isEditMode ? 'บันทึกการแก้ไข' : 'บันทึกหุ้นใหม่'}</span>
+                  </>
+                )}
+              </button>
+            </div>
           </div>
         </form>
+
+        {/* Delete Confirmation Dialog */}
+        {showDeleteConfirm && canDelete && (
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="delete-symbol-confirm-title"
+            className="absolute inset-0 z-10 flex items-center justify-center bg-slate-950/65 p-4 backdrop-blur-[2px]"
+          >
+            <div className="w-full max-w-sm rounded-xl border border-[#FECDD3] bg-white p-5 shadow-2xl dark:border-rose-500/40 dark:bg-[#0F172A]">
+              <div className="flex items-start gap-3">
+                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#FECDD3] bg-[#FFF1F2] text-[#E11D48] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-400">
+                  <AlertTriangle className="h-4.5 w-4.5" />
+                </span>
+                <div className="min-w-0">
+                  <h3
+                    id="delete-symbol-confirm-title"
+                    className="font-display text-sm md:text-base font-bold text-slate-900 dark:text-slate-50"
+                  >
+                    ยืนยันการลบหุ้น {symbol}
+                  </h3>
+                  <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
+                    คุณต้องการลบหุ้น <strong className="font-semibold text-slate-900 dark:text-slate-100">{symbol}</strong> ({market}) ใช่หรือไม่? ระบบจะลบแถวออกจาก Google Sheets และอัปเดตสถานะใน Supabase ทันที
+                  </p>
+                </div>
+              </div>
+
+              <div className="mt-5 flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={() => setShowDeleteConfirm(false)}
+                  className="cursor-pointer rounded border border-slate-200 bg-white px-3.5 py-2 text-xs font-semibold text-slate-700 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                >
+                  ยกเลิก
+                </button>
+                <button
+                  type="button"
+                  disabled={deleting}
+                  onClick={handleConfirmDelete}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[#E11D48] px-3.5 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#BE123C] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-rose-600 dark:hover:bg-rose-500"
+                >
+                  {deleting ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>กำลังลบและซิงก์...</span>
+                    </>
+                  ) : (
+                    <>
+                      <Trash2 className="h-3.5 w-3.5" />
+                      <span>ยืนยันลบหุ้น</span>
+                    </>
+                  )}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
