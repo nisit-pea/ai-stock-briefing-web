@@ -8,6 +8,7 @@ import {
   Layers,
   Loader2,
   RefreshCw,
+  ShieldCheck,
   X,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
@@ -33,12 +34,14 @@ import { HistoryModal } from './components/HistoryModal';
 import { TotalWealthDashboard } from './components/wealth/TotalWealthDashboard';
 import { CryptoGoldView } from './components/wealth/CryptoGoldView';
 import { RetirementFundsView } from './components/wealth/RetirementFundsView';
+import { CoopInsuranceView } from './components/wealth/CoopInsuranceView';
 
 const MAIN_NAV_TABS = [
   { id: 'total_wealth', label: 'Total Wealth', icon: Layers },
   { id: 'stocks', label: 'พอร์ตหุ้น', icon: Briefcase },
   { id: 'crypto_gold', label: 'Crypto & ทองคำ', icon: Coins },
   { id: 'funds_pvd', label: 'RMF / LTF & PVD', icon: Landmark },
+  { id: 'coop_insurance', label: 'สหกรณ์ & ประกัน', icon: ShieldCheck },
 ];
 
 function DashboardSkeleton() {
@@ -343,6 +346,8 @@ function Dashboard({ session, isDark, onToggleTheme }) {
           <CryptoGoldView />
         ) : activeTab === 'funds_pvd' ? (
           <RetirementFundsView />
+        ) : activeTab === 'coop_insurance' ? (
+          <CoopInsuranceView />
         ) : selectedDetailStock && !loading ? (
           <StockDetailView
             stock={selectedDetailStock}

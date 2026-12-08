@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import { useOtherAssets } from '../../hooks/useOtherAssets';
 import { usePvdLogs } from '../../hooks/usePvdLogs';
+import { useInsurance } from '../../hooks/useInsurance';
 import { formatDateTH, formatNumber, formatPercent } from '../../lib/formatters';
 import { formatSignedThbAmount, formatThbAmount } from '../../utils/portfolioCalculations';
 import { FundTxModal } from './FundTxModal';
@@ -74,6 +75,15 @@ function resolveTxYear(tx) {
   return Number.isFinite(dateYear) && dateYear >= 2000 ? dateYear : null;
 }
 
+function resolvePaymentYear(pay) {
+  const explicitYear = Number(pay?.tax_year);
+  if (Number.isFinite(explicitYear) && explicitYear >= 2000 && explicitYear <= 2100) {
+    return explicitYear;
+  }
+  const dateYear = Number(String(pay?.payment_date ?? '').slice(0, 4));
+  return Number.isFinite(dateYear) && dateYear >= 2000 ? dateYear : null;
+}
+
 export function RetirementFundsView() {
   const {
     assets: fundAssets,
@@ -96,6 +106,12 @@ export function RetirementFundsView() {
     upsertPvdLog,
     deletePvdLog,
   } = usePvdLogs();
+
+  const {
+    payments: insurancePayments,
+    loading: loadingInsurance,
+    refetch: refetchInsurance,
+  } = useInsurance();
 
   const currentYear = new Date().getFullYear();
   const [selectedTaxYear, setSelectedTaxYear] = useState(currentYear);
@@ -121,15 +137,19 @@ export function RetirementFundsView() {
     [fundHoldings]
   );
 
-  // Tax year selector options: all tax_years from transactions + currentYear
+  // Tax year selector options: all tax_years from RMF transactions + insurance payments + currentYear
   const availableTaxYears = useMemo(() => {
     const yearSet = new Set([currentYear]);
     for (const tx of fundTransactions) {
       const yr = resolveTxYear(tx);
       if (yr !== null) yearSet.add(yr);
     }
+    for (const pay of insurancePayments) {
+      const yr = resolvePaymentYear(pay);
+      if (yr !== null) yearSet.add(yr);
+    }
     return Array.from(yearSet).sort((a, b) => b - a);
-  }, [fundTransactions, currentYear]);
+  }, [fundTransactions, insurancePayments, currentYear]);
 
   // Annual RMF tax deduction summary: strictly asset_class === 'RMF' && tx_type === 'BUY' && is_tax_deductible === true
   const rmfTaxSummary = useMemo(() => {
@@ -152,6 +172,25 @@ export function RetirementFundsView() {
     return { totalAmountThb, purchaseCount };
   }, [fundTransactions, selectedTaxYear]);
 
+  // Annual life insurance tax deduction summary: strictly is_tax_deductible === true for selectedTaxYear
+  const insuranceTaxSummary = useMemo(() => {
+    let totalAmountThb = 0;
+    let paymentCount = 0;
+
+    for (const pay of insurancePayments) {
+      const yr = resolvePaymentYear(pay);
+      if (yr === selectedTaxYear && pay.is_tax_deductible === true) {
+        totalAmountThb += pay.amount_thb;
+        paymentCount += 1;
+      }
+    }
+
+    return { totalAmountThb, paymentCount };
+  }, [insurancePayments, selectedTaxYear]);
+
+  const totalTaxDeductionThb =
+    rmfTaxSummary.totalAmountThb + insuranceTaxSummary.totalAmountThb;
+
   // Latest PVD summary metrics
   const pvdLatestMetrics = useMemo(() => {
     if (!latestPvdLog) return null;
@@ -168,12 +207,13 @@ export function RetirementFundsView() {
     };
   }, [latestPvdLog]);
 
-  const isRefreshing = loadingFunds || loadingPvd;
+  const isRefreshing = loadingFunds || loadingPvd || loadingInsurance;
 
   const handleRefreshAll = () => {
     setActionError(null);
     refetchFunds();
     refetchPvd();
+    refetchInsurance();
   };
 
   const handleAddFundTx = async (payload) => {
@@ -329,9 +369,9 @@ export function RetirementFundsView() {
         </div>
       )}
 
-      {/* Annual RMF Tax Deduction Card */}
+      {/* Annual Tax Deduction Card (RMF + Life Insurance) */}
       <section
-        aria-label="สรุปลดหย่อนภาษี RMF รายปี"
+        aria-label="สรุปลดหย่อนภาษีรายปี"
         className="card-executive border-l-4 border-l-teal-500 p-5 dark:border-l-teal-400"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -342,46 +382,75 @@ export function RetirementFundsView() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
-                  สรุปยอดซื้อ RMF ลดหย่อนภาษีรายปี
+                  สรุปยอดลดหย่อนภาษีรายปี (RMF + ประกันชีวิต)
                 </h3>
                 <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-700 tabular-nums dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-300">
-                  ซื้อแล้ว {rmfTaxSummary.purchaseCount} ครั้ง
+                  RMF {rmfTaxSummary.purchaseCount} ครั้ง
+                </span>
+                <span className="rounded-full border border-pink-200 bg-pink-50 px-2.5 py-0.5 text-xs font-semibold text-pink-700 tabular-nums dark:border-pink-500/35 dark:bg-pink-500/15 dark:text-pink-300">
+                  ประกันชีวิต {insuranceTaxSummary.paymentCount} งวด
                 </span>
               </div>
               <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
-                นับเฉพาะรายการซื้อ (BUY) กองทุน RMF ที่ระบุลดหย่อนภาษี (ไม่นับรายการสับเปลี่ยนเข้า
-                SWITCH_IN)
+                รวมยอดซื้อ RMF (เฉพาะ BUY ที่ลดหย่อนได้) และยอดเบี้ยประกันชีวิตที่ระบุลดหย่อนภาษีในปีนั้น
               </p>
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center gap-4 sm:justify-end">
-            <div>
-              <label htmlFor="rmf-tax-year-select" className="sr-only">
-                เลือกปีภาษี
-              </label>
-              <select
-                id="rmf-tax-year-select"
-                value={selectedTaxYear}
-                onChange={(e) => setSelectedTaxYear(Number(e.target.value))}
-                className="input-executive cursor-pointer px-3 py-1.5 text-xs md:text-sm font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
-              >
-                {availableTaxYears.map((yr) => (
-                  <option key={yr} value={yr}>
-                    ปีภาษี {yr}
-                  </option>
-                ))}
-              </select>
-            </div>
+          <div className="flex items-center gap-3 sm:justify-end">
+            <label htmlFor="rmf-tax-year-select" className="sr-only">
+              เลือกปีภาษี
+            </label>
+            <select
+              id="rmf-tax-year-select"
+              value={selectedTaxYear}
+              onChange={(e) => setSelectedTaxYear(Number(e.target.value))}
+              className="input-executive cursor-pointer px-3 py-1.5 text-xs md:text-sm font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+            >
+              {availableTaxYears.map((yr) => (
+                <option key={yr} value={yr}>
+                  ปีภาษี {yr}
+                </option>
+              ))}
+            </select>
+          </div>
+        </div>
 
-            <div className="text-right">
-              <p className="text-xs font-medium text-slate-500 dark:text-slate-400">
-                ยอดซื้อลดหย่อนรวม (ปี {selectedTaxYear})
-              </p>
-              <p className="font-display text-2xl md:text-3xl font-bold tracking-tight text-teal-700 tabular-nums dark:text-teal-400">
-                {formatThbAmount(rmfTaxSummary.totalAmountThb)}
-              </p>
-            </div>
+        {/* Breakdown: RMF + Life Insurance = Total Deduction */}
+        <div className="mt-4 grid grid-cols-1 items-center gap-3 border-t border-slate-100 pt-4 dark:border-slate-800 md:grid-cols-[1fr_auto_1fr_auto_1.2fr]">
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-700/80 dark:bg-slate-800/70">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              ยอดซื้อ RMF (ปี {selectedTaxYear})
+            </p>
+            <p className="mt-1 font-display text-lg md:text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
+              {formatThbAmount(rmfTaxSummary.totalAmountThb)}
+            </p>
+          </div>
+
+          <div className="hidden text-center font-display text-xl font-bold text-slate-400 md:block">
+            +
+          </div>
+
+          <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-700/80 dark:bg-slate-800/70">
+            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+              ยอดเบี้ยประกันชีวิต (ปี {selectedTaxYear})
+            </p>
+            <p className="mt-1 font-display text-lg md:text-xl font-bold text-pink-600 tabular-nums dark:text-pink-400">
+              {formatThbAmount(insuranceTaxSummary.totalAmountThb)}
+            </p>
+          </div>
+
+          <div className="hidden text-center font-display text-xl font-bold text-slate-400 md:block">
+            =
+          </div>
+
+          <div className="rounded-lg border border-teal-200 bg-teal-50/80 px-4 py-3 text-left md:text-right dark:border-teal-500/35 dark:bg-teal-500/10">
+            <p className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+              ยอดลดหย่อนภาษีรวมปี {selectedTaxYear}
+            </p>
+            <p className="mt-1 font-display text-2xl md:text-3xl font-bold tracking-tight text-teal-700 tabular-nums dark:text-teal-400">
+              {formatThbAmount(totalTaxDeductionThb)}
+            </p>
           </div>
         </div>
       </section>

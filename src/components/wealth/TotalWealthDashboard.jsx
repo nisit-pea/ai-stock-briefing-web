@@ -71,6 +71,18 @@ const ASSET_CLASS_META = {
     color: '#6366F1',
     targetTab: 'funds_pvd',
   },
+  COOP_SHARES: {
+    label: 'หุ้นสหกรณ์',
+    shortLabel: 'หุ้นสหกรณ์',
+    color: '#F97316',
+    targetTab: 'coop_insurance',
+  },
+  INSURANCE: {
+    label: 'ประกันชีวิต',
+    shortLabel: 'ประกันชีวิต',
+    color: '#EC4899',
+    targetTab: 'coop_insurance',
+  },
 };
 
 function getAssetClassMeta(assetClass) {
