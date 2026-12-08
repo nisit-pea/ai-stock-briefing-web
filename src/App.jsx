@@ -18,6 +18,7 @@ import { PortfolioDetailModal } from './components/PortfolioDetailModal';
 import { AddTransactionModal } from './components/AddTransactionModal';
 import { UpdateCashModal } from './components/UpdateCashModal';
 import { ManageSymbolModal } from './components/ManageSymbolModal';
+import { HistoryModal } from './components/HistoryModal';
 
 function DashboardSkeleton() {
   return (
@@ -59,6 +60,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
   const [showAddTransaction, setShowAddTransaction] = useState(false);
   const [showUpdateCash, setShowUpdateCash] = useState(false);
   const [showManageSymbol, setShowManageSymbol] = useState(false);
+  const [showHistory, setShowHistory] = useState(false);
   const [editingSymbolStock, setEditingSymbolStock] = useState(null);
   const [symbolToast, setSymbolToast] = useState(null);
   const [modalStockId, setModalStockId] = useState(null);
@@ -309,6 +311,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
               onOpenAddTransaction={() => setShowAddTransaction(true)}
               onOpenUpdateCash={() => setShowUpdateCash(true)}
               onOpenAddSymbol={handleOpenAddSymbol}
+              onOpenHistory={() => setShowHistory(true)}
             />
 
             {/* Error Alert */}
@@ -430,6 +433,17 @@ function Dashboard({ session, isDark, onToggleTheme }) {
           setEditingSymbolStock(null);
         }}
         onSuccess={handleManageSymbolSuccess}
+      />
+
+      {/* Transaction & Dividend History Modal */}
+      <HistoryModal
+        isOpen={showHistory}
+        session={session}
+        onClose={() => setShowHistory(false)}
+        onDataChanged={(msg) => {
+          if (msg) setSymbolToast(msg);
+          refetch();
+        }}
       />
 
       {/* Success Toast Notification */}

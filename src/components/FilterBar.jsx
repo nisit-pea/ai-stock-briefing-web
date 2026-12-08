@@ -1,4 +1,4 @@
-import { Briefcase, EyeOff, Plus, Search, Wallet, X } from 'lucide-react';
+import { Briefcase, EyeOff, History, Plus, Search, Wallet, X } from 'lucide-react';
 import { MARKET_FILTERS } from '../lib/formatters';
 
 export function FilterBar({
@@ -19,6 +19,7 @@ export function FilterBar({
   onOpenAddTransaction,
   onOpenUpdateCash,
   onOpenAddSymbol,
+  onOpenHistory,
 }) {
   const statusTabs = [
     { key: 'all', label: 'ทั้งหมด', count: statusCounts?.all ?? totalCount },
@@ -129,6 +130,18 @@ export function FilterBar({
           >
             <Plus className="h-3.5 w-3.5" />
             <span>เพิ่มหุ้น</span>
+          </button>
+        )}
+
+        {/* Transaction & Dividend History Button */}
+        {onOpenHistory && (
+          <button
+            type="button"
+            onClick={onOpenHistory}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs md:text-sm font-semibold text-slate-800 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300 dark:focus:ring-offset-[#111827]"
+          >
+            <History className="h-3.5 w-3.5" />
+            <span>ประวัติ</span>
           </button>
         )}
       </div>
