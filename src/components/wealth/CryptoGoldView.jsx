@@ -76,6 +76,50 @@ function getTxTypeBadge(txType) {
   };
 }
 
+function getExchangeBadge(exchange) {
+  const label = String(exchange ?? '').trim();
+  if (!label) return null;
+  const lower = label.toLowerCase();
+  if (lower.includes('bitkub')) {
+    return {
+      label,
+      className:
+        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300',
+    };
+  }
+  if (lower.includes('binance')) {
+    return {
+      label,
+      className:
+        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300',
+    };
+  }
+  return {
+    label,
+    className:
+      'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  };
+}
+
+function formatUsdtAmount(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '—';
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 6,
+  }).format(num);
+  return `${formatted} USDT`;
+}
+
+function formatFxRate(value) {
+  const num = toFiniteNumber(value);
+  if (num === null || num <= 0) return null;
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(num);
+}
+
 export function CryptoGoldView() {
   const {
     assets,
@@ -103,6 +147,22 @@ export function CryptoGoldView() {
     }
     return map;
   }, [assets]);
+
+  const defaultUsdtRate = useMemo(() => {
+    const usdtHolding = holdings.find(
+      (h) => String(h?.symbol ?? '').trim().toUpperCase() === 'USDT'
+    );
+    const liveUsdtPrice = toFiniteNumber(usdtHolding?.latestPriceThb);
+    if (liveUsdtPrice !== null && liveUsdtPrice > 0) {
+      return liveUsdtPrice;
+    }
+    const recentUsdtTx = transactions.find(
+      (tx) =>
+        String(tx?.tx_currency ?? '').trim().toUpperCase() === 'USDT' &&
+        (toFiniteNumber(tx?.fx_rate_thb) ?? 0) > 0
+    );
+    return toFiniteNumber(recentUsdtTx?.fx_rate_thb) ?? null;
+  }, [holdings, transactions]);
 
   const filteredHoldings = useMemo(() => {
     return holdings.filter((h) => {
@@ -542,7 +602,11 @@ export function CryptoGoldView() {
               <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                 {filteredTransactions.map((tx) => {
                   const typeBadge = getTxTypeBadge(tx.tx_type);
+                  const exchangeBadge = getExchangeBadge(tx.exchange);
                   const assetMeta = assetNameBySymbol.get(tx.symbol);
+                  const isUsdtTx =
+                    String(tx?.tx_currency ?? '').trim().toUpperCase() === 'USDT';
+                  const fxRateLabel = isUsdtTx ? formatFxRate(tx.fx_rate_thb) : null;
                   return (
                     <tr
                       key={tx.id ?? `${tx.tx_date}-${tx.symbol}-${tx.quantity}`}
@@ -559,8 +623,17 @@ export function CryptoGoldView() {
                         </span>
                       </td>
                       <td className="px-4 py-3">
-                        <div className="font-display font-bold text-slate-900 dark:text-slate-50">
-                          {tx.symbol}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+                            {tx.symbol}
+                          </span>
+                          {exchangeBadge && (
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${exchangeBadge.className}`}
+                            >
+                              {exchangeBadge.label}
+                            </span>
+                          )}
                         </div>
                         {assetMeta?.asset_name && (
                           <div className="text-[11px] text-slate-500 dark:text-slate-400">
@@ -572,7 +645,20 @@ export function CryptoGoldView() {
                         {formatAssetQuantity(tx.quantity, tx.asset_class)}
                       </td>
                       <td className="px-4 py-3 text-right text-slate-700 tabular-nums dark:text-slate-300">
-                        {formatThbAmount(tx.price_per_unit)}
+                        {isUsdtTx ? (
+                          <>
+                            <div className="font-medium text-slate-900 dark:text-slate-100">
+                              {formatUsdtAmount(tx.price_per_unit)}
+                            </div>
+                            {fxRateLabel && (
+                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                                เรท {fxRateLabel} THB/USDT
+                              </div>
+                            )}
+                          </>
+                        ) : (
+                          formatThbAmount(tx.price_per_unit)
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right text-slate-600 tabular-nums dark:text-slate-400">
                         {formatThbAmount(tx.fee)}
@@ -608,6 +694,7 @@ export function CryptoGoldView() {
         isOpen={showTxModal}
         onClose={() => setShowTxModal(false)}
         assets={assets}
+        defaultUsdtRate={defaultUsdtRate}
         onSubmit={handleAddTransaction}
         submitting={submitting}
       />

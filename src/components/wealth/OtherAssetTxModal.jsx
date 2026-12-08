@@ -19,6 +19,9 @@ function getTodayBangkokDate() {
   }
 }
 
+const CRYPTO_EXCHANGES = ['Bitkub', 'Binance'];
+const DEFAULT_USDT_RATE = '34.00';
+
 function parseInputNum(raw) {
   if (raw === null || raw === undefined) return null;
   const trimmed = String(raw).trim().replace(/,/g, '');
@@ -27,16 +30,30 @@ function parseInputNum(raw) {
   return Number.isFinite(num) ? num : null;
 }
 
+function resolveDefaultCryptoExchange(asset) {
+  const raw = String(asset?.amc_or_exchange ?? '').trim().toLowerCase();
+  return raw.includes('binance') ? 'Binance' : 'Bitkub';
+}
+
+function formatDefaultFxRate(value) {
+  const num = parseInputNum(value);
+  if (num === null || num <= 0) return DEFAULT_USDT_RATE;
+  return Number(num.toFixed(4)).toString();
+}
+
 export function OtherAssetTxModal({
   isOpen,
   onClose,
   assets = [],
+  defaultUsdtRate = null,
   onSubmit,
   submitting = false,
 }) {
   const [txDate, setTxDate] = useState(getTodayBangkokDate);
   const [symbol, setSymbol] = useState('');
   const [txType, setTxType] = useState('BUY'); // 'BUY' | 'SELL'
+  const [exchange, setExchange] = useState('Bitkub'); // 'Bitkub' | 'Binance' (for CRYPTO)
+  const [fxRateThb, setFxRateThb] = useState(() => formatDefaultFxRate(defaultUsdtRate));
   const [quantity, setQuantity] = useState('');
   const [pricePerUnit, setPricePerUnit] = useState('');
   const [fee, setFee] = useState('0');
@@ -53,14 +70,38 @@ export function OtherAssetTxModal({
     [assets, symbol]
   );
 
-  // Reset form errors and ensure default date & default symbol when opening
+  // Reset form errors and initialize defaults when modal opens
   useEffect(() => {
     if (!isOpen) return;
     setFormError(null);
     setTxDate(getTodayBangkokDate());
     setIsTotalManual(false);
-    if (!symbol && Array.isArray(assets) && assets.length > 0) {
-      setSymbol(assets[0]?.symbol ?? '');
+    setFxRateThb(formatDefaultFxRate(defaultUsdtRate));
+
+    const list = Array.isArray(assets) ? assets : [];
+    const currentAsset =
+      list.find(
+        (a) => String(a?.symbol ?? '').trim().toUpperCase() === symbol.trim().toUpperCase()
+      ) ?? list[0] ?? null;
+
+    if (!symbol && currentAsset?.symbol) {
+      setSymbol(currentAsset.symbol);
+    }
+    if (String(currentAsset?.asset_class ?? '').trim().toUpperCase() === 'CRYPTO') {
+      setExchange(resolveDefaultCryptoExchange(currentAsset));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen]);
+
+  // If assets load after modal is already open, initialize default symbol & exchange once
+  useEffect(() => {
+    if (!isOpen || symbol) return;
+    const list = Array.isArray(assets) ? assets : [];
+    const firstAsset = list[0] ?? null;
+    if (!firstAsset?.symbol) return;
+    setSymbol(firstAsset.symbol);
+    if (String(firstAsset?.asset_class ?? '').trim().toUpperCase() === 'CRYPTO') {
+      setExchange(resolveDefaultCryptoExchange(firstAsset));
     }
   }, [isOpen, assets, symbol]);
 
@@ -81,17 +122,39 @@ export function OtherAssetTxModal({
     };
   }, [isOpen, submitting, onClose]);
 
+  const assetClass = String(selectedAsset?.asset_class ?? '').trim().toUpperCase();
+  const isCrypto = assetClass === 'CRYPTO';
+  const isGoldTh = assetClass === 'GOLD_TH';
+  const activeExchange = isCrypto
+    ? exchange === 'Binance'
+      ? 'Binance'
+      : 'Bitkub'
+    : isGoldTh
+      ? 'สมาคมค้าทองคำ'
+      : (selectedAsset?.amc_or_exchange ?? null);
+  const isBinanceCrypto = isCrypto && activeExchange === 'Binance';
+  const txCurrency = isBinanceCrypto ? 'USDT' : 'THB';
+
   const computedAutoTotal = useMemo(() => {
     const qty = parseInputNum(quantity);
     const price = parseInputNum(pricePerUnit);
     const feeNum = parseInputNum(fee) ?? 0;
-    if (qty === null || qty <= 0 || price === null || price <= 0 || feeNum < 0) {
+    const fxNum = isBinanceCrypto ? parseInputNum(fxRateThb) : 1;
+    if (
+      qty === null ||
+      qty <= 0 ||
+      price === null ||
+      price <= 0 ||
+      feeNum < 0 ||
+      fxNum === null ||
+      fxNum <= 0
+    ) {
       return null;
     }
-    const gross = qty * price;
-    const total = txType === 'SELL' ? gross - feeNum : gross + feeNum;
+    const grossThb = isBinanceCrypto ? qty * price * fxNum : qty * price;
+    const total = txType === 'SELL' ? grossThb - feeNum : grossThb + feeNum;
     return Number(total.toFixed(2));
-  }, [quantity, pricePerUnit, fee, txType]);
+  }, [quantity, pricePerUnit, fee, txType, isBinanceCrypto, fxRateThb]);
 
   // Keep total_amount_thb automatically synced unless user manually edited it
   useEffect(() => {
@@ -105,8 +168,24 @@ export function OtherAssetTxModal({
 
   if (!isOpen) return null;
 
-  const assetClass = selectedAsset?.asset_class ?? '';
   const unitLabel = selectedAsset?.unit ?? 'หน่วย';
+
+  const handleSymbolChange = (nextSymbol) => {
+    setSymbol(nextSymbol);
+    setIsTotalManual(false);
+    const nextAsset =
+      (Array.isArray(assets) ? assets : []).find(
+        (a) => String(a?.symbol ?? '').trim().toUpperCase() === nextSymbol.trim().toUpperCase()
+      ) ?? null;
+    if (String(nextAsset?.asset_class ?? '').trim().toUpperCase() === 'CRYPTO') {
+      setExchange(resolveDefaultCryptoExchange(nextAsset));
+    }
+  };
+
+  const handleExchangeChange = (nextExchange) => {
+    setExchange(nextExchange);
+    setIsTotalManual(false);
+  };
 
   const handleResetAutoTotal = () => {
     setIsTotalManual(false);
@@ -122,6 +201,7 @@ export function OtherAssetTxModal({
     const qtyNum = parseInputNum(quantity);
     const priceNum = parseInputNum(pricePerUnit);
     const feeNum = parseInputNum(fee);
+    const fxNum = isBinanceCrypto ? parseInputNum(fxRateThb) : 1;
     const totalNum = parseInputNum(totalAmountThb);
 
     if (!txDate) {
@@ -137,7 +217,11 @@ export function OtherAssetTxModal({
       return;
     }
     if (priceNum === null || priceNum <= 0) {
-      setFormError('กรุณากรอกราคาต่อหน่วย (THB) ให้มากกว่า 0');
+      setFormError(`กรุณากรอกราคาต่อหน่วย (${txCurrency}) ให้มากกว่า 0`);
+      return;
+    }
+    if (isBinanceCrypto && (fxNum === null || fxNum <= 0)) {
+      setFormError('กรุณากรอกเรท THB/USDT (fx_rate_thb) ให้มากกว่า 0');
       return;
     }
     if (feeNum === null || feeNum < 0) {
@@ -158,6 +242,9 @@ export function OtherAssetTxModal({
       price_per_unit: priceNum,
       fee: feeNum,
       total_amount_thb: totalNum,
+      exchange: activeExchange,
+      tx_currency: txCurrency,
+      fx_rate_thb: isBinanceCrypto ? fxNum : 1,
       note: note.trim() || null,
     };
 
@@ -298,7 +385,7 @@ export function OtherAssetTxModal({
                 required
                 disabled={submitting || assets.length === 0}
                 value={symbol}
-                onChange={(e) => setSymbol(e.target.value)}
+                onChange={(e) => handleSymbolChange(e.target.value)}
                 className="input-executive w-full cursor-pointer px-3 py-2 text-sm font-medium md:text-base disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
               >
                 {assets.length === 0 ? (
@@ -321,6 +408,37 @@ export function OtherAssetTxModal({
                 </p>
               )}
             </div>
+
+            {/* Exchange Toggle (CRYPTO only) */}
+            {isCrypto && (
+              <div>
+                <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+                  กระดานเทรด (Exchange) <span className="text-[#F43F5E]">*</span>
+                </span>
+                <div className="grid grid-cols-2 gap-2">
+                  {CRYPTO_EXCHANGES.map((ex) => {
+                    const isSelected = activeExchange === ex;
+                    return (
+                      <button
+                        key={ex}
+                        type="button"
+                        disabled={submitting}
+                        onClick={() => handleExchangeChange(ex)}
+                        className={`cursor-pointer rounded-md border px-3 py-2 text-sm font-bold tracking-wide transition-colors ${
+                          isSelected
+                            ? ex === 'Binance'
+                              ? 'border-amber-500 bg-amber-500 text-white shadow-xs dark:border-amber-500 dark:bg-amber-500'
+                              : 'border-[#0284C7] bg-[#0284C7] text-white shadow-xs dark:border-sky-500 dark:bg-sky-500'
+                            : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600 dark:hover:text-slate-100'
+                        }`}
+                      >
+                        {ex === 'Bitkub' ? 'Bitkub (THB)' : 'Binance (USDT)'}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
 
             {/* Quantity + Price per unit */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -356,7 +474,7 @@ export function OtherAssetTxModal({
                   htmlFor="other-tx-price"
                   className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
                 >
-                  ราคาต่อหน่วย (THB) <span className="text-[#F43F5E]">*</span>
+                  ราคาต่อหน่วย ({txCurrency}) <span className="text-[#F43F5E]">*</span>
                 </label>
                 <input
                   id="other-tx-price"
@@ -367,11 +485,44 @@ export function OtherAssetTxModal({
                   disabled={submitting}
                   value={pricePerUnit}
                   onChange={(e) => setPricePerUnit(e.target.value)}
-                  placeholder={assetClass === 'GOLD_TH' ? 'เช่น 42500' : 'เช่น 3200000'}
+                  placeholder={
+                    isBinanceCrypto
+                      ? 'เช่น 95000'
+                      : assetClass === 'GOLD_TH'
+                        ? 'เช่น 42500'
+                        : 'เช่น 3200000'
+                  }
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                 />
               </div>
             </div>
+
+            {/* FX Rate THB/USDT (Binance CRYPTO only) */}
+            {isBinanceCrypto && (
+              <div>
+                <label
+                  htmlFor="other-tx-fx-rate"
+                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                >
+                  เรท THB/USDT (fx_rate_thb) <span className="text-[#F43F5E]">*</span>
+                </label>
+                <input
+                  id="other-tx-fx-rate"
+                  type="number"
+                  step="any"
+                  min="0"
+                  required
+                  disabled={submitting}
+                  value={fxRateThb}
+                  onChange={(e) => setFxRateThb(e.target.value)}
+                  placeholder="เช่น 34.00"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                />
+                <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                  ปรับแก้ได้ตามเรทจริงที่ซื้อ USDT (เช่น จาก Bitkub) เพื่อคำนวณยอดรวมเป็นเงินบาทอัตโนมัติ
+                </p>
+              </div>
+            )}
 
             {/* Fee + Total Amount THB */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
@@ -472,6 +623,14 @@ export function OtherAssetTxModal({
                     : '—'}
                 </span>
               </div>
+              {activeExchange && (
+                <p className="mt-1.5 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                  กระดาน/แหล่ง: {activeExchange} • สกุลราคา: {txCurrency}
+                  {isBinanceCrypto && parseInputNum(fxRateThb) !== null
+                    ? ` • เรท: ${parseInputNum(fxRateThb)} THB/USDT`
+                    : ''}
+                </p>
+              )}
             </div>
           </div>
 
