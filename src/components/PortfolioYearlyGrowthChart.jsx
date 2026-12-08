@@ -55,6 +55,7 @@ function YearlyGrowthTooltip({ active, payload }) {
   if (!item) return null;
 
   const pnl = toFiniteNumber(item?.unrealized_pnl_thb);
+  const realizedPnl = toFiniteNumber(item?.realized_pnl_thb);
   const roi = toFiniteNumber(item?.roi_pct);
   const yoy = toFiniteNumber(item?.yoy_growth_pct);
 
@@ -66,6 +67,13 @@ function YearlyGrowthTooltip({ active, payload }) {
         : pnl < 0
           ? 'text-[#F43F5E] dark:text-rose-400'
           : 'text-slate-900 dark:text-slate-50';
+
+  const realizedPnlColor =
+    realizedPnl === null || realizedPnl === 0
+      ? 'text-slate-400 dark:text-slate-500'
+      : realizedPnl > 0
+        ? 'text-[#10B981] dark:text-emerald-400'
+        : 'text-[#F43F5E] dark:text-rose-400';
 
   const roiColor =
     roi === null
@@ -134,6 +142,12 @@ function YearlyGrowthTooltip({ active, payload }) {
             <span className={`font-bold ${pnlColor}`}>{formatSignedThb(pnl)}</span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-4">
+            <span className="text-slate-600 dark:text-slate-400">กำไร/ขาดทุนขาย (Realized)</span>
+            <span className={`font-semibold ${realizedPnlColor}`}>
+              {realizedPnl !== null ? formatSignedThb(realizedPnl) : '-'}
+            </span>
+          </div>
+          <div className="mt-1 flex items-center justify-between gap-4">
             <span className="text-slate-600 dark:text-slate-400">ROI %</span>
             <span className={`font-semibold ${roiColor}`}>
               {roi !== null ? formatPercent(roi) : '-'}
@@ -164,6 +178,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
         total_cash_thb: toFiniteNumber(row?.total_cash_thb),
         total_port_thb: toFiniteNumber(row?.total_port_thb),
         unrealized_pnl_thb: toFiniteNumber(row?.unrealized_pnl_thb),
+        realized_pnl_thb: toFiniteNumber(row?.realized_pnl_thb),
         roi_pct: toFiniteNumber(row?.roi_pct),
         yoy_growth_pct: toFiniteNumber(row?.yoy_growth_pct),
       }));

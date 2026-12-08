@@ -101,7 +101,7 @@ export function useDashboardData(session, briefingType) {
           supabase
             .from('portfolio_yearly_growth')
             .select(
-              'snapshot_year, snapshot_date, total_cost_thb, total_value_thb, total_cash_thb, total_port_thb, unrealized_pnl_thb, roi_pct, yoy_growth_pct'
+              'snapshot_year, snapshot_date, total_cost_thb, total_value_thb, total_cash_thb, total_port_thb, unrealized_pnl_thb, realized_pnl_thb, roi_pct, yoy_growth_pct'
             )
             .order('snapshot_year', { ascending: true })
             .then((res) => res)
@@ -134,6 +134,7 @@ export function useDashboardData(session, briefingType) {
               total_cash_thb: toFiniteNumber(row?.total_cash_thb),
               total_port_thb: toFiniteNumber(row?.total_port_thb),
               unrealized_pnl_thb: toFiniteNumber(row?.unrealized_pnl_thb),
+              realized_pnl_thb: toFiniteNumber(row?.realized_pnl_thb),
               roi_pct: toFiniteNumber(row?.roi_pct),
               yoy_growth_pct: toFiniteNumber(row?.yoy_growth_pct),
             }))
