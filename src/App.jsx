@@ -10,6 +10,7 @@ import { Header } from './components/Header';
 import { GlobalMarketIndexStrip } from './components/GlobalMarketIndexStrip';
 import { FilterBar } from './components/FilterBar';
 import { KpiRow } from './components/KpiRow';
+import { UpcomingDividendsCard } from './components/UpcomingDividendsCard';
 import { PriceChartSection } from './components/PriceChartSection';
 import { HighlightsSection } from './components/HighlightsSection';
 import { BriefingModal } from './components/BriefingModal';
@@ -74,6 +75,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     portfolioSummary,
     portfolioYearlyGrowth,
     portfolioYearlyGrowthError,
+    upcomingDividends,
     loading,
     refreshing,
     error,
@@ -347,6 +349,14 @@ function Dashboard({ session, isDark, onToggleTheme }) {
                   portfolioTotalsByCurrency={portfolioTotalsByCurrency}
                   portfolioSummary={portfolioSummary}
                   onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
+                />
+
+                {/* Upcoming XD / Dividends Carousel */}
+                <UpcomingDividendsCard
+                  upcomingDividends={upcomingDividends}
+                  stocks={stocks}
+                  portfolioSummary={portfolioSummary}
+                  onSelectStock={handleOpenDetail}
                 />
 
                 {/* Row 2: 120-Day Close Price Line Chart (Recharts) */}

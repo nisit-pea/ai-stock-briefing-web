@@ -46,6 +46,7 @@ export function useDashboardData(session, briefingType) {
   const [portfolioSummary, setPortfolioSummary] = useState(null);
   const [portfolioYearlyGrowth, setPortfolioYearlyGrowth] = useState([]);
   const [portfolioYearlyGrowthError, setPortfolioYearlyGrowthError] = useState(null);
+  const [upcomingDividends, setUpcomingDividends] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState(null);
@@ -66,13 +67,20 @@ export function useDashboardData(session, briefingType) {
       setError(null);
 
       try {
-        // 1. Fetch watchlist tickers, latest pipeline run log, latest trade_date, portfolio_summary, and portfolio_yearly_growth in parallel
+        const nowLocal = new Date();
+        const todayIso = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(
+          2,
+          '0'
+        )}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+
+        // 1. Fetch watchlist tickers, latest pipeline run log, latest trade_date, portfolio_summary, portfolio_yearly_growth, and upcoming dividend_calendar in parallel
         const [
           tickersRes,
           pipelineRes,
           latestPriceDateRes,
           portfolioSummaryRes,
           yearlyGrowthRes,
+          upcomingDividendsRes,
         ] = await Promise.all([
           supabase
             .from('watchlist_tickers')
@@ -105,6 +113,16 @@ export function useDashboardData(session, briefingType) {
               'snapshot_year, snapshot_date, total_cost_thb, total_value_thb, total_cash_thb, total_port_thb, unrealized_pnl_thb, realized_pnl_thb, roi_pct, yoy_growth_pct'
             )
             .order('snapshot_year', { ascending: true })
+            .then((res) => res)
+            .catch((err) => ({ data: null, error: err })),
+          supabase
+            .from('dividend_calendar')
+            .select(
+              'id, ticker_id, ex_dividend_date, payment_date, dividend_per_share, currency, wht_percent, status'
+            )
+            .gte('ex_dividend_date', todayIso)
+            .order('ex_dividend_date', { ascending: true })
+            .limit(12)
             .then((res) => res)
             .catch((err) => ({ data: null, error: err })),
         ]);
@@ -140,6 +158,27 @@ export function useDashboardData(session, briefingType) {
               yoy_growth_pct: toFiniteNumber(row?.yoy_growth_pct),
             }))
             .filter((row) => row.snapshot_year !== null && row.snapshot_year !== '');
+        }
+
+        let normalizedUpcomingDividends = [];
+        if (upcomingDividendsRes?.error) {
+          console.warn('Failed to fetch dividend_calendar:', upcomingDividendsRes.error);
+        } else {
+          const rawUpcoming = Array.isArray(upcomingDividendsRes?.data)
+            ? upcomingDividendsRes.data
+            : [];
+          normalizedUpcomingDividends = rawUpcoming
+            .map((row) => ({
+              id: row?.id ?? null,
+              ticker_id: row?.ticker_id ?? null,
+              ex_dividend_date: row?.ex_dividend_date ?? null,
+              payment_date: row?.payment_date ?? null,
+              dividend_per_share: toFiniteNumber(row?.dividend_per_share),
+              currency: row?.currency ?? null,
+              wht_percent: toFiniteNumber(row?.wht_percent),
+              status: row?.status ?? null,
+            }))
+            .filter((row) => Boolean(row.ticker_id && row.ex_dividend_date));
         }
 
         const rawPortfolioSummary = !portfolioSummaryRes.error
@@ -351,6 +390,7 @@ export function useDashboardData(session, briefingType) {
         setPortfolioSummary(normalizedPortfolioSummary);
         setPortfolioYearlyGrowth(normalizedYearlyGrowth);
         setPortfolioYearlyGrowthError(yearlyGrowthErrMsg);
+        setUpcomingDividends(normalizedUpcomingDividends);
         setLastFetchedAt(new Date().toISOString());
       } catch (err) {
         console.error('Failed to fetch dashboard data:', err);
@@ -376,6 +416,7 @@ export function useDashboardData(session, briefingType) {
     portfolioSummary,
     portfolioYearlyGrowth,
     portfolioYearlyGrowthError,
+    upcomingDividends,
     loading,
     refreshing,
     error,
