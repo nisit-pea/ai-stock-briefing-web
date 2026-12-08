@@ -15,6 +15,7 @@ export function FilterBar({
   onOpenPortfolioDetail,
   onOpenAddTransaction,
   onOpenUpdateCash,
+  onOpenAddSymbol,
 }) {
   return (
     <section
@@ -105,6 +106,18 @@ export function FilterBar({
           >
             <Wallet className="h-3.5 w-3.5" />
             <span>แก้ไขเงินสด</span>
+          </button>
+        )}
+
+        {/* Add Symbol Button */}
+        {onOpenAddSymbol && (
+          <button
+            type="button"
+            onClick={onOpenAddSymbol}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-300 bg-white px-3 py-1.5 text-xs md:text-sm font-semibold text-slate-800 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300 dark:focus:ring-offset-[#111827]"
+          >
+            <Plus className="h-3.5 w-3.5" />
+            <span>เพิ่มหุ้น</span>
           </button>
         )}
       </div>

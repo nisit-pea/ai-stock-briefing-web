@@ -7,6 +7,7 @@ import {
   LayoutGrid,
   LineChart,
   List,
+  Pencil,
   Sparkles,
 } from 'lucide-react';
 import {
@@ -32,6 +33,7 @@ export function HighlightsSection({
   onSelectTicker,
   onOpenDetail,
   onOpenModal,
+  onEditStock,
 }) {
   const [viewMode, setViewMode] = useState('table'); // 'table' (Top 5 Highlights) | 'cards' (All Stock Cards)
 
@@ -264,20 +266,36 @@ export function HighlightsSection({
                       )}
                     </td>
 
-                    {/* Action Button -> Modal */}
+                    {/* Action Buttons -> Edit + Modal */}
                     <td className="px-5 py-3.5 text-right align-top sm:px-6">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onSelectTicker(stock.id);
-                          onOpenModal(stock);
-                        }}
-                        className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-1.5 text-xs md:text-sm font-semibold text-slate-900 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
-                      >
-                        <BookOpen className="h-3.5 w-3.5" />
-                        <span>อ่านฉบับเต็ม</span>
-                      </button>
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {onEditStock && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onEditStock(stock);
+                            }}
+                            title={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
+                            aria-label={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
+                            className="inline-flex cursor-pointer items-center justify-center rounded border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                          >
+                            <Pencil className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onSelectTicker(stock.id);
+                            onOpenModal(stock);
+                          }}
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-1.5 text-xs md:text-sm font-semibold text-slate-900 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                        >
+                          <BookOpen className="h-3.5 w-3.5" />
+                          <span>อ่านฉบับเต็ม</span>
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 );
@@ -312,7 +330,7 @@ export function HighlightsSection({
                 }`}
               >
                 <div>
-                  {/* Card Header: Symbol + Market + Sentiment */}
+                  {/* Card Header: Symbol + Market + Sentiment + Edit */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
@@ -325,7 +343,23 @@ export function HighlightsSection({
                         {stock.company_name ?? '—'}
                       </p>
                     </div>
-                    <SentimentBadge sentiment={stock?.briefing?.sentiment} compact />
+                    <div className="flex shrink-0 items-center gap-1.5">
+                      {onEditStock && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onEditStock(stock);
+                          }}
+                          title={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
+                          aria-label={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
+                          className="inline-flex cursor-pointer items-center justify-center rounded border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                        >
+                          <Pencil className="h-3.5 w-3.5" />
+                        </button>
+                      )}
+                      <SentimentBadge sentiment={stock?.briefing?.sentiment} compact />
+                    </div>
                   </div>
 
                   {/* Price + Avg Cost + Target Upside/Downside Strip */}

@@ -1,0 +1,531 @@
+import { useEffect, useMemo, useState } from 'react';
+import {
+  AlertCircle,
+  Loader2,
+  Pencil,
+  PlusCircle,
+  Save,
+  X,
+} from 'lucide-react';
+import { supabase } from '../lib/supabase';
+import { toFiniteNumber } from '../lib/formatters';
+
+const MARKET_OPTIONS = ['SET', 'mai', 'US', 'HKEX', 'TSE', 'KOSDAQ'];
+const CURRENCY_OPTIONS = ['THB', 'USD', 'HKD', 'JPY', 'KRW'];
+const STATUS_OPTIONS = ['Watchlist', 'Holding', 'Closed'];
+
+const MARKET_DEFAULT_CURRENCY = {
+  SET: 'THB',
+  mai: 'THB',
+  US: 'USD',
+  HKEX: 'HKD',
+  TSE: 'JPY',
+  KOSDAQ: 'KRW',
+};
+
+function normalizeMarketValue(rawMarket) {
+  const val = String(rawMarket ?? '').trim();
+  if (!val) return 'SET';
+  const upper = val.toUpperCase();
+  if (upper === 'SET') return 'SET';
+  if (upper === 'MAI') return 'mai';
+  if (upper === 'US') return 'US';
+  if (upper === 'HK' || upper === 'HKEX') return 'HKEX';
+  if (upper === 'TSE' || upper === 'JP') return 'TSE';
+  if (upper === 'KOSDAQ' || upper === 'KR') return 'KOSDAQ';
+  return MARKET_OPTIONS.includes(val) ? val : 'SET';
+}
+
+function normalizeCurrencyValue(rawCurrency, normalizedMarket) {
+  const upper = String(rawCurrency ?? '').trim().toUpperCase();
+  if (CURRENCY_OPTIONS.includes(upper)) return upper;
+  return MARKET_DEFAULT_CURRENCY[normalizedMarket] ?? 'THB';
+}
+
+function normalizeStatusValue(stock) {
+  const raw = String(stock?.portfolio_status ?? '').trim().toLowerCase();
+  if (raw === 'holding' || raw === 'hold' || raw === 'ถือครอง') return 'Holding';
+  if (raw === 'closed' || raw === 'sold' || raw === 'exited' || raw === 'ปิดสถานะ') {
+    return 'Closed';
+  }
+  if (raw === 'watchlist' || raw === 'watch' || raw === 'watching' || raw === 'ติดตาม') {
+    return 'Watchlist';
+  }
+  const holdingAmount = toFiniteNumber(stock?.holding_amount);
+  return holdingAmount !== null && holdingAmount > 0 ? 'Holding' : 'Watchlist';
+}
+
+function parseOptionalDecimal(raw) {
+  if (raw === null || raw === undefined) return { valid: true, value: null };
+  const trimmed = String(raw).trim().replace(/,/g, '');
+  if (trimmed === '') return { valid: true, value: null };
+  const num = Number(trimmed);
+  if (!Number.isFinite(num) || num < 0) {
+    return { valid: false, value: null };
+  }
+  return { valid: true, value: num };
+}
+
+export function ManageSymbolModal({
+  isOpen,
+  stock = null,
+  stocks = [],
+  session = null,
+  onClose,
+  onSuccess,
+}) {
+  const isEditMode = Boolean(stock?.symbol);
+
+  const [symbol, setSymbol] = useState('');
+  const [companyName, setCompanyName] = useState('');
+  const [market, setMarket] = useState('SET');
+  const [currency, setCurrency] = useState('THB');
+  const [sector, setSector] = useState('');
+  const [status, setStatus] = useState('Watchlist');
+  const [targetUpside, setTargetUpside] = useState('');
+  const [targetDownside, setTargetDownside] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState(null);
+
+  const existingSectors = useMemo(() => {
+    const set = new Set();
+    for (const item of Array.isArray(stocks) ? stocks : []) {
+      const s = String(item?.sector ?? '').trim();
+      if (s) set.add(s);
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [stocks]);
+
+  // Populate or reset form whenever modal opens or target stock changes
+  useEffect(() => {
+    if (!isOpen) return;
+    setErrorMsg(null);
+
+    if (stock?.symbol) {
+      const normalizedMarket = normalizeMarketValue(stock?.market);
+      const normalizedCurrency = normalizeCurrencyValue(stock?.currency, normalizedMarket);
+      const upsideNum = toFiniteNumber(stock?.target_upside);
+      const downsideNum = toFiniteNumber(stock?.target_downside);
+
+      setSymbol(String(stock.symbol).trim());
+      setCompanyName(String(stock?.company_name ?? '').trim());
+      setMarket(normalizedMarket);
+      setCurrency(normalizedCurrency);
+      setSector(String(stock?.sector ?? '').trim());
+      setStatus(normalizeStatusValue(stock));
+      setTargetUpside(upsideNum !== null && upsideNum > 0 ? String(upsideNum) : '');
+      setTargetDownside(downsideNum !== null && downsideNum > 0 ? String(downsideNum) : '');
+    } else {
+      setSymbol('');
+      setCompanyName('');
+      setMarket('SET');
+      setCurrency('THB');
+      setSector('');
+      setStatus('Watchlist');
+      setTargetUpside('');
+      setTargetDownside('');
+    }
+  }, [isOpen, stock]);
+
+  // Close on Escape and lock body scroll while open
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape' && !submitting) {
+        onClose?.();
+      }
+    };
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen, submitting, onClose]);
+
+  if (!isOpen) return null;
+
+  const handleMarketChange = (nextMarket) => {
+    setMarket(nextMarket);
+    const defaultCurrency = MARKET_DEFAULT_CURRENCY[nextMarket];
+    if (defaultCurrency) {
+      setCurrency(defaultCurrency);
+    }
+  };
+
+  const handleSubmit = async (e) => {
+    e.preventDefault();
+    if (submitting) return;
+    setErrorMsg(null);
+
+    const trimmedSymbol = String(symbol ?? '').trim().toUpperCase();
+    if (!trimmedSymbol) {
+      setErrorMsg('กรุณากรอก Symbol ของหุ้น (เช่น HMPRO, NVDA, 1522)');
+      return;
+    }
+
+    const parsedUpside = parseOptionalDecimal(targetUpside);
+    if (!parsedUpside.valid) {
+      setErrorMsg('กรุณากรอก Target Upside เป็นตัวเลขที่ถูกต้อง (หรือเว้นว่างเพื่อล้างค่า)');
+      return;
+    }
+
+    const parsedDownside = parseOptionalDecimal(targetDownside);
+    if (!parsedDownside.valid) {
+      setErrorMsg('กรุณากรอก Target Downside เป็นตัวเลขที่ถูกต้อง (หรือเว้นว่างเพื่อล้างค่า)');
+      return;
+    }
+
+    const payload = {
+      action: 'upsert_symbol',
+      symbol: trimmedSymbol,
+      company_name: String(companyName ?? '').trim(),
+      market,
+      currency,
+      sector: String(sector ?? '').trim(),
+      status,
+      target_upside: parsedUpside.value,
+      target_downside: parsedDownside.value,
+    };
+
+    setSubmitting(true);
+    try {
+      let accessToken = session?.access_token ?? null;
+      if (!accessToken && supabase) {
+        const { data } = await supabase.auth.getSession();
+        accessToken = data?.session?.access_token ?? null;
+      }
+
+      if (!accessToken) {
+        throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+      }
+
+      const response = await fetch('/api/add-transaction', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+        body: JSON.stringify(payload),
+      });
+
+      const result = await response.json().catch(() => null);
+
+      if (!response.ok || result?.ok === false) {
+        const serverErr =
+          result?.error ??
+          result?.message ??
+          `เกิดข้อผิดพลาดในการบันทึกข้อมูลหุ้น (HTTP ${response.status})`;
+        throw new Error(serverErr);
+      }
+
+      onSuccess?.({
+        mode: isEditMode ? 'edit' : 'add',
+        symbol: trimmedSymbol,
+        message: result?.message ?? null,
+      });
+      onClose?.();
+    } catch (err) {
+      setErrorMsg(err?.message ?? 'ไม่สามารถบันทึกข้อมูลหุ้นได้ กรุณาลองใหม่อีกครั้ง');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="manage-symbol-modal-title"
+      onClick={() => {
+        if (!submitting) onClose?.();
+      }}
+      className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+      >
+        {/* Header */}
+        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-[#111827] sm:px-6">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+              {isEditMode ? <Pencil className="h-4 w-4" /> : <PlusCircle className="h-4 w-4" />}
+            </span>
+            <div className="min-w-0">
+              <h2
+                id="manage-symbol-modal-title"
+                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+              >
+                {isEditMode ? `แก้ไขข้อมูลหุ้น (${symbol})` : 'เพิ่มหุ้นใหม่เข้า Watchlist'}
+              </h2>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {isEditMode
+                  ? 'อัปเดตชื่อบริษัท, เป้าหมายราคา และสถานะการถือครอง'
+                  : 'เพิ่มรายชื่อหุ้นใหม่เข้า Google Sheets และซิงก์กลับ Supabase'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={onClose}
+            aria-label="ปิดหน้าต่าง"
+            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+          >
+            <X className="h-5 w-5" />
+          </button>
+        </div>
+
+        {/* Form Body */}
+        <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
+          <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
+            {/* Error Alert */}
+            {errorMsg && (
+              <div
+                role="alert"
+                className="flex items-start gap-2 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs text-[#BE123C] dark:border-[#F43F5E]/40 dark:bg-[#F43F5E]/15 dark:text-[#FDA4AF]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{errorMsg}</span>
+              </div>
+            )}
+
+            {/* Row 1: Symbol + Status */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="manage-symbol-code"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Symbol <span className="text-[#F43F5E]">*</span>
+                </label>
+                <input
+                  id="manage-symbol-code"
+                  type="text"
+                  value={symbol}
+                  onChange={(e) => {
+                    if (!isEditMode) {
+                      setSymbol(e.target.value.toUpperCase());
+                    }
+                  }}
+                  readOnly={isEditMode}
+                  disabled={submitting}
+                  required
+                  placeholder="เช่น HMPRO, NVDA, 1522"
+                  className={`input-executive w-full px-3 py-2 text-sm font-semibold uppercase tracking-wide dark:border-slate-700 dark:text-slate-100 ${
+                    isEditMode
+                      ? 'cursor-not-allowed bg-slate-100 text-slate-600 dark:bg-slate-800/60 dark:text-slate-400'
+                      : 'dark:bg-slate-800'
+                  }`}
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="manage-symbol-status"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Status
+                </label>
+                <select
+                  id="manage-symbol-status"
+                  value={status}
+                  onChange={(e) => setStatus(e.target.value)}
+                  disabled={submitting}
+                  className="input-executive w-full px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  {STATUS_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Row 2: Company Name */}
+            <div>
+              <label
+                htmlFor="manage-symbol-company"
+                className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Company Name
+              </label>
+              <input
+                id="manage-symbol-company"
+                type="text"
+                value={companyName}
+                onChange={(e) => setCompanyName(e.target.value)}
+                disabled={submitting}
+                placeholder="ชื่อบริษัท เช่น NVIDIA Corporation"
+                className="input-executive w-full px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
+            </div>
+
+            {/* Row 3: Market + Currency */}
+            <div className="grid grid-cols-1 gap-3.5 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="manage-symbol-market"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Market
+                </label>
+                <select
+                  id="manage-symbol-market"
+                  value={market}
+                  onChange={(e) => handleMarketChange(e.target.value)}
+                  disabled={submitting}
+                  className="input-executive w-full px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  {MARKET_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="manage-symbol-currency"
+                  className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200"
+                >
+                  Currency
+                </label>
+                <select
+                  id="manage-symbol-currency"
+                  value={currency}
+                  onChange={(e) => setCurrency(e.target.value)}
+                  disabled={submitting}
+                  className="input-executive w-full px-3 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                >
+                  {CURRENCY_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>
+                      {opt}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Row 4: Sector */}
+            <div>
+              <label
+                htmlFor="manage-symbol-sector"
+                className="mb-1.5 block text-xs font-semibold text-slate-700 dark:text-slate-200"
+              >
+                Sector (กลุ่มอุตสาหกรรม)
+              </label>
+              <input
+                id="manage-symbol-sector"
+                type="text"
+                list="manage-symbol-sector-options"
+                value={sector}
+                onChange={(e) => setSector(e.target.value)}
+                disabled={submitting}
+                placeholder="เช่น Technology, Commerce, Energy"
+                className="input-executive w-full px-3 py-2 text-sm disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              />
+              {existingSectors.length > 0 && (
+                <datalist id="manage-symbol-sector-options">
+                  {existingSectors.map((sec) => (
+                    <option key={sec} value={sec} />
+                  ))}
+                </datalist>
+              )}
+            </div>
+
+            {/* Row 5: Target Upside + Target Downside */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-[#0F172A]">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  ช่วงราคาเป้าหมาย ({currency})
+                </span>
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                  เว้นว่างได้เพื่อล้างค่า
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="manage-symbol-upside"
+                    className="mb-1 block text-xs font-semibold text-[#047857] dark:text-emerald-400"
+                  >
+                    Target Upside
+                  </label>
+                  <input
+                    id="manage-symbol-upside"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    min="0"
+                    value={targetUpside}
+                    onChange={(e) => setTargetUpside(e.target.value)}
+                    disabled={submitting}
+                    placeholder="เช่น 150.00"
+                    className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="manage-symbol-downside"
+                    className="mb-1 block text-xs font-semibold text-[#BE123C] dark:text-rose-400"
+                  >
+                    Target Downside
+                  </label>
+                  <input
+                    id="manage-symbol-downside"
+                    type="number"
+                    inputMode="decimal"
+                    step="any"
+                    min="0"
+                    value={targetDownside}
+                    onChange={(e) => setTargetDownside(e.target.value)}
+                    disabled={submitting}
+                    placeholder="เช่น 110.00"
+                    className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Footer Actions */}
+          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-[#0F172A] sm:px-6">
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={onClose}
+              className="cursor-pointer rounded border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+            >
+              ยกเลิก
+            </button>
+            <button
+              type="submit"
+              disabled={submitting}
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[#0284C7] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#0F172A]"
+            >
+              {submitting ? (
+                <>
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  <span>กำลังบันทึกและซิงก์...</span>
+                </>
+              ) : (
+                <>
+                  <Save className="h-3.5 w-3.5" />
+                  <span>{isEditMode ? 'บันทึกการแก้ไข' : 'บันทึกหุ้นใหม่'}</span>
+                </>
+              )}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

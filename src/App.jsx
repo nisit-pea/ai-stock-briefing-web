@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { AlertCircle, Loader2, RefreshCw } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Loader2, RefreshCw, X } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import { toFiniteNumber } from './lib/formatters';
 import { useDashboardData } from './hooks/useDashboardData';
@@ -16,6 +16,7 @@ import { StockDetailView } from './components/StockDetailView';
 import { PortfolioDetailModal } from './components/PortfolioDetailModal';
 import { AddTransactionModal } from './components/AddTransactionModal';
 import { UpdateCashModal } from './components/UpdateCashModal';
+import { ManageSymbolModal } from './components/ManageSymbolModal';
 
 function DashboardSkeleton() {
   return (
@@ -55,6 +56,9 @@ function Dashboard({ session, isDark, onToggleTheme }) {
   const [showPortfolioDetail, setShowPortfolioDetail] = useState(false);
   const [showAddTransaction, setShowAddTransaction] = useState(false);
   const [showUpdateCash, setShowUpdateCash] = useState(false);
+  const [showManageSymbol, setShowManageSymbol] = useState(false);
+  const [editingSymbolStock, setEditingSymbolStock] = useState(null);
+  const [symbolToast, setSymbolToast] = useState(null);
   const [modalStockId, setModalStockId] = useState(null);
 
   const {
@@ -186,6 +190,32 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     await supabase.auth.signOut();
   };
 
+  useEffect(() => {
+    if (!symbolToast) return undefined;
+    const timer = setTimeout(() => setSymbolToast(null), 4500);
+    return () => clearTimeout(timer);
+  }, [symbolToast]);
+
+  const handleOpenAddSymbol = () => {
+    setEditingSymbolStock(null);
+    setShowManageSymbol(true);
+  };
+
+  const handleOpenEditSymbol = (stock) => {
+    if (!stock?.symbol) return;
+    setEditingSymbolStock(stock);
+    setShowManageSymbol(true);
+  };
+
+  const handleManageSymbolSuccess = ({ mode, symbol, message } = {}) => {
+    const fallbackText =
+      mode === 'edit'
+        ? `อัปเดตข้อมูลหุ้น ${symbol ?? ''} เรียบร้อยแล้ว`
+        : `เพิ่มหุ้น ${symbol ?? ''} เข้า Watchlist เรียบร้อยแล้ว`;
+    setSymbolToast(message || fallbackText);
+    refetch();
+  };
+
   return (
     <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] transition-colors dark:bg-[#090D16] dark:text-slate-50">
       <Header
@@ -230,6 +260,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
               onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
               onOpenAddTransaction={() => setShowAddTransaction(true)}
               onOpenUpdateCash={() => setShowUpdateCash(true)}
+              onOpenAddSymbol={handleOpenAddSymbol}
             />
 
             {/* Error Alert */}
@@ -286,6 +317,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
                   onSelectTicker={setSelectedTickerId}
                   onOpenDetail={handleOpenDetail}
                   onOpenModal={(stock) => setModalStockId(stock.id)}
+                  onEditStock={handleOpenEditSymbol}
                 />
               </>
             )}
@@ -331,6 +363,39 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         onClose={() => setShowUpdateCash(false)}
         onSuccess={refetch}
       />
+
+      {/* Manage Symbol Modal (Add / Edit Watchlist Ticker) */}
+      <ManageSymbolModal
+        isOpen={showManageSymbol}
+        stock={editingSymbolStock}
+        stocks={stocks}
+        session={session}
+        onClose={() => {
+          setShowManageSymbol(false);
+          setEditingSymbolStock(null);
+        }}
+        onSuccess={handleManageSymbolSuccess}
+      />
+
+      {/* Success Toast Notification */}
+      {symbolToast && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="fixed bottom-4 right-4 z-[70] flex max-w-sm items-center gap-2.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs md:text-sm font-semibold text-[#047857] shadow-lg dark:border-emerald-500/40 dark:bg-slate-900 dark:text-emerald-400"
+        >
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10B981] dark:text-emerald-400" />
+          <span className="flex-1">{symbolToast}</span>
+          <button
+            type="button"
+            onClick={() => setSymbolToast(null)}
+            aria-label="ปิดการแจ้งเตือน"
+            className="cursor-pointer rounded p-0.5 text-emerald-700/70 transition-colors hover:bg-emerald-200/50 hover:text-emerald-900 dark:text-emerald-400/70 dark:hover:bg-slate-800 dark:hover:text-emerald-300"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
     </div>
   );
 }
