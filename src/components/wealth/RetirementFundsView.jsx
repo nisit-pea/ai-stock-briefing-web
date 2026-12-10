@@ -23,6 +23,8 @@ import { formatDateTH, formatNumber, formatPercent } from '../../lib/formatters'
 import { formatSignedThbAmount, formatThbAmount } from '../../utils/portfolioCalculations';
 import { FundTxModal } from './FundTxModal';
 import { PvdLogModal } from './PvdLogModal';
+import { ExportMenu } from './ExportMenu';
+import { buildRetirementTabReport } from '../../utils/buildFullWealthReport';
 
 const RETIREMENT_FUND_CLASSES = ['RMF', 'LTF'];
 
@@ -308,6 +310,20 @@ export function RetirementFundsView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <ExportMenu
+            label="Export / Report"
+            getReportData={() =>
+              buildRetirementTabReport({
+                holdings: activeFundHoldings,
+                transactions: fundTransactions,
+                fundSummary,
+                pvdLogs,
+                latestPvdLog,
+                insurancePayments,
+              })
+            }
+          />
+
           <button
             type="button"
             onClick={handleRefreshAll}

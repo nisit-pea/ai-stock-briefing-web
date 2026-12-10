@@ -22,6 +22,8 @@ import { useOtherAssets } from '../../hooks/useOtherAssets';
 import { useInsurance } from '../../hooks/useInsurance';
 import { formatDateTH, formatNumber } from '../../lib/formatters';
 import { formatThbAmount } from '../../utils/portfolioCalculations';
+import { ExportMenu } from './ExportMenu';
+import { buildCoopInsuranceTabReport } from '../../utils/buildFullWealthReport';
 
 const COOP_ASSET_CLASSES = ['COOP_SHARES'];
 const DEFAULT_COOP_PAR_THB = 10;
@@ -1341,6 +1343,20 @@ export function CoopInsuranceView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
+          <ExportMenu
+            label="Export / Report"
+            getReportData={() =>
+              buildCoopInsuranceTabReport({
+                coopMetrics,
+                coopTransactions,
+                policies,
+                payments,
+                totalPaidThb,
+                totalSumAssuredThb: insuranceMetrics.totalSumAssuredThb,
+              })
+            }
+          />
+
           <button
             type="button"
             onClick={handleRefreshAll}

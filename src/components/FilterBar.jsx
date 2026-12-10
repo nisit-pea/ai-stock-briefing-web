@@ -20,6 +20,7 @@ export function FilterBar({
   onOpenUpdateCash,
   onOpenAddSymbol,
   onOpenHistory,
+  exportMenu = null,
 }) {
   const statusTabs = [
     { key: 'all', label: 'ทั้งหมด', count: statusCounts?.all ?? totalCount },
@@ -144,6 +145,9 @@ export function FilterBar({
             <span>ประวัติ</span>
           </button>
         )}
+
+        {/* Export / Report Dropdown */}
+        {exportMenu}
       </div>
 
       {/* Right: Search + Hide No Major News Toggle */}

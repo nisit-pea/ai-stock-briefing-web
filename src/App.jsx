@@ -35,6 +35,8 @@ import { TotalWealthDashboard } from './components/wealth/TotalWealthDashboard';
 import { CryptoGoldView } from './components/wealth/CryptoGoldView';
 import { RetirementFundsView } from './components/wealth/RetirementFundsView';
 import { CoopInsuranceView } from './components/wealth/CoopInsuranceView';
+import { ExportMenu } from './components/wealth/ExportMenu';
+import { buildStocksTabReport } from './utils/buildFullWealthReport';
 
 const MAIN_NAV_TABS = [
   { id: 'total_wealth', label: 'Total Wealth', icon: Layers },
@@ -384,6 +386,14 @@ function Dashboard({ session, isDark, onToggleTheme }) {
               onOpenUpdateCash={() => setShowUpdateCash(true)}
               onOpenAddSymbol={handleOpenAddSymbol}
               onOpenHistory={() => setShowHistory(true)}
+              exportMenu={
+                <ExportMenu
+                  label="Export / Report"
+                  compact
+                  align="left"
+                  getReportData={() => buildStocksTabReport({ stocks, portfolioSummary })}
+                />
+              }
             />
 
             {/* Error Alert */}

@@ -20,6 +20,8 @@ import { formatDateTH, formatDateTimeTH, formatNumber, formatPercent, toFiniteNu
 import { formatSignedThbAmount, formatThbAmount } from '../../utils/portfolioCalculations';
 import { OtherAssetTxModal } from './OtherAssetTxModal';
 import { OtherCashModal } from './OtherCashModal';
+import { ExportMenu } from './ExportMenu';
+import { buildCryptoGoldTabReport } from '../../utils/buildFullWealthReport';
 
 const CRYPTO_GOLD_CLASSES = ['GOLD_TH', 'CRYPTO'];
 
@@ -352,6 +354,25 @@ export function CryptoGoldView() {
               );
             })}
           </div>
+
+          {/* Export / Report */}
+          <ExportMenu
+            label="Export / Report"
+            getReportData={() =>
+              buildCryptoGoldTabReport({
+                holdings: filteredHoldings,
+                transactions: filteredTransactions,
+                cashAccounts: filteredCashAccounts,
+                totalCashThb:
+                  assetFilter === 'CRYPTO'
+                    ? cryptoCashThb
+                    : assetFilter === 'GOLD_TH'
+                      ? goldCashThb
+                      : totalCashThb,
+                filteredSummary,
+              })
+            }
+          />
 
           {/* Refresh */}
           <button

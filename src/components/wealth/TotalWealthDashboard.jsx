@@ -27,6 +27,8 @@ import {
 import { useTotalWealth } from '../../hooks/useTotalWealth';
 import { formatDateTH, formatNumber, formatPercent, toFiniteNumber } from '../../lib/formatters';
 import { formatSignedThbAmount, formatThbAmount } from '../../utils/portfolioCalculations';
+import { buildFullWealthReport } from '../../utils/buildFullWealthReport';
+import { ExportMenu } from './ExportMenu';
 
 const ASSET_CLASS_META = {
   STOCKS: {
@@ -292,17 +294,23 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={refetch}
-          disabled={loading}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:focus:ring-offset-[#090D16]"
-        >
-          <RefreshCw
-            className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${loading ? 'animate-spin' : ''}`}
+        <div className="flex flex-wrap items-center gap-2">
+          <ExportMenu
+            label="Export / Report (ทั้งหมด)"
+            getReportData={buildFullWealthReport}
           />
-          <span>{loading ? 'กำลังอัปเดต...' : 'รีเฟรชข้อมูล'}</span>
-        </button>
+          <button
+            type="button"
+            onClick={refetch}
+            disabled={loading}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:focus:ring-offset-[#090D16]"
+          >
+            <RefreshCw
+              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${loading ? 'animate-spin' : ''}`}
+            />
+            <span>{loading ? 'กำลังอัปเดต...' : 'รีเฟรชข้อมูล'}</span>
+          </button>
+        </div>
       </div>
 
       {/* Error Alert */}
