@@ -8,10 +8,18 @@ import {
   Coins,
   Loader2,
   Plus,
+  RotateCcw,
   Search,
   X,
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
+import {
+  createDefaultWatchlistTicker,
+  extractYearFromDate,
+  findWatchlistTickerBySymbol,
+  inferMarketFromCurrency,
+  recalculateStockPortfolio,
+} from '../utils/stockPortfolioApi';
 import {
   formatNumber,
   formatPercent,
@@ -208,8 +216,8 @@ function SymbolCombobox({ id, value, onChange, onSelectStock, stocks = [], disab
       {open && !disabled && (
         <div className="absolute left-0 right-0 z-30 mt-1 max-h-56 overflow-y-auto rounded-lg border border-slate-200 bg-white py-1 shadow-xl dark:border-slate-700 dark:bg-[#0F172A]">
           {filteredOptions.length === 0 ? (
-            <div className="px-3 py-2 text-xs text-slate-500 dark:text-slate-400">
-              ไม่พบใน Watchlist — สามารถกดบันทึกด้วย Symbol &quot;{value.trim() || '—'}&quot; ได้โดยตรง
+            <div className="px-3 py-2 text-xs text-amber-700 dark:text-amber-300">
+              ไม่พบ &quot;{value.trim() || '—'}&quot; ใน Watchlist — กรุณาเพิ่มหุ้นเข้า Watchlist ก่อน หรือเลือกสร้างแถวตั้งต้นอัตโนมัติด้านล่าง
             </div>
           ) : (
             filteredOptions.map((item) => {
@@ -257,13 +265,14 @@ function SymbolCombobox({ id, value, onChange, onSelectStock, stocks = [], disab
 
 export function AddTransactionModal({
   isOpen,
+  initialMode = 'transaction',
   stocks = [],
   portfolioSummary = null,
   session = null,
   onClose,
   onSuccess,
 }) {
-  const [mode, setMode] = useState('transaction'); // 'transaction' | 'dividend'
+  const [mode, setMode] = useState(initialMode === 'dividend' ? 'dividend' : 'transaction'); // 'transaction' | 'dividend'
 
   // Transaction mode state
   const [txDate, setTxDate] = useState(getTodayLocalDate);
@@ -276,7 +285,11 @@ export function AddTransactionModal({
   const [totalLocal, setTotalLocal] = useState('');
   const [feeLocal, setFeeLocal] = useState('0');
   const [fxRate, setFxRate] = useState('1');
+  const [netAmountThbInput, setNetAmountThbInput] = useState('');
+  const [isNetAmountManual, setIsNetAmountManual] = useState(false);
   const [realizedCgThb, setRealizedCgThb] = useState('');
+  const [isRealizedManual, setIsRealizedManual] = useState(false);
+  const [autoCreateTxTicker, setAutoCreateTxTicker] = useState(false);
   const [txNotes, setTxNotes] = useState('');
   const [simulateOnly, setSimulateOnly] = useState(false);
 
@@ -287,7 +300,14 @@ export function AddTransactionModal({
   const [divGrossAmount, setDivGrossAmount] = useState('');
   const [divFxRate, setDivFxRate] = useState('1');
   const [whtPct, setWhtPct] = useState('10');
+  const [whtThbInput, setWhtThbInput] = useState('');
+  const [isWhtManual, setIsWhtManual] = useState(false);
+  const [netDivThbInput, setNetDivThbInput] = useState('');
+  const [isNetDivManual, setIsNetDivManual] = useState(false);
   const [corpTaxPct, setCorpTaxPct] = useState('20');
+  const [taxCreditThbInput, setTaxCreditThbInput] = useState('');
+  const [isTaxCreditManual, setIsTaxCreditManual] = useState(false);
+  const [autoCreateDivTicker, setAutoCreateDivTicker] = useState(false);
   const [divNotes, setDivNotes] = useState('');
 
   // Request feedback state
@@ -295,15 +315,18 @@ export function AddTransactionModal({
   const [errorMsg, setErrorMsg] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
 
-  // Reset transient banners & refresh default date when opening modal
+  // Reset transient banners, sync initialMode & refresh default date when opening modal
   useEffect(() => {
     if (!isOpen) return;
+    setMode(initialMode === 'dividend' ? 'dividend' : 'transaction');
     setErrorMsg(null);
     setSuccessMsg(null);
+    setAutoCreateTxTicker(false);
+    setAutoCreateDivTicker(false);
     const today = getTodayLocalDate();
     setTxDate((prev) => prev || today);
     setDivDate((prev) => prev || today);
-  }, [isOpen]);
+  }, [isOpen, initialMode]);
 
   // Close on Escape and lock body scroll while open
   useEffect(() => {
@@ -589,6 +612,73 @@ export function AddTransactionModal({
     txCurrency,
   ]);
 
+  const matchedTxStock = useMemo(() => {
+    const upper = txSymbol.trim().toUpperCase();
+    if (!upper) return null;
+    return (
+      (Array.isArray(stocks) ? stocks : []).find(
+        (s) => String(s?.symbol ?? '').trim().toUpperCase() === upper
+      ) ?? null
+    );
+  }, [stocks, txSymbol]);
+
+  const matchedDivStock = useMemo(() => {
+    const upper = divSymbol.trim().toUpperCase();
+    if (!upper) return null;
+    return (
+      (Array.isArray(stocks) ? stocks : []).find(
+        (s) => String(s?.symbol ?? '').trim().toUpperCase() === upper
+      ) ?? null
+    );
+  }, [stocks, divSymbol]);
+
+  // Auto-sync editable Net Amount THB when not manually edited
+  useEffect(() => {
+    if (isNetAmountManual) return;
+    if (txPreview.netAmountThb !== null && Number.isFinite(txPreview.netAmountThb)) {
+      setNetAmountThbInput(String(Number(txPreview.netAmountThb.toFixed(2))));
+    } else {
+      setNetAmountThbInput('');
+    }
+  }, [txPreview.netAmountThb, isNetAmountManual]);
+
+  const effectiveNetAmountThbNum = useMemo(() => {
+    const manual = parseInputNumber(netAmountThbInput);
+    if (isNetAmountManual && manual !== null) return manual;
+    return txPreview.netAmountThb !== null ? Number(txPreview.netAmountThb.toFixed(2)) : null;
+  }, [netAmountThbInput, isNetAmountManual, txPreview.netAmountThb]);
+
+  const autoRealizedPnlThb = useMemo(() => {
+    if (txType !== 'SELL') return 0;
+    const qty = parseInputNumber(quantity);
+    const avgCostThb = toFiniteNumber(matchedTxStock?.avg_cost);
+    if (
+      effectiveNetAmountThbNum === null ||
+      qty === null ||
+      qty <= 0 ||
+      avgCostThb === null ||
+      avgCostThb < 0
+    ) {
+      return null;
+    }
+    return Number((effectiveNetAmountThbNum - qty * avgCostThb).toFixed(2));
+  }, [txType, quantity, matchedTxStock?.avg_cost, effectiveNetAmountThbNum]);
+
+  // Auto-sync Realized PnL THB for SELL when not manually edited
+  useEffect(() => {
+    if (txType !== 'SELL') {
+      setRealizedCgThb('0');
+      setIsRealizedManual(false);
+      return;
+    }
+    if (isRealizedManual) return;
+    if (autoRealizedPnlThb !== null) {
+      setRealizedCgThb(String(autoRealizedPnlThb));
+    } else {
+      setRealizedCgThb('');
+    }
+  }, [txType, autoRealizedPnlThb, isRealizedManual]);
+
   // Real-time Dividend & Tax Credit summary calculation (supports THB, USD, HKD -> THB)
   const divPreview = useMemo(() => {
     const grossAmount = parseInputNumber(divGrossAmount);
@@ -613,10 +703,12 @@ export function AddTransactionModal({
     const safeWhtPct = wht !== null && wht >= 0 && wht <= 100 ? wht : 0;
     const safeCorpTaxPct = corpTax !== null && corpTax >= 0 && corpTax < 100 ? corpTax : 0;
 
-    const whtThb = computedGrossThb * (safeWhtPct / 100);
-    const netCashThb = computedGrossThb - whtThb;
+    const whtThb = Number((computedGrossThb * (safeWhtPct / 100)).toFixed(2));
+    const netCashThb = Number((computedGrossThb - whtThb).toFixed(2));
     const taxCreditThb =
-      safeCorpTaxPct > 0 ? computedGrossThb * (safeCorpTaxPct / (100 - safeCorpTaxPct)) : 0;
+      safeCorpTaxPct > 0
+        ? Number((computedGrossThb * (safeCorpTaxPct / (100 - safeCorpTaxPct))).toFixed(2))
+        : 0;
 
     return {
       grossThb: computedGrossThb,
@@ -625,6 +717,32 @@ export function AddTransactionModal({
       taxCreditThb,
     };
   }, [divGrossAmount, dividendCurrency, divFxRate, whtPct, corpTaxPct]);
+
+  // Auto-sync editable Dividend WHT, Net Dividend, and Tax Credit fields
+  useEffect(() => {
+    if (isWhtManual) return;
+    setWhtThbInput(divPreview.whtThb !== null ? String(divPreview.whtThb) : '');
+  }, [divPreview.whtThb, isWhtManual]);
+
+  const effectiveWhtThbNum = useMemo(() => {
+    const manual = parseInputNumber(whtThbInput);
+    if (isWhtManual && manual !== null) return manual;
+    return divPreview.whtThb;
+  }, [whtThbInput, isWhtManual, divPreview.whtThb]);
+
+  useEffect(() => {
+    if (isNetDivManual) return;
+    if (divPreview.grossThb !== null && effectiveWhtThbNum !== null) {
+      setNetDivThbInput(String(Number((divPreview.grossThb - effectiveWhtThbNum).toFixed(2))));
+    } else {
+      setNetDivThbInput('');
+    }
+  }, [divPreview.grossThb, effectiveWhtThbNum, isNetDivManual]);
+
+  useEffect(() => {
+    if (isTaxCreditManual) return;
+    setTaxCreditThbInput(divPreview.taxCreditThb !== null ? String(divPreview.taxCreditThb) : '');
+  }, [divPreview.taxCreditThb, isTaxCreditManual]);
 
   if (!isOpen) return null;
 
@@ -643,13 +761,18 @@ export function AddTransactionModal({
     setErrorMsg(null);
     setSuccessMsg(null);
 
-    let payload;
+    if (!supabase) {
+      setErrorMsg('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      return;
+    }
+
     if (mode === 'transaction') {
       const symbolClean = txSymbol.trim().toUpperCase();
       const qtyNum = parseInputNumber(quantity);
       const feeNum = parseInputNumber(feeLocal) ?? 0;
       const effectiveFxRate = txCurrency === 'THB' ? 1 : parseInputNumber(fxRate);
-      const cgNum = txType === 'SELL' ? parseInputNumber(realizedCgThb) : null;
+      const netAmountNum = parseInputNumber(netAmountThbInput);
+      const realizedNum = txType === 'SELL' ? parseInputNumber(realizedCgThb) : 0;
 
       if (!txDate) {
         setErrorMsg('กรุณาระบุวันที่ทำรายการ');
@@ -704,127 +827,216 @@ export function AddTransactionModal({
         return;
       }
 
-      payload = {
-        action: 'transaction',
-        date: txDate,
-        symbol: symbolClean,
-        type: txType,
-        quantity: qtyNum,
-        price: effectiveUnitPrice,
-        fee: feeNum,
-        fx_rate: effectiveFxRate,
-        realized_cg: cgNum !== null ? cgNum : '',
-        notes: txNotes.trim(),
-      };
-    } else {
-      const symbolClean = divSymbol.trim().toUpperCase();
-      const grossAmountNum = parseInputNumber(divGrossAmount);
-      const fxNum = dividendCurrency === 'THB' ? 1 : parseInputNumber(divFxRate);
-      const whtNum = parseInputNumber(whtPct);
-      const corpTaxNum = parseInputNumber(corpTaxPct);
+      const fallbackNetThb =
+        txType === 'SELL'
+          ? (qtyNum * effectiveUnitPrice - feeNum) * effectiveFxRate
+          : (qtyNum * effectiveUnitPrice + feeNum) * effectiveFxRate;
+      const finalNetAmountThb =
+        netAmountNum !== null && netAmountNum >= 0
+          ? Number(netAmountNum.toFixed(2))
+          : Number(fallbackNetThb.toFixed(2));
 
-      if (!divDate) {
-        setErrorMsg('กรุณาระบุวันที่รับปันผล');
+      if (!Number.isFinite(finalNetAmountThb) || finalNetAmountThb <= 0) {
+        setErrorMsg('ยอดสุทธิ (Net Amount THB) ต้องมากกว่า 0');
         return;
       }
-      if (!symbolClean) {
-        setErrorMsg('กรุณาเลือกหรือกรอกชื่อหุ้น (Symbol)');
+
+      if (txType === 'SELL' && realizedCgThb.trim() !== '' && realizedNum === null) {
+        setErrorMsg('กรุณากรอก Realized P&L (THB) เป็นตัวเลขที่ถูกต้อง');
         return;
       }
-      if (grossAmountNum === null || grossAmountNum <= 0) {
-        setErrorMsg(
-          dividendCurrency === 'THB'
-            ? 'กรุณากรอกยอดปันผลรับรวม (บาท) ให้มากกว่า 0'
-            : `กรุณากรอกยอดปันผลรับรวม (${dividendCurrency}) ให้มากกว่า 0`
+
+      setSubmitting(true);
+      try {
+        const existingTicker = await findWatchlistTickerBySymbol(symbolClean);
+        if (!existingTicker) {
+          if (!autoCreateTxTicker) {
+            throw new Error(
+              `ไม่พบหุ้น "${symbolClean}" ในตาราง watchlist_tickers กรุณาเพิ่มหุ้นเข้า Watchlist ก่อน หรือติ๊กช่อง "สร้างแถวตั้งต้นใน Watchlist อัตโนมัติ"`
+            );
+          }
+          await createDefaultWatchlistTicker({
+            symbol: symbolClean,
+            currency: txCurrency,
+            portfolioStatus: txType === 'BUY' ? 'Holding' : 'Watchlist',
+          });
+        } else if (txType === 'BUY' && existingTicker.is_active === false) {
+          await supabase
+            .from('watchlist_tickers')
+            .update({
+              is_active: true,
+              portfolio_status: 'Holding',
+              updated_at: new Date().toISOString(),
+            })
+            .eq('id', existingTicker.id);
+        }
+
+        const finalRealizedPnl =
+          txType === 'SELL'
+            ? realizedNum !== null
+              ? Number(realizedNum.toFixed(2))
+              : existingTicker?.avg_cost !== null && existingTicker?.avg_cost !== undefined
+                ? Number((finalNetAmountThb - qtyNum * Number(existingTicker.avg_cost)).toFixed(2))
+                : 0
+            : 0;
+
+        const { error: insertError } = await supabase.from('stock_transactions').insert({
+          tx_date: txDate,
+          symbol: symbolClean,
+          tx_type: txType,
+          quantity: qtyNum,
+          price_local: effectiveUnitPrice,
+          fee_local: feeNum,
+          fx_rate_thb: effectiveFxRate,
+          net_amount_thb: finalNetAmountThb,
+          realized_pnl_thb: finalRealizedPnl,
+          tx_year: extractYearFromDate(txDate),
+          note: txNotes.trim() || null,
+          source: 'WEB',
+        });
+
+        if (insertError) throw insertError;
+
+        await recalculateStockPortfolio();
+
+        setSuccessMsg(
+          `บันทึกรายการ ${txType} ${symbolClean} ลง Supabase และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`
         );
-        return;
-      }
-      if (dividendCurrency !== 'THB' && (fxNum === null || fxNum <= 0)) {
-        setErrorMsg('กรุณากรอกอัตราแลกเปลี่ยน (FX Rate THB) ให้มากกว่า 0');
-        return;
-      }
 
-      const computedGrossThb =
-        dividendCurrency === 'THB'
-          ? Number(grossAmountNum.toFixed(2))
-          : Number((Number(grossAmountNum) * Number(fxNum)).toFixed(2));
-
-      if (!Number.isFinite(computedGrossThb) || computedGrossThb <= 0) {
-        setErrorMsg('ยอดปันผลรับรวม (บาท) ต้องมากกว่า 0');
-        return;
-      }
-      if (whtNum === null || whtNum < 0 || whtNum > 100) {
-        setErrorMsg('ภาษีหัก ณ ที่จ่าย (%) ต้องอยู่ระหว่าง 0 - 100');
-        return;
-      }
-      if (corpTaxNum === null || corpTaxNum < 0 || corpTaxNum >= 100) {
-        setErrorMsg('ฐานภาษีบริษัท (%) ต้องอยู่ระหว่าง 0 - 99.99');
-        return;
-      }
-
-      payload = {
-        action: 'dividend',
-        date: divDate,
-        symbol: symbolClean,
-        gross_thb: computedGrossThb,
-        wht_percent: Number(whtNum),
-        corp_tax_percent: Number(corpTaxNum),
-      };
-    }
-
-    setSubmitting(true);
-    try {
-      let accessToken = session?.access_token ?? null;
-      if (!accessToken && supabase) {
-        const { data } = await supabase.auth.getSession();
-        accessToken = data?.session?.access_token ?? null;
-      }
-
-      if (!accessToken) {
-        throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
-      }
-
-      const response = await fetch('/api/add-transaction', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const result = await response.json().catch(() => null);
-
-      if (!response.ok || result?.ok === false) {
-        const serverErr =
-          result?.error ??
-          result?.message ??
-          `เกิดข้อผิดพลาดในการบันทึกข้อมูล (HTTP ${response.status})`;
-        throw new Error(serverErr);
-      }
-
-      const labelText =
-        mode === 'transaction'
-          ? `บันทึกรายการ ${payload.type} ${payload.symbol} เรียบร้อยแล้ว`
-          : `บันทึกเงินปันผล ${payload.symbol} เรียบร้อยแล้ว`;
-      setSuccessMsg(`${labelText} — กำลังซิงก์และโหลดข้อมูลหน้า Dashboard ล่าสุด`);
-
-      if (mode === 'transaction') {
         setQuantity('');
         setPriceLocal('');
         setTotalLocal('');
         setFeeLocal('0');
+        setNetAmountThbInput('');
+        setIsNetAmountManual(false);
         setRealizedCgThb('');
+        setIsRealizedManual(false);
+        setAutoCreateTxTicker(false);
         setTxNotes('');
-      } else {
-        setDivGrossAmount('');
-        setDivNotes('');
+
+        onSuccess?.();
+      } catch (err) {
+        setErrorMsg(err?.message ?? 'ไม่สามารถบันทึกรายการซื้อ-ขายได้ กรุณาลองใหม่อีกครั้ง');
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // Dividend mode
+    const symbolClean = divSymbol.trim().toUpperCase();
+    const grossAmountNum = parseInputNumber(divGrossAmount);
+    const fxNum = dividendCurrency === 'THB' ? 1 : parseInputNumber(divFxRate);
+    const whtPctNum = parseInputNumber(whtPct);
+    const corpTaxNum = parseInputNumber(corpTaxPct);
+    const whtThbNum = parseInputNumber(whtThbInput);
+    const netDivThbNum = parseInputNumber(netDivThbInput);
+    const taxCreditThbNum = parseInputNumber(taxCreditThbInput);
+
+    if (!divDate) {
+      setErrorMsg('กรุณาระบุวันที่รับปันผล');
+      return;
+    }
+    if (!symbolClean) {
+      setErrorMsg('กรุณาเลือกหรือกรอกชื่อหุ้น (Symbol)');
+      return;
+    }
+    if (grossAmountNum === null || grossAmountNum <= 0) {
+      setErrorMsg(
+        dividendCurrency === 'THB'
+          ? 'กรุณากรอกยอดปันผลรับรวม (บาท) ให้มากกว่า 0'
+          : `กรุณากรอกยอดปันผลรับรวม (${dividendCurrency}) ให้มากกว่า 0`
+      );
+      return;
+    }
+    if (dividendCurrency !== 'THB' && (fxNum === null || fxNum <= 0)) {
+      setErrorMsg('กรุณากรอกอัตราแลกเปลี่ยน (FX Rate THB) ให้มากกว่า 0');
+      return;
+    }
+
+    const computedGrossThb =
+      dividendCurrency === 'THB'
+        ? Number(grossAmountNum.toFixed(2))
+        : Number((Number(grossAmountNum) * Number(fxNum)).toFixed(2));
+
+    if (!Number.isFinite(computedGrossThb) || computedGrossThb <= 0) {
+      setErrorMsg('ยอดปันผลรับรวม (บาท) ต้องมากกว่า 0');
+      return;
+    }
+    if (whtPctNum === null || whtPctNum < 0 || whtPctNum > 100) {
+      setErrorMsg('ภาษีหัก ณ ที่จ่าย (%) ต้องอยู่ระหว่าง 0 - 100');
+      return;
+    }
+    if (corpTaxNum === null || corpTaxNum < 0 || corpTaxNum >= 100) {
+      setErrorMsg('ฐานภาษีบริษัท (%) ต้องอยู่ระหว่าง 0 - 99.99');
+      return;
+    }
+
+    const finalWhtThb =
+      whtThbNum !== null && whtThbNum >= 0
+        ? Number(whtThbNum.toFixed(2))
+        : Number((computedGrossThb * (whtPctNum / 100)).toFixed(2));
+    const finalNetDivThb =
+      netDivThbNum !== null && netDivThbNum >= 0
+        ? Number(netDivThbNum.toFixed(2))
+        : Number((computedGrossThb - finalWhtThb).toFixed(2));
+    const finalTaxCreditThb =
+      taxCreditThbNum !== null && taxCreditThbNum >= 0
+        ? Number(taxCreditThbNum.toFixed(2))
+        : corpTaxNum > 0
+          ? Number((computedGrossThb * (corpTaxNum / (100 - corpTaxNum))).toFixed(2))
+          : 0;
+
+    setSubmitting(true);
+    try {
+      const existingTicker = await findWatchlistTickerBySymbol(symbolClean);
+      if (!existingTicker) {
+        if (!autoCreateDivTicker) {
+          throw new Error(
+            `ไม่พบหุ้น "${symbolClean}" ในตาราง watchlist_tickers กรุณาเพิ่มหุ้นเข้า Watchlist ก่อน หรือติ๊กช่อง "สร้างแถวตั้งต้นใน Watchlist อัตโนมัติ"`
+          );
+        }
+        await createDefaultWatchlistTicker({
+          symbol: symbolClean,
+          currency: dividendCurrency,
+          portfolioStatus: 'Watchlist',
+        });
       }
 
-      // Immediately refresh Dashboard data from Supabase
+      const { error: insertError } = await supabase.from('stock_dividends').insert({
+        payment_date: divDate,
+        symbol: symbolClean,
+        gross_dividend_thb: computedGrossThb,
+        wht_thb: finalWhtThb,
+        net_dividend_thb: finalNetDivThb,
+        corp_tax_rate_pct: Number(corpTaxNum),
+        tax_credit_thb: finalTaxCreditThb,
+        tax_year: extractYearFromDate(divDate),
+        note: divNotes.trim() || null,
+        source: 'WEB',
+      });
+
+      if (insertError) throw insertError;
+
+      await recalculateStockPortfolio();
+
+      setSuccessMsg(
+        `บันทึกเงินปันผล ${symbolClean} ลง Supabase และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`
+      );
+
+      setDivGrossAmount('');
+      setWhtThbInput('');
+      setIsWhtManual(false);
+      setNetDivThbInput('');
+      setIsNetDivManual(false);
+      setTaxCreditThbInput('');
+      setIsTaxCreditManual(false);
+      setAutoCreateDivTicker(false);
+      setDivNotes('');
+
       onSuccess?.();
     } catch (err) {
-      setErrorMsg(err?.message ?? 'ไม่สามารถบันทึกข้อมูลได้ กรุณาลองใหม่อีกครั้ง');
+      setErrorMsg(err?.message ?? 'ไม่สามารถบันทึกเงินปันผลได้ กรุณาลองใหม่อีกครั้ง');
     } finally {
       setSubmitting(false);
     }
@@ -855,10 +1067,10 @@ export function AddTransactionModal({
                 id="add-transaction-modal-title"
                 className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
               >
-                บันทึกข้อมูลพอร์ตเข้า Google Sheets
+                บันทึกข้อมูลพอร์ตหุ้น (Supabase)
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                ยืนยันตัวตนผ่าน Supabase Auth และส่งข้อมูลอย่างปลอดภัยผ่าน API Proxy
+                บันทึกตรงเข้าฐานข้อมูล Supabase และคำนวณพอร์ตใหม่อัตโนมัติทันที
               </p>
             </div>
           </div>
@@ -1008,6 +1220,29 @@ export function AddTransactionModal({
                     stocks={stocks}
                     disabled={submitting}
                   />
+                  {txSymbol.trim() !== '' && !matchedTxStock && (
+                    <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                      <p className="font-semibold">
+                        ไม่พบหุ้น &quot;{txSymbol.trim().toUpperCase()}&quot; ใน Watchlist
+                      </p>
+                      <p className="mt-0.5 text-[11px] opacity-90">
+                        กรุณาเพิ่มหุ้นเข้า Watchlist ก่อน เพื่อไม่ให้การคำนวณพอร์ตตกหล่น หรือเลือกสร้างแถวตั้งต้นอัตโนมัติ:
+                      </p>
+                      <label className="mt-2 flex cursor-pointer items-center gap-2 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={autoCreateTxTicker}
+                          disabled={submitting}
+                          onChange={(e) => setAutoCreateTxTicker(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-amber-400 accent-amber-600"
+                        />
+                        <span>
+                          สร้างแถวตั้งต้นใน watchlist_tickers อัตโนมัติ (ตลาด{' '}
+                          {inferMarketFromCurrency(txCurrency)} / {txCurrency})
+                        </span>
+                      </label>
+                    </div>
+                  )}
                 </div>
 
                 {/* Transaction Currency Selector (THB / USD / HKD) */}
@@ -1205,30 +1440,94 @@ export function AddTransactionModal({
                   )}
                 </div>
 
-                {/* Realized CG (SELL only) */}
-                {txType === 'SELL' && (
+                {/* Editable Net Amount THB + Realized P&L (SELL only) */}
+                <div
+                  className={
+                    txType === 'SELL'
+                      ? 'grid grid-cols-1 gap-4 sm:grid-cols-2'
+                      : 'grid grid-cols-1 gap-4'
+                  }
+                >
                   <div>
-                    <label
-                      htmlFor="tx-realized-cg"
-                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
-                    >
-                      Realized CG (THB){' '}
-                      <span className="font-normal text-slate-500 dark:text-slate-400">
-                        (ไม่บังคับกรอก — ใส่เครื่องหมายลบได้กรณีขาดทุน)
-                      </span>
-                    </label>
+                    <div className="mb-1.5 flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="tx-net-thb"
+                        className="text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        ยอดสุทธิ (Net Amount THB) <span className="text-[#F43F5E]">*</span>
+                      </label>
+                      {isNetAmountManual && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => setIsNetAmountManual(false)}
+                          className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:underline dark:text-sky-400"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                          <span>คำนวณอัตโนมัติ</span>
+                        </button>
+                      )}
+                    </div>
                     <input
-                      id="tx-realized-cg"
+                      id="tx-net-thb"
                       type="number"
                       step="any"
+                      min="0"
+                      required
                       disabled={submitting}
-                      value={realizedCgThb}
-                      onChange={(e) => setRealizedCgThb(e.target.value)}
-                      placeholder="เช่น 12500 หรือ -3200"
-                      className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      value={netAmountThbInput}
+                      onChange={(e) => {
+                        setIsNetAmountManual(true);
+                        setNetAmountThbInput(e.target.value);
+                      }}
+                      placeholder="คำนวณอัตโนมัติ (ปรับแก้ได้)"
+                      className="input-executive w-full px-3 py-2 text-sm font-semibold tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
-                )}
+
+                  {txType === 'SELL' && (
+                    <div>
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
+                        <label
+                          htmlFor="tx-realized-cg"
+                          className="text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                        >
+                          Realized P&amp;L (THB)
+                        </label>
+                        {isRealizedManual && (
+                          <button
+                            type="button"
+                            disabled={submitting}
+                            onClick={() => setIsRealizedManual(false)}
+                            className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:underline dark:text-sky-400"
+                          >
+                            <RotateCcw className="h-3 w-3" />
+                            <span>คำนวณอัตโนมัติ</span>
+                          </button>
+                        )}
+                      </div>
+                      <input
+                        id="tx-realized-cg"
+                        type="number"
+                        step="any"
+                        disabled={submitting}
+                        value={realizedCgThb}
+                        onChange={(e) => {
+                          setIsRealizedManual(true);
+                          setRealizedCgThb(e.target.value);
+                        }}
+                        placeholder="คำนวณจากต้นทุนเฉลี่ย (ปรับแก้ได้)"
+                        className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                      {matchedTxStock?.avg_cost !== null &&
+                        matchedTxStock?.avg_cost !== undefined && (
+                          <p className="mt-1 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                            อ้างอิงต้นทุนเฉลี่ย: {formatThbAmount(matchedTxStock.avg_cost)} / หุ้น
+                          </p>
+                        )}
+                    </div>
+                  )}
+                </div>
 
                 {/* Notes */}
                 <div>
@@ -1310,8 +1609,8 @@ export function AddTransactionModal({
                             : 'text-[#10B981] dark:text-emerald-400'
                         }`}
                       >
-                        {txPreview.netAmountThb !== null
-                          ? formatThbAmount(txPreview.netAmountThb)
+                        {effectiveNetAmountThbNum !== null
+                          ? formatThbAmount(effectiveNetAmountThbNum)
                           : '-'}
                       </span>
                     </div>
@@ -1451,7 +1750,7 @@ export function AddTransactionModal({
                         onChange={(e) => setSimulateOnly(e.target.checked)}
                         className="h-4 w-4 cursor-pointer rounded border-slate-300 accent-[#0284C7] dark:border-slate-600 dark:accent-sky-500"
                       />
-                      <span>จำลองคำนวณอย่างเดียว (ยังไม่บันทึกลง Sheet)</span>
+                      <span>จำลองคำนวณอย่างเดียว (ยังไม่บันทึกลงฐานข้อมูล)</span>
                     </label>
                   </div>
                 )}
@@ -1526,6 +1825,26 @@ export function AddTransactionModal({
                     stocks={stocks}
                     disabled={submitting}
                   />
+                  {divSymbol.trim() !== '' && !matchedDivStock && (
+                    <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2.5 text-xs text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300">
+                      <p className="font-semibold">
+                        ไม่พบหุ้น &quot;{divSymbol.trim().toUpperCase()}&quot; ใน Watchlist
+                      </p>
+                      <label className="mt-1.5 flex cursor-pointer items-center gap-2 font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={autoCreateDivTicker}
+                          disabled={submitting}
+                          onChange={(e) => setAutoCreateDivTicker(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-amber-400 accent-amber-600"
+                        />
+                        <span>
+                          สร้างแถวตั้งต้นใน watchlist_tickers อัตโนมัติ (ตลาด{' '}
+                          {inferMarketFromCurrency(dividendCurrency)} / {dividendCurrency})
+                        </span>
+                      </label>
+                    </div>
+                  )}
                 </div>
 
                 {/* Gross Amount + FX Rate (FX shown only for USD / HKD) */}
@@ -1675,6 +1994,115 @@ export function AddTransactionModal({
                   />
                 </div>
 
+                {/* Editable Calculated Dividend Amounts (THB) */}
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-1">
+                      <label
+                        htmlFor="div-wht-thb"
+                        className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        ภาษีหัก ณ ที่จ่าย (฿)
+                      </label>
+                      {isWhtManual && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => setIsWhtManual(false)}
+                          title="คำนวณอัตโนมัติ"
+                          className="cursor-pointer text-[#0284C7] hover:underline dark:text-sky-400"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id="div-wht-thb"
+                      type="number"
+                      step="any"
+                      min="0"
+                      disabled={submitting}
+                      value={whtThbInput}
+                      onChange={(e) => {
+                        setIsWhtManual(true);
+                        setWhtThbInput(e.target.value);
+                      }}
+                      placeholder="0.00"
+                      className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums md:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-1">
+                      <label
+                        htmlFor="div-net-thb"
+                        className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        รับสุทธิ (Net ฿)
+                      </label>
+                      {isNetDivManual && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => setIsNetDivManual(false)}
+                          title="คำนวณอัตโนมัติ"
+                          className="cursor-pointer text-[#0284C7] hover:underline dark:text-sky-400"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id="div-net-thb"
+                      type="number"
+                      step="any"
+                      min="0"
+                      disabled={submitting}
+                      value={netDivThbInput}
+                      onChange={(e) => {
+                        setIsNetDivManual(true);
+                        setNetDivThbInput(e.target.value);
+                      }}
+                      placeholder="0.00"
+                      className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums md:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-1">
+                      <label
+                        htmlFor="div-credit-thb"
+                        className="text-xs font-semibold text-slate-700 dark:text-slate-300"
+                      >
+                        เครดิตภาษี (฿)
+                      </label>
+                      {isTaxCreditManual && (
+                        <button
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => setIsTaxCreditManual(false)}
+                          title="คำนวณอัตโนมัติ"
+                          className="cursor-pointer text-[#0284C7] hover:underline dark:text-sky-400"
+                        >
+                          <RotateCcw className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                    <input
+                      id="div-credit-thb"
+                      type="number"
+                      step="any"
+                      min="0"
+                      disabled={submitting}
+                      value={taxCreditThbInput}
+                      onChange={(e) => {
+                        setIsTaxCreditManual(true);
+                        setTaxCreditThbInput(e.target.value);
+                      }}
+                      placeholder="0.00"
+                      className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums md:text-sm dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+                </div>
+
                 {/* Dividend Notes */}
                 <div>
                   <label
@@ -1719,7 +2147,9 @@ export function AddTransactionModal({
                         ภาษีหัก ณ ที่จ่าย (บาท) ({whtPct || 0}%)
                       </span>
                       <span className="font-semibold text-[#F43F5E] dark:text-rose-400">
-                        {divPreview.whtThb !== null ? `-${formatThbAmount(divPreview.whtThb)}` : '-'}
+                        {parseInputNumber(whtThbInput) !== null
+                          ? `-${formatThbAmount(parseInputNumber(whtThbInput))}`
+                          : '-'}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-4">
@@ -1727,8 +2157,8 @@ export function AddTransactionModal({
                         เงินสดรับสุทธิ (บาท)
                       </span>
                       <span className="font-display text-base md:text-lg font-bold text-[#10B981] dark:text-emerald-400">
-                        {divPreview.netCashThb !== null
-                          ? formatThbAmount(divPreview.netCashThb)
+                        {parseInputNumber(netDivThbInput) !== null
+                          ? formatThbAmount(parseInputNumber(netDivThbInput))
                           : '-'}
                       </span>
                     </div>
@@ -1737,8 +2167,8 @@ export function AddTransactionModal({
                         เครดิตภาษีที่จะได้คืน (บาท)
                       </span>
                       <span className="font-display text-base md:text-lg font-bold text-[#0284C7] dark:text-sky-400">
-                        {divPreview.taxCreditThb !== null
-                          ? `+${formatThbAmount(divPreview.taxCreditThb)}`
+                        {parseInputNumber(taxCreditThbInput) !== null
+                          ? `+${formatThbAmount(parseInputNumber(taxCreditThbInput))}`
                           : '-'}
                       </span>
                     </div>
@@ -1770,12 +2200,12 @@ export function AddTransactionModal({
               {submitting ? (
                 <>
                   <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>กำลังบันทึกและซิงก์ข้อมูล...</span>
+                  <span>กำลังบันทึกและคำนวณพอร์ตใหม่...</span>
                 </>
               ) : isBuySimulateOnly ? (
                 <>
                   <Calculator className="h-4 w-4" />
-                  <span>โหมดจำลอง (ยังไม่บันทึกลง Sheet)</span>
+                  <span>โหมดจำลอง (ยังไม่บันทึกลงฐานข้อมูล)</span>
                 </>
               ) : (
                 <>

@@ -10,6 +10,7 @@ import {
   Loader2,
   Pencil,
   RefreshCw,
+  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -17,6 +18,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { formatDateTH, formatNumber, toFiniteNumber } from '../lib/formatters';
+import {
+  extractYearFromDate,
+  recalculateStockPortfolio,
+} from '../utils/stockPortfolioApi';
 
 function normalizeDateInput(raw) {
   if (!raw) return '';
@@ -77,43 +82,43 @@ function parseOptionalNumber(raw, { allowNegative = false } = {}) {
 
 function normalizeTransactionRow(item, idx) {
   return {
-    row: item?.row ?? item?.row_index ?? item?.rowNumber ?? null,
-    _key: `tx-${item?.row ?? idx}-${item?.symbol ?? ''}-${item?.date ?? ''}`,
-    date: normalizeDateInput(item?.date),
+    id: item?.id ?? null,
+    _key: `tx-${item?.id ?? idx}-${item?.symbol ?? ''}-${item?.tx_date ?? ''}`,
+    date: normalizeDateInput(item?.tx_date),
     symbol: String(item?.symbol ?? '').trim().toUpperCase(),
-    type: String(item?.type ?? 'BUY').trim().toUpperCase() === 'SELL' ? 'SELL' : 'BUY',
+    type: String(item?.tx_type ?? 'BUY').trim().toUpperCase() === 'SELL' ? 'SELL' : 'BUY',
     quantity: toFiniteNumber(item?.quantity),
-    price: toFiniteNumber(item?.price),
-    fee: toFiniteNumber(item?.fee),
-    fx_rate: toFiniteNumber(item?.fx_rate),
-    total_thb: toFiniteNumber(item?.total_thb),
-    realized_cg: toFiniteNumber(item?.realized_cg),
-    notes: String(item?.notes ?? '').trim(),
+    price: toFiniteNumber(item?.price_local),
+    fee: toFiniteNumber(item?.fee_local),
+    fx_rate: toFiniteNumber(item?.fx_rate_thb),
+    total_thb: toFiniteNumber(item?.net_amount_thb),
+    realized_cg: toFiniteNumber(item?.realized_pnl_thb),
+    notes: String(item?.note ?? '').trim(),
+    source: item?.source ?? 'WEB',
   };
 }
 
 function normalizeDividendRow(item, idx) {
-  const grossThb = toFiniteNumber(item?.gross_thb);
+  const grossThb = toFiniteNumber(item?.gross_dividend_thb);
   const whtThb = toFiniteNumber(item?.wht_thb);
-  const rawWhtPct = toFiniteNumber(item?.wht_percent);
   const derivedWhtPct =
-    rawWhtPct !== null
-      ? rawWhtPct
-      : grossThb !== null && grossThb > 0 && whtThb !== null
-        ? Math.round((whtThb / grossThb) * 10000) / 100
-        : null;
+    grossThb !== null && grossThb > 0 && whtThb !== null
+      ? Math.round((whtThb / grossThb) * 10000) / 100
+      : 0;
 
   return {
-    row: item?.row ?? item?.row_index ?? item?.rowNumber ?? null,
-    _key: `div-${item?.row ?? idx}-${item?.symbol ?? ''}-${item?.date ?? ''}`,
-    date: normalizeDateInput(item?.date),
+    id: item?.id ?? null,
+    _key: `div-${item?.id ?? idx}-${item?.symbol ?? ''}-${item?.payment_date ?? ''}`,
+    date: normalizeDateInput(item?.payment_date),
     symbol: String(item?.symbol ?? '').trim().toUpperCase(),
     gross_thb: grossThb,
     wht_thb: whtThb,
     wht_percent: derivedWhtPct,
-    net_thb: toFiniteNumber(item?.net_thb),
-    corp_tax_percent: toFiniteNumber(item?.corp_tax_percent),
+    net_thb: toFiniteNumber(item?.net_dividend_thb),
+    corp_tax_percent: toFiniteNumber(item?.corp_tax_rate_pct),
     tax_credit_thb: toFiniteNumber(item?.tax_credit_thb),
+    note: String(item?.note ?? '').trim(),
+    source: item?.source ?? 'WEB',
   };
 }
 
@@ -140,72 +145,47 @@ export function HistoryModal({
   const [actionLoading, setActionLoading] = useState(false);
   const [actionError, setActionError] = useState(null);
 
-  const getAccessToken = useCallback(async () => {
-    let accessToken = session?.access_token ?? null;
-    if (!accessToken && supabase) {
-      const { data } = await supabase.auth.getSession();
-      accessToken = data?.session?.access_token ?? null;
-    }
-    if (!accessToken) {
-      throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
-    }
-    return accessToken;
-  }, [session]);
-
-  const postAction = useCallback(
-    async (payload) => {
-      const accessToken = await getAccessToken();
-      const response = await fetch('/api/add-transaction', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const result = await response.json().catch(() => null);
-      if (!response.ok || result?.ok === false) {
-        const serverErr =
-          result?.error ??
-          result?.message ??
-          `คำขอล้มเหลว (HTTP ${response.status})`;
-        throw new Error(serverErr);
-      }
-      return result;
-    },
-    [getAccessToken]
-  );
-
   const fetchHistory = useCallback(async () => {
+    if (!supabase) {
+      setErrorMsg('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      return;
+    }
     setLoading(true);
     setErrorMsg(null);
     try {
-      const result = await postAction({
-        action: 'get_history',
-        type: 'all',
-        limit: 100,
-      });
+      const [txRes, divRes] = await Promise.all([
+        supabase
+          .from('stock_transactions')
+          .select(
+            'id, tx_date, symbol, tx_type, quantity, price_local, fee_local, fx_rate_thb, net_amount_thb, realized_pnl_thb, tx_year, note, source'
+          )
+          .order('tx_date', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(200),
+        supabase
+          .from('stock_dividends')
+          .select(
+            'id, payment_date, symbol, gross_dividend_thb, wht_thb, net_dividend_thb, corp_tax_rate_pct, tax_credit_thb, tax_year, note, source'
+          )
+          .order('payment_date', { ascending: false })
+          .order('id', { ascending: false })
+          .limit(200),
+      ]);
 
-      const rawTx = Array.isArray(result?.transactions)
-        ? result.transactions
-        : Array.isArray(result?.data?.transactions)
-          ? result.data.transactions
-          : [];
-      const rawDiv = Array.isArray(result?.dividends)
-        ? result.dividends
-        : Array.isArray(result?.data?.dividends)
-          ? result.data.dividends
-          : [];
+      if (txRes.error) throw txRes.error;
+      if (divRes.error) throw divRes.error;
+
+      const rawTx = Array.isArray(txRes.data) ? txRes.data : [];
+      const rawDiv = Array.isArray(divRes.data) ? divRes.data : [];
 
       setTransactions(rawTx.map(normalizeTransactionRow));
       setDividends(rawDiv.map(normalizeDividendRow));
     } catch (err) {
-      setErrorMsg(err?.message ?? 'ไม่สามารถโหลดประวัติรายการได้ในขณะนี้');
+      setErrorMsg(err?.message ?? 'ไม่สามารถโหลดประวัติรายการจาก Supabase ได้ในขณะนี้');
     } finally {
       setLoading(false);
     }
-  }, [postAction]);
+  }, []);
 
   // Fetch history whenever modal opens
   useEffect(() => {
@@ -317,6 +297,8 @@ export function HistoryModal({
       price: item.price !== null ? String(item.price) : '',
       fee: item.fee !== null ? String(item.fee) : '0',
       fx_rate: item.fx_rate !== null ? String(item.fx_rate) : '1',
+      net_amount_thb: item.total_thb !== null ? String(item.total_thb) : '',
+      isNetManual: true,
       realized_cg: item.realized_cg !== null ? String(item.realized_cg) : '0',
       notes: item.notes || '',
     });
@@ -330,8 +312,76 @@ export function HistoryModal({
       symbol: item.symbol || '',
       gross_thb: item.gross_thb !== null ? String(item.gross_thb) : '',
       wht_percent: item.wht_percent !== null ? String(item.wht_percent) : '0',
+      wht_thb: item.wht_thb !== null ? String(item.wht_thb) : '0',
+      isWhtManual: true,
+      net_thb: item.net_thb !== null ? String(item.net_thb) : '',
+      isNetManual: true,
       corp_tax_percent:
         item.corp_tax_percent !== null ? String(item.corp_tax_percent) : '0',
+      tax_credit_thb: item.tax_credit_thb !== null ? String(item.tax_credit_thb) : '0',
+      isCreditManual: true,
+      note: item.note || '',
+    });
+  };
+
+  const updateTxFormField = (patch) => {
+    setTxForm((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      if (!next.isNetManual) {
+        const qty = parseOptionalNumber(next.quantity);
+        const price = parseOptionalNumber(next.price);
+        const fee = parseOptionalNumber(next.fee);
+        const fx = parseOptionalNumber(next.fx_rate);
+        if (
+          qty.valid &&
+          qty.value !== null &&
+          price.valid &&
+          price.value !== null &&
+          fee.valid &&
+          fx.valid
+        ) {
+          const fxVal = fx.value !== null && fx.value > 0 ? fx.value : 1;
+          const feeVal = fee.value ?? 0;
+          const grossLocal = qty.value * price.value;
+          const netLocal = next.type === 'SELL' ? grossLocal - feeVal : grossLocal + feeVal;
+          next.net_amount_thb = String(Number((netLocal * fxVal).toFixed(2)));
+        }
+      }
+      if (patch.type === 'BUY') {
+        next.realized_cg = '0';
+      }
+      return next;
+    });
+  };
+
+  const updateDivFormField = (patch) => {
+    setDivForm((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, ...patch };
+      const gross = parseOptionalNumber(next.gross_thb);
+      const whtPct = parseOptionalNumber(next.wht_percent);
+      const corpPct = parseOptionalNumber(next.corp_tax_percent);
+
+      if (gross.valid && gross.value !== null) {
+        if (!next.isWhtManual && whtPct.valid) {
+          const whtVal = Number((gross.value * ((whtPct.value ?? 0) / 100)).toFixed(2));
+          next.wht_thb = String(whtVal);
+        }
+        const currentWht = parseOptionalNumber(next.wht_thb);
+        if (!next.isNetManual && currentWht.valid && currentWht.value !== null) {
+          next.net_thb = String(Number((gross.value - currentWht.value).toFixed(2)));
+        }
+        if (!next.isCreditManual && corpPct.valid) {
+          const corpVal = corpPct.value ?? 0;
+          const creditVal =
+            corpVal > 0 && corpVal < 100
+              ? Number(((gross.value * corpVal) / (100 - corpVal)).toFixed(2))
+              : 0;
+          next.tax_credit_thb = String(creditVal);
+        }
+      }
+      return next;
     });
   };
 
@@ -339,6 +389,11 @@ export function HistoryModal({
     e.preventDefault();
     if (!editingTx || !txForm || actionLoading) return;
     setActionError(null);
+
+    if (!supabase) {
+      setActionError('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      return;
+    }
 
     const trimmedSymbol = String(txForm.symbol ?? '').trim().toUpperCase();
     if (!txForm.date) {
@@ -354,6 +409,7 @@ export function HistoryModal({
     const price = parseOptionalNumber(txForm.price);
     const fee = parseOptionalNumber(txForm.fee);
     const fxRate = parseOptionalNumber(txForm.fx_rate);
+    const netAmount = parseOptionalNumber(txForm.net_amount_thb);
     const realizedCg = parseOptionalNumber(txForm.realized_cg, { allowNegative: true });
 
     if (!qty.valid || qty.value === null || qty.value <= 0) {
@@ -372,28 +428,54 @@ export function HistoryModal({
       setActionError('กรุณากรอกอัตราแลกเปลี่ยน (FX Rate) ให้ถูกต้อง (> 0)');
       return;
     }
+    if (!netAmount.valid) {
+      setActionError('กรุณากรอกยอดสุทธิ (Net Amount THB) ให้ถูกต้อง');
+      return;
+    }
     if (!realizedCg.valid) {
-      setActionError('กรุณากรอก Realized CG เป็นตัวเลขที่ถูกต้อง');
+      setActionError('กรุณากรอก Realized P&L เป็นตัวเลขที่ถูกต้อง');
       return;
     }
 
+    const txTypeNormalized = txForm.type === 'SELL' ? 'SELL' : 'BUY';
+    const fxVal = fxRate.value ?? 1;
+    const feeVal = fee.value ?? 0;
+    const fallbackNetThb =
+      txTypeNormalized === 'SELL'
+        ? (qty.value * price.value - feeVal) * fxVal
+        : (qty.value * price.value + feeVal) * fxVal;
+    const finalNetAmountThb =
+      netAmount.value !== null
+        ? Number(netAmount.value.toFixed(2))
+        : Number(fallbackNetThb.toFixed(2));
+    const finalRealizedPnl =
+      txTypeNormalized === 'SELL' ? Number((realizedCg.value ?? 0).toFixed(2)) : 0;
+
     setActionLoading(true);
     try {
-      const result = await postAction({
-        action: 'update_transaction',
-        row: editingTx.row,
-        date: txForm.date,
-        symbol: trimmedSymbol,
-        type: txForm.type === 'SELL' ? 'SELL' : 'BUY',
-        quantity: qty.value,
-        price: price.value,
-        fee: fee.value ?? 0,
-        fx_rate: fxRate.value ?? 1,
-        realized_cg: realizedCg.value ?? 0,
-        notes: String(txForm.notes ?? '').trim(),
-      });
+      const { error: updateErr } = await supabase
+        .from('stock_transactions')
+        .update({
+          tx_date: txForm.date,
+          symbol: trimmedSymbol,
+          tx_type: txTypeNormalized,
+          quantity: qty.value,
+          price_local: price.value,
+          fee_local: feeVal,
+          fx_rate_thb: fxVal,
+          net_amount_thb: finalNetAmountThb,
+          realized_pnl_thb: finalRealizedPnl,
+          tx_year: extractYearFromDate(txForm.date),
+          note: String(txForm.notes ?? '').trim() || null,
+          source: editingTx.source || 'WEB',
+        })
+        .eq('id', editingTx.id);
 
-      const msg = result?.message || `แก้ไขรายการซื้อ-ขาย ${trimmedSymbol} เรียบร้อยแล้ว`;
+      if (updateErr) throw updateErr;
+
+      await recalculateStockPortfolio();
+
+      const msg = `แก้ไขรายการซื้อ-ขาย ${trimmedSymbol} และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`;
       setEditingTx(null);
       setTxForm(null);
       setNoticeMsg(msg);
@@ -411,6 +493,11 @@ export function HistoryModal({
     if (!editingDiv || !divForm || actionLoading) return;
     setActionError(null);
 
+    if (!supabase) {
+      setActionError('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      return;
+    }
+
     const trimmedSymbol = String(divForm.symbol ?? '').trim().toUpperCase();
     if (!divForm.date) {
       setActionError('กรุณาระบุวันที่รับเงินปันผล');
@@ -423,7 +510,10 @@ export function HistoryModal({
 
     const gross = parseOptionalNumber(divForm.gross_thb);
     const whtPct = parseOptionalNumber(divForm.wht_percent);
+    const whtThb = parseOptionalNumber(divForm.wht_thb);
+    const netThb = parseOptionalNumber(divForm.net_thb);
     const corpPct = parseOptionalNumber(divForm.corp_tax_percent);
+    const taxCreditThb = parseOptionalNumber(divForm.tax_credit_thb);
 
     if (!gross.valid || gross.value === null || gross.value <= 0) {
       setActionError('กรุณากรอกยอดปันผลรวม (THB) ให้ถูกต้อง (> 0)');
@@ -433,24 +523,54 @@ export function HistoryModal({
       setActionError('กรุณากรอก % ภาษีหัก ณ ที่จ่ายให้ถูกต้อง (0 - 100)');
       return;
     }
+    if (!whtThb.valid || !netThb.valid || !taxCreditThb.valid) {
+      setActionError('กรุณากรอกยอดภาษี/รับสุทธิ/เครดิตภาษีเป็นตัวเลขที่ถูกต้อง');
+      return;
+    }
     if (!corpPct.valid || (corpPct.value !== null && corpPct.value >= 100)) {
       setActionError('กรุณากรอก % ภาษีนิติบุคคล (เครดิตภาษี) ให้ถูกต้อง (0 - 99)');
       return;
     }
 
+    const corpVal = corpPct.value ?? 0;
+    const finalWht =
+      whtThb.value !== null
+        ? Number(whtThb.value.toFixed(2))
+        : Number((gross.value * ((whtPct.value ?? 0) / 100)).toFixed(2));
+    const finalNet =
+      netThb.value !== null
+        ? Number(netThb.value.toFixed(2))
+        : Number((gross.value - finalWht).toFixed(2));
+    const finalCredit =
+      taxCreditThb.value !== null
+        ? Number(taxCreditThb.value.toFixed(2))
+        : corpVal > 0
+          ? Number(((gross.value * corpVal) / (100 - corpVal)).toFixed(2))
+          : 0;
+
     setActionLoading(true);
     try {
-      const result = await postAction({
-        action: 'update_dividend',
-        row: editingDiv.row,
-        date: divForm.date,
-        symbol: trimmedSymbol,
-        gross_thb: gross.value,
-        wht_percent: whtPct.value ?? 0,
-        corp_tax_percent: corpPct.value ?? 0,
-      });
+      const { error: updateErr } = await supabase
+        .from('stock_dividends')
+        .update({
+          payment_date: divForm.date,
+          symbol: trimmedSymbol,
+          gross_dividend_thb: Number(gross.value.toFixed(2)),
+          wht_thb: finalWht,
+          net_dividend_thb: finalNet,
+          corp_tax_rate_pct: corpVal,
+          tax_credit_thb: finalCredit,
+          tax_year: extractYearFromDate(divForm.date),
+          note: String(divForm.note ?? '').trim() || null,
+          source: editingDiv.source || 'WEB',
+        })
+        .eq('id', editingDiv.id);
 
-      const msg = result?.message || `แก้ไขรายการเงินปันผล ${trimmedSymbol} เรียบร้อยแล้ว`;
+      if (updateErr) throw updateErr;
+
+      await recalculateStockPortfolio();
+
+      const msg = `แก้ไขรายการเงินปันผล ${trimmedSymbol} และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`;
       setEditingDiv(null);
       setDivForm(null);
       setNoticeMsg(msg);
@@ -467,19 +587,23 @@ export function HistoryModal({
     if (!deleteTarget || actionLoading) return;
     setActionError(null);
 
+    if (!supabase) {
+      setActionError('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      return;
+    }
+
     const { kind, item } = deleteTarget;
-    const action = kind === 'dividend' ? 'delete_dividend' : 'delete_transaction';
+    const tableName = kind === 'dividend' ? 'stock_dividends' : 'stock_transactions';
 
     setActionLoading(true);
     try {
-      const result = await postAction({
-        action,
-        row: item.row,
-        symbol: item.symbol,
-      });
+      const { error: delErr } = await supabase.from(tableName).delete().eq('id', item.id);
+      if (delErr) throw delErr;
+
+      await recalculateStockPortfolio();
 
       const label = kind === 'dividend' ? 'รายการเงินปันผล' : 'รายการซื้อ-ขาย';
-      const msg = result?.message || `ลบ${label} ${item.symbol} เรียบร้อยแล้ว`;
+      const msg = `ลบ${label} ${item.symbol} และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`;
       setDeleteTarget(null);
       setNoticeMsg(msg);
       await fetchHistory();
@@ -521,7 +645,7 @@ export function HistoryModal({
                 ประวัติรายการซื้อ-ขาย &amp; เงินปันผล
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                ตรวจสอบ แก้ไข หรือลบรายการย้อนหลัง (ซิงก์ Google Sheets และ Supabase อัตโนมัติ)
+                ตรวจสอบ แก้ไข หรือลบรายการย้อนหลัง (บันทึกตรง Supabase และคำนวณพอร์ตอัตโนมัติ)
               </p>
             </div>
           </div>
@@ -674,7 +798,7 @@ export function HistoryModal({
             <div className="flex h-72 flex-col items-center justify-center gap-2.5 px-4 text-center">
               <Loader2 className="h-6 w-6 animate-spin text-[#0284C7] dark:text-sky-400" />
               <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
-                กำลังโหลดประวัติรายการจาก Google Sheets...
+                กำลังโหลดประวัติรายการจาก Supabase...
               </p>
             </div>
           ) : activeTab === 'transactions' ? (
@@ -1157,7 +1281,7 @@ export function HistoryModal({
                       <select
                         disabled={actionLoading}
                         value={txForm.type}
-                        onChange={(e) => setTxForm((p) => ({ ...p, type: e.target.value }))}
+                        onChange={(e) => updateTxFormField({ type: e.target.value })}
                         className="input-executive w-full px-2.5 py-2 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       >
                         <option value="BUY">BUY</option>
@@ -1179,7 +1303,7 @@ export function HistoryModal({
                         required
                         disabled={actionLoading}
                         value={txForm.quantity}
-                        onChange={(e) => setTxForm((p) => ({ ...p, quantity: e.target.value }))}
+                        onChange={(e) => updateTxFormField({ quantity: e.target.value })}
                         className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     </div>
@@ -1195,7 +1319,7 @@ export function HistoryModal({
                         required
                         disabled={actionLoading}
                         value={txForm.price}
-                        onChange={(e) => setTxForm((p) => ({ ...p, price: e.target.value }))}
+                        onChange={(e) => updateTxFormField({ price: e.target.value })}
                         className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     </div>
@@ -1213,7 +1337,7 @@ export function HistoryModal({
                         min="0"
                         disabled={actionLoading}
                         value={txForm.fee}
-                        onChange={(e) => setTxForm((p) => ({ ...p, fee: e.target.value }))}
+                        onChange={(e) => updateTxFormField({ fee: e.target.value })}
                         className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     </div>
@@ -1228,26 +1352,60 @@ export function HistoryModal({
                         min="0"
                         disabled={actionLoading}
                         value={txForm.fx_rate}
-                        onChange={(e) => setTxForm((p) => ({ ...p, fx_rate: e.target.value }))}
+                        onChange={(e) => updateTxFormField({ fx_rate: e.target.value })}
                         className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     </div>
                     <div>
                       <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-                        Realized CG (฿)
+                        Realized P&amp;L (฿)
                       </label>
                       <input
                         type="number"
                         inputMode="decimal"
                         step="any"
-                        disabled={actionLoading}
+                        disabled={actionLoading || txForm.type === 'BUY'}
                         value={txForm.realized_cg}
                         onChange={(e) =>
                           setTxForm((p) => ({ ...p, realized_cg: e.target.value }))
                         }
-                        className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                        className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     </div>
+                  </div>
+
+                  <div>
+                    <div className="mb-1 flex items-center justify-between gap-2">
+                      <label className="font-semibold text-slate-700 dark:text-slate-200">
+                        ยอดสุทธิ (Net Amount THB)
+                      </label>
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={() => updateTxFormField({ isNetManual: false })}
+                        className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:underline dark:text-sky-400"
+                      >
+                        <RotateCcw className="h-3 w-3" />
+                        <span>คำนวณอัตโนมัติ</span>
+                      </button>
+                    </div>
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      step="any"
+                      min="0"
+                      required
+                      disabled={actionLoading}
+                      value={txForm.net_amount_thb}
+                      onChange={(e) =>
+                        setTxForm((p) => ({
+                          ...p,
+                          isNetManual: true,
+                          net_amount_thb: e.target.value,
+                        }))
+                      }
+                      className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
                   </div>
 
                   <div>
@@ -1396,7 +1554,14 @@ export function HistoryModal({
                       required
                       disabled={actionLoading}
                       value={divForm.gross_thb}
-                      onChange={(e) => setDivForm((p) => ({ ...p, gross_thb: e.target.value }))}
+                      onChange={(e) =>
+                        updateDivFormField({
+                          gross_thb: e.target.value,
+                          isWhtManual: false,
+                          isNetManual: false,
+                          isCreditManual: false,
+                        })
+                      }
                       className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                     />
                   </div>
@@ -1415,14 +1580,18 @@ export function HistoryModal({
                         disabled={actionLoading}
                         value={divForm.wht_percent}
                         onChange={(e) =>
-                          setDivForm((p) => ({ ...p, wht_percent: e.target.value }))
+                          updateDivFormField({
+                            wht_percent: e.target.value,
+                            isWhtManual: false,
+                            isNetManual: false,
+                          })
                         }
                         className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     </div>
                     <div>
                       <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
-                        อัตราภาษีเครดิต (%)
+                        อัตราภาษีนิติบุคคล (%)
                       </label>
                       <input
                         type="number"
@@ -1433,30 +1602,116 @@ export function HistoryModal({
                         disabled={actionLoading}
                         value={divForm.corp_tax_percent}
                         onChange={(e) =>
-                          setDivForm((p) => ({ ...p, corp_tax_percent: e.target.value }))
+                          updateDivFormField({
+                            corp_tax_percent: e.target.value,
+                            isCreditManual: false,
+                          })
                         }
                         className="input-executive w-full px-2.5 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
                       />
                     </div>
                   </div>
 
+                  <div className="grid grid-cols-3 gap-2.5">
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                        ภาษีหัก (฿)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        min="0"
+                        disabled={actionLoading}
+                        value={divForm.wht_thb}
+                        onChange={(e) =>
+                          updateDivFormField({
+                            wht_thb: e.target.value,
+                            isWhtManual: true,
+                            isNetManual: false,
+                          })
+                        }
+                        className="input-executive w-full px-2 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                        รับสุทธิ (฿)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        min="0"
+                        disabled={actionLoading}
+                        value={divForm.net_thb}
+                        onChange={(e) =>
+                          setDivForm((p) => ({
+                            ...p,
+                            net_thb: e.target.value,
+                            isNetManual: true,
+                          }))
+                        }
+                        className="input-executive w-full px-2 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                        เครดิตภาษี (฿)
+                      </label>
+                      <input
+                        type="number"
+                        inputMode="decimal"
+                        step="any"
+                        min="0"
+                        disabled={actionLoading}
+                        value={divForm.tax_credit_thb}
+                        onChange={(e) =>
+                          setDivForm((p) => ({
+                            ...p,
+                            tax_credit_thb: e.target.value,
+                            isCreditManual: true,
+                          }))
+                        }
+                        className="input-executive w-full px-2 py-2 text-right text-xs font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
+                      หมายเหตุ (Note)
+                    </label>
+                    <input
+                      type="text"
+                      disabled={actionLoading}
+                      value={divForm.note ?? ''}
+                      onChange={(e) => setDivForm((p) => ({ ...p, note: e.target.value }))}
+                      placeholder="หมายเหตุเพิ่มเติม (ถ้ามี)"
+                      className="input-executive w-full px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    />
+                  </div>
+
                   <div className="space-y-1.5 rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] px-3.5 py-2.5 tabular-nums dark:border-sky-500/35 dark:bg-sky-500/10">
                     <div className="flex items-center justify-between">
                       <span className="text-slate-600 dark:text-slate-300">ภาษีหัก ณ ที่จ่าย</span>
                       <span className="font-semibold text-slate-800 dark:text-slate-100">
-                        {formatThb(divPreview.whtThb)}
+                        {formatThb(parseOptionalNumber(divForm.wht_thb).value ?? divPreview.whtThb)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-slate-600 dark:text-slate-300">รับสุทธิ (Net THB)</span>
                       <span className="font-bold text-[#10B981] dark:text-emerald-400">
-                        {formatThb(divPreview.netThb)}
+                        {formatThb(parseOptionalNumber(divForm.net_thb).value ?? divPreview.netThb)}
                       </span>
                     </div>
                     <div className="flex items-center justify-between">
                       <span className="text-slate-600 dark:text-slate-300">เครดิตภาษี</span>
                       <span className="font-semibold text-[#0284C7] dark:text-sky-400">
-                        {formatThb(divPreview.taxCreditThb)}
+                        {formatThb(
+                          parseOptionalNumber(divForm.tax_credit_thb).value ??
+                            divPreview.taxCreditThb
+                        )}
                       </span>
                     </div>
                   </div>

@@ -11,6 +11,10 @@ import {
 } from 'lucide-react';
 import { supabase } from '../lib/supabase';
 import { toFiniteNumber } from '../lib/formatters';
+import {
+  derivePriceSymbol,
+  recalculateStockPortfolio,
+} from '../utils/stockPortfolioApi';
 
 const MARKET_OPTIONS = ['SET', 'mai', 'US', 'HKEX', 'TSE', 'KOSDAQ'];
 const CURRENCY_OPTIONS = ['THB', 'USD', 'HKD', 'JPY', 'KRW'];
@@ -87,6 +91,9 @@ export function ManageSymbolModal({
   const [currency, setCurrency] = useState('THB');
   const [sector, setSector] = useState('');
   const [status, setStatus] = useState('Watchlist');
+  const [priceSymbol, setPriceSymbol] = useState('');
+  const [newsSymbol, setNewsSymbol] = useState('');
+  const [isDr, setIsDr] = useState(false);
   const [targetUpside, setTargetUpside] = useState('');
   const [targetDownside, setTargetDownside] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -126,6 +133,9 @@ export function ManageSymbolModal({
       setCurrency(normalizedCurrency);
       setSector(String(stock?.sector ?? '').trim());
       setStatus(normalizeStatusValue(stock));
+      setPriceSymbol(String(stock?.price_symbol ?? '').trim());
+      setNewsSymbol(String(stock?.news_symbol ?? '').trim());
+      setIsDr(Boolean(stock?.is_dr));
       setTargetUpside(upsideNum !== null && upsideNum > 0 ? String(upsideNum) : '');
       setTargetDownside(downsideNum !== null && downsideNum > 0 ? String(downsideNum) : '');
     } else {
@@ -135,6 +145,9 @@ export function ManageSymbolModal({
       setCurrency('THB');
       setSector('');
       setStatus('Watchlist');
+      setPriceSymbol('');
+      setNewsSymbol('');
+      setIsDr(false);
       setTargetUpside('');
       setTargetDownside('');
     }
@@ -176,6 +189,11 @@ export function ManageSymbolModal({
     if (isBusy) return;
     setErrorMsg(null);
 
+    if (!supabase) {
+      setErrorMsg('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      return;
+    }
+
     const trimmedSymbol = String(symbol ?? '').trim().toUpperCase();
     if (!trimmedSymbol) {
       setErrorMsg('กรุณากรอก Symbol ของหุ้น (เช่น HMPRO, NVDA, 1522)');
@@ -194,53 +212,67 @@ export function ManageSymbolModal({
       return;
     }
 
-    const payload = {
-      action: 'upsert_symbol',
-      symbol: trimmedSymbol,
-      company_name: String(companyName ?? '').trim(),
+    const resolvedPriceSymbol =
+      String(priceSymbol ?? '').trim() || derivePriceSymbol(trimmedSymbol, market);
+    const resolvedNewsSymbol = String(newsSymbol ?? '').trim() || trimmedSymbol;
+    const isActive = status !== 'Closed' && status !== 'Deleted';
+    const nowIso = new Date().toISOString();
+
+    const baseFields = {
+      company_name: String(companyName ?? '').trim() || trimmedSymbol,
       market,
       currency,
-      sector: String(sector ?? '').trim(),
-      status,
+      sector: String(sector ?? '').trim() || null,
+      price_symbol: resolvedPriceSymbol,
+      news_symbol: resolvedNewsSymbol,
+      is_dr: Boolean(isDr),
+      portfolio_status: status,
       target_upside: parsedUpside.value,
       target_downside: parsedDownside.value,
+      is_active: isActive,
+      updated_at: nowIso,
     };
 
     setSubmitting(true);
     try {
-      let accessToken = session?.access_token ?? null;
-      if (!accessToken && supabase) {
-        const { data } = await supabase.auth.getSession();
-        accessToken = data?.session?.access_token ?? null;
+      if (isEditMode && stock?.id) {
+        const { error: updateErr } = await supabase
+          .from('watchlist_tickers')
+          .update(baseFields)
+          .eq('id', stock.id);
+        if (updateErr) throw updateErr;
+      } else {
+        // Check if symbol already exists in watchlist_tickers (e.g. previously Closed/Deleted)
+        const { data: existingRow, error: lookupErr } = await supabase
+          .from('watchlist_tickers')
+          .select('id')
+          .eq('symbol', trimmedSymbol)
+          .maybeSingle();
+        if (lookupErr) throw lookupErr;
+
+        if (existingRow?.id) {
+          const { error: updateErr } = await supabase
+            .from('watchlist_tickers')
+            .update(baseFields)
+            .eq('id', existingRow.id);
+          if (updateErr) throw updateErr;
+        } else {
+          const { error: insertErr } = await supabase.from('watchlist_tickers').insert({
+            symbol: trimmedSymbol,
+            ...baseFields,
+          });
+          if (insertErr) throw insertErr;
+        }
       }
 
-      if (!accessToken) {
-        throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
-      }
-
-      const response = await fetch('/api/add-transaction', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify(payload),
-      });
-
-      const result = await response.json().catch(() => null);
-
-      if (!response.ok || result?.ok === false) {
-        const serverErr =
-          result?.error ??
-          result?.message ??
-          `เกิดข้อผิดพลาดในการบันทึกข้อมูลหุ้น (HTTP ${response.status})`;
-        throw new Error(serverErr);
-      }
+      await recalculateStockPortfolio();
 
       onSuccess?.({
         mode: isEditMode ? 'edit' : 'add',
         symbol: trimmedSymbol,
-        message: result?.message ?? null,
+        message: isEditMode
+          ? `อัปเดตข้อมูลหุ้น ${trimmedSymbol} ใน Supabase เรียบร้อยแล้ว`
+          : `เพิ่มหุ้น ${trimmedSymbol} เข้า Watchlist (Supabase) เรียบร้อยแล้ว`,
       });
       onClose?.();
     } catch (err) {
@@ -254,6 +286,12 @@ export function ManageSymbolModal({
     if (!canDelete || isBusy) return;
     setErrorMsg(null);
 
+    if (!supabase) {
+      setErrorMsg('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      setShowDeleteConfirm(false);
+      return;
+    }
+
     const trimmedSymbol = String(symbol ?? '').trim().toUpperCase();
     if (!trimmedSymbol) {
       setErrorMsg('ไม่พบชื่อหุ้นที่ต้องการลบ');
@@ -263,44 +301,26 @@ export function ManageSymbolModal({
 
     setDeleting(true);
     try {
-      let accessToken = session?.access_token ?? null;
-      if (!accessToken && supabase) {
-        const { data } = await supabase.auth.getSession();
-        accessToken = data?.session?.access_token ?? null;
-      }
+      const updatePayload = {
+        portfolio_status: 'Deleted',
+        is_active: false,
+        updated_at: new Date().toISOString(),
+      };
 
-      if (!accessToken) {
-        throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
-      }
+      const query = supabase.from('watchlist_tickers').update(updatePayload);
+      const { error: delErr } = stock?.id
+        ? await query.eq('id', stock.id)
+        : await query.eq('symbol', trimmedSymbol);
 
-      const response = await fetch('/api/add-transaction', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${accessToken}`,
-        },
-        body: JSON.stringify({
-          action: 'delete_symbol',
-          symbol: trimmedSymbol,
-          market,
-        }),
-      });
+      if (delErr) throw delErr;
 
-      const result = await response.json().catch(() => null);
-
-      if (!response.ok || result?.ok === false) {
-        const serverErr =
-          result?.error ??
-          result?.message ??
-          `เกิดข้อผิดพลาดในการลบหุ้น (HTTP ${response.status})`;
-        throw new Error(serverErr);
-      }
+      await recalculateStockPortfolio();
 
       setShowDeleteConfirm(false);
       onSuccess?.({
         mode: 'delete',
         symbol: trimmedSymbol,
-        message: result?.message ?? null,
+        message: `ลบหุ้น ${trimmedSymbol} ออกจากรายการติดตามเรียบร้อยแล้ว`,
       });
       onClose?.();
     } catch (err) {
@@ -340,8 +360,8 @@ export function ManageSymbolModal({
               </h2>
               <p className="text-xs text-slate-500 dark:text-slate-400">
                 {isEditMode
-                  ? 'อัปเดตชื่อบริษัท, เป้าหมายราคา และสถานะการถือครอง'
-                  : 'เพิ่มรายชื่อหุ้นใหม่เข้า Google Sheets และซิงก์กลับ Supabase'}
+                  ? 'อัปเดตชื่อบริษัท, เป้าหมายราคา และสถานะใน watchlist_tickers (Supabase)'
+                  : 'เพิ่มรายชื่อหุ้นใหม่ตรงเข้าตาราง watchlist_tickers ใน Supabase'}
               </p>
             </div>
           </div>
@@ -517,6 +537,65 @@ export function ManageSymbolModal({
               )}
             </div>
 
+            {/* Row 4.5: Price Symbol / News Symbol / DR */}
+            <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-[#0F172A]">
+              <div className="mb-2.5 flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  ตั้งค่าสัญลักษณ์ดึงราคา / ข่าว (ไม่บังคับ)
+                </span>
+                <label className="inline-flex cursor-pointer items-center gap-1.5 text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  <input
+                    type="checkbox"
+                    checked={isDr}
+                    disabled={isBusy}
+                    onChange={(e) => setIsDr(e.target.checked)}
+                    className="h-3.5 w-3.5 cursor-pointer rounded border-slate-300 accent-[#0284C7] dark:border-slate-600 dark:accent-sky-500"
+                  />
+                  <span>หุ้น DR</span>
+                </label>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="manage-symbol-price-sym"
+                    className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    Price Symbol (Yahoo)
+                  </label>
+                  <input
+                    id="manage-symbol-price-sym"
+                    type="text"
+                    value={priceSymbol}
+                    onChange={(e) => setPriceSymbol(e.target.value)}
+                    disabled={isBusy}
+                    placeholder={
+                      symbol.trim()
+                        ? derivePriceSymbol(symbol.trim(), market)
+                        : 'เว้นว่าง = สร้างอัตโนมัติ'
+                    }
+                    className="input-executive w-full px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label
+                    htmlFor="manage-symbol-news-sym"
+                    className="mb-1 block text-xs font-semibold text-slate-600 dark:text-slate-300"
+                  >
+                    News Symbol (หุ้นแม่ / ข่าว)
+                  </label>
+                  <input
+                    id="manage-symbol-news-sym"
+                    type="text"
+                    value={newsSymbol}
+                    onChange={(e) => setNewsSymbol(e.target.value)}
+                    disabled={isBusy}
+                    placeholder={symbol.trim() || 'เว้นว่าง = ใช้ Symbol เดียวกัน'}
+                    className="input-executive w-full px-3 py-1.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+            </div>
+
             {/* Row 5: Target Upside + Target Downside */}
             <div className="rounded-lg border border-slate-200 bg-slate-50/80 p-3.5 dark:border-slate-800 dark:bg-[#0F172A]">
               <div className="mb-2.5 flex items-center justify-between gap-2">
@@ -656,7 +735,7 @@ export function ManageSymbolModal({
                     ยืนยันการลบหุ้น {symbol}
                   </h3>
                   <p className="mt-1.5 text-xs leading-relaxed text-slate-600 dark:text-slate-300">
-                    คุณต้องการลบหุ้น <strong className="font-semibold text-slate-900 dark:text-slate-100">{symbol}</strong> ({market}) ใช่หรือไม่? ระบบจะลบแถวออกจาก Google Sheets และอัปเดตสถานะใน Supabase ทันที
+                    คุณต้องการลบหุ้น <strong className="font-semibold text-slate-900 dark:text-slate-100">{symbol}</strong> ({market}) ใช่หรือไม่? ระบบจะอัปเดตสถานะเป็น Deleted ในตาราง watchlist_tickers (Supabase) ทันที
                   </p>
                 </div>
               </div>

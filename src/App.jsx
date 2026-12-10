@@ -1,11 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
+  ArrowDownUp,
   Briefcase,
   CheckCircle2,
   Coins,
   Landmark,
   Layers,
+  LayoutGrid,
   Loader2,
   RefreshCw,
   ShieldCheck,
@@ -35,6 +37,8 @@ import { TotalWealthDashboard } from './components/wealth/TotalWealthDashboard';
 import { CryptoGoldView } from './components/wealth/CryptoGoldView';
 import { RetirementFundsView } from './components/wealth/RetirementFundsView';
 import { CoopInsuranceView } from './components/wealth/CoopInsuranceView';
+import { StockTransactionsView } from './components/stocks/StockTransactionsView';
+import { StockDividendsView } from './components/stocks/StockDividendsView';
 import { ExportMenu } from './components/wealth/ExportMenu';
 import { buildStocksTabReport } from './utils/buildFullWealthReport';
 
@@ -44,6 +48,12 @@ const MAIN_NAV_TABS = [
   { id: 'crypto_gold', label: 'Crypto & ทองคำ', icon: Coins },
   { id: 'funds_pvd', label: 'RMF / LTF & PVD', icon: Landmark },
   { id: 'coop_insurance', label: 'สหกรณ์ & ประกัน', icon: ShieldCheck },
+];
+
+const STOCK_SUB_TABS = [
+  { id: 'overview', label: 'ภาพรวมพอร์ต', icon: LayoutGrid },
+  { id: 'transactions', label: 'Transactions', icon: ArrowDownUp },
+  { id: 'dividends', label: 'Dividend & Tax Credit', icon: Coins },
 ];
 
 function DashboardSkeleton() {
@@ -75,7 +85,10 @@ function DashboardSkeleton() {
 }
 
 function Dashboard({ session, isDark, onToggleTheme }) {
-  const [activeTab, setActiveTab] = useState('total_wealth'); // 'total_wealth' | 'stocks' | 'crypto_gold' | 'funds_pvd'
+  const [activeTab, setActiveTab] = useState('total_wealth'); // 'total_wealth' | 'stocks' | 'crypto_gold' | 'funds_pvd' | 'coop_insurance'
+  const [stockSubTab, setStockSubTab] = useState('overview'); // 'overview' | 'transactions' | 'dividends'
+  const [addTxInitialMode, setAddTxInitialMode] = useState('transaction');
+  const [stockLedgerRefreshTick, setStockLedgerRefreshTick] = useState(0);
   const [briefingType, setBriefingType] = useState('daily');
   const [selectedMarket, setSelectedMarket] = useState('ALL');
   const [selectedStatus, setSelectedStatus] = useState('all'); // 'all' | 'holding' | 'watchlist' | 'closed'
@@ -291,6 +304,17 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     refetch();
   };
 
+  const handleOpenAddTransactionModal = (initialMode = 'transaction') => {
+    setAddTxInitialMode(initialMode === 'dividend' ? 'dividend' : 'transaction');
+    setShowAddTransaction(true);
+  };
+
+  const handleStockLedgerMutated = (msg) => {
+    if (msg) setSymbolToast(msg);
+    setStockLedgerRefreshTick((prev) => prev + 1);
+    refetch();
+  };
+
   const handleNavigateTab = (tabId) => {
     if (!tabId) return;
     setActiveTab(tabId);
@@ -350,51 +374,101 @@ function Dashboard({ session, isDark, onToggleTheme }) {
           <RetirementFundsView />
         ) : activeTab === 'coop_insurance' ? (
           <CoopInsuranceView />
-        ) : selectedDetailStock && !loading ? (
-          <StockDetailView
-            stock={selectedDetailStock}
-            portfolioSummary={portfolioSummary}
-            isDark={isDark}
-            onBack={() => setSelectedDetailTicker(null)}
-          />
         ) : (
-          <>
-            {/* Global Market Indices Strip */}
-            <GlobalMarketIndexStrip
-              marketIndices={portfolioSummary?.market_indices ?? null}
-              selectedMarketFilter={selectedMarket}
-              onSelectMarketFilter={handleSelectIndexMarket}
-            />
+          <div className="space-y-6">
+            {/* Sub-tab Bar inside Stocks Tab */}
+            <div
+              role="tablist"
+              aria-label="มุมมองพอร์ตหุ้น"
+              className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs dark:border-slate-800 dark:bg-[#111827]"
+            >
+              {STOCK_SUB_TABS.map((sub) => {
+                const SubIcon = sub.icon;
+                const isSubActive = stockSubTab === sub.id;
+                return (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSubActive}
+                    onClick={() => {
+                      setStockSubTab(sub.id);
+                      if (sub.id !== 'overview') {
+                        setSelectedDetailTicker(null);
+                      }
+                    }}
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs md:text-sm font-semibold transition-colors ${
+                      isSubActive
+                        ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
+                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50'
+                    }`}
+                  >
+                    <SubIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{sub.label}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-            {/* Filter Bar */}
-            <FilterBar
-              briefingType={briefingType}
-              onBriefingTypeChange={setBriefingType}
-              selectedMarket={selectedMarket}
-              onMarketChange={setSelectedMarket}
-              selectedStatus={selectedStatus}
-              onStatusChange={setSelectedStatus}
-              statusCounts={statusCounts}
-              searchQuery={searchQuery}
-              onSearchChange={setSearchQuery}
-              hideNoMajorNews={hideNoMajorNews}
-              onHideNoMajorNewsChange={setHideNoMajorNews}
-              totalCount={selectedStatus === 'closed' ? closedStocks.length : stocks.length}
-              filteredCount={filteredStocks.length}
-              onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
-              onOpenAddTransaction={() => setShowAddTransaction(true)}
-              onOpenUpdateCash={() => setShowUpdateCash(true)}
-              onOpenAddSymbol={handleOpenAddSymbol}
-              onOpenHistory={() => setShowHistory(true)}
-              exportMenu={
-                <ExportMenu
-                  label="Export / Report"
-                  compact
-                  align="left"
-                  getReportData={() => buildStocksTabReport({ stocks, portfolioSummary })}
+            {stockSubTab === 'transactions' ? (
+              <StockTransactionsView
+                stocks={allLookupStocks}
+                refreshSignal={stockLedgerRefreshTick}
+                onOpenAddTransaction={() => handleOpenAddTransactionModal('transaction')}
+                onPortfolioMutated={handleStockLedgerMutated}
+              />
+            ) : stockSubTab === 'dividends' ? (
+              <StockDividendsView
+                stocks={allLookupStocks}
+                refreshSignal={stockLedgerRefreshTick}
+                onOpenAddDividend={() => handleOpenAddTransactionModal('dividend')}
+                onPortfolioMutated={handleStockLedgerMutated}
+              />
+            ) : selectedDetailStock && !loading ? (
+              <StockDetailView
+                stock={selectedDetailStock}
+                portfolioSummary={portfolioSummary}
+                isDark={isDark}
+                onBack={() => setSelectedDetailTicker(null)}
+              />
+            ) : (
+              <>
+                {/* Global Market Indices Strip */}
+                <GlobalMarketIndexStrip
+                  marketIndices={portfolioSummary?.market_indices ?? null}
+                  selectedMarketFilter={selectedMarket}
+                  onSelectMarketFilter={handleSelectIndexMarket}
                 />
-              }
-            />
+
+                {/* Filter Bar */}
+                <FilterBar
+                  briefingType={briefingType}
+                  onBriefingTypeChange={setBriefingType}
+                  selectedMarket={selectedMarket}
+                  onMarketChange={setSelectedMarket}
+                  selectedStatus={selectedStatus}
+                  onStatusChange={setSelectedStatus}
+                  statusCounts={statusCounts}
+                  searchQuery={searchQuery}
+                  onSearchChange={setSearchQuery}
+                  hideNoMajorNews={hideNoMajorNews}
+                  onHideNoMajorNewsChange={setHideNoMajorNews}
+                  totalCount={selectedStatus === 'closed' ? closedStocks.length : stocks.length}
+                  filteredCount={filteredStocks.length}
+                  onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
+                  onOpenAddTransaction={() => handleOpenAddTransactionModal('transaction')}
+                  onOpenUpdateCash={() => setShowUpdateCash(true)}
+                  onOpenAddSymbol={handleOpenAddSymbol}
+                  onOpenHistory={() => setShowHistory(true)}
+                  exportMenu={
+                    <ExportMenu
+                      label="Export / Report"
+                      compact
+                      align="left"
+                      getReportData={() => buildStocksTabReport({ stocks, portfolioSummary })}
+                    />
+                  }
+                />
 
             {/* Error Alert */}
             {error && (
@@ -469,7 +543,9 @@ function Dashboard({ session, isDark, onToggleTheme }) {
                 />
               </>
             )}
-          </>
+              </>
+            )}
+          </div>
         )}
       </main>
 
@@ -490,17 +566,21 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         isDark={isDark}
         onClose={() => setShowPortfolioDetail(false)}
         onSelectStock={handleSelectPortfolioStock}
-        onOpenAddTransaction={() => setShowAddTransaction(true)}
+        onOpenAddTransaction={() => handleOpenAddTransactionModal('transaction')}
       />
 
       {/* Add Transaction & Dividend Modal */}
       <AddTransactionModal
         isOpen={showAddTransaction}
-        stocks={stocks}
+        initialMode={addTxInitialMode}
+        stocks={allLookupStocks}
         portfolioSummary={portfolioSummary}
         session={session}
         onClose={() => setShowAddTransaction(false)}
-        onSuccess={refetch}
+        onSuccess={() => {
+          setStockLedgerRefreshTick((prev) => prev + 1);
+          refetch();
+        }}
       />
 
       {/* Update Cash Modal */}
@@ -530,10 +610,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         isOpen={showHistory}
         session={session}
         onClose={() => setShowHistory(false)}
-        onDataChanged={(msg) => {
-          if (msg) setSymbolToast(msg);
-          refetch();
-        }}
+        onDataChanged={handleStockLedgerMutated}
       />
 
       {/* Success Toast Notification */}
