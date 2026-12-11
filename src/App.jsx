@@ -3,6 +3,7 @@ import {
   AlertCircle,
   ArrowDownUp,
   Briefcase,
+  Calculator,
   CheckCircle2,
   Coins,
   Landmark,
@@ -37,6 +38,7 @@ import { TotalWealthDashboard } from './components/wealth/TotalWealthDashboard';
 import { CryptoGoldView } from './components/wealth/CryptoGoldView';
 import { RetirementFundsView } from './components/wealth/RetirementFundsView';
 import { CoopInsuranceView } from './components/wealth/CoopInsuranceView';
+import { TaxDeductionDashboard } from './components/tax/TaxDeductionDashboard';
 import { StockTransactionsView } from './components/stocks/StockTransactionsView';
 import { StockDividendsView } from './components/stocks/StockDividendsView';
 import { ExportMenu } from './components/wealth/ExportMenu';
@@ -48,6 +50,7 @@ const MAIN_NAV_TABS = [
   { id: 'crypto_gold', label: 'Crypto & ทองคำ', icon: Coins },
   { id: 'funds_pvd', label: 'RMF / LTF & PVD', icon: Landmark },
   { id: 'coop_insurance', label: 'สหกรณ์ & ประกัน', icon: ShieldCheck },
+  { id: 'tax_deduction', label: 'ลดหย่อนภาษี', icon: Calculator },
 ];
 
 const STOCK_SUB_TABS = [
@@ -374,6 +377,8 @@ function Dashboard({ session, isDark, onToggleTheme }) {
           <RetirementFundsView />
         ) : activeTab === 'coop_insurance' ? (
           <CoopInsuranceView />
+        ) : activeTab === 'tax_deduction' ? (
+          <TaxDeductionDashboard />
         ) : (
           <div className="space-y-6">
             {/* Sub-tab Bar inside Stocks Tab */}
