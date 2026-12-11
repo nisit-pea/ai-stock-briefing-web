@@ -4,6 +4,7 @@ import {
   ArrowDownUp,
   Briefcase,
   Calculator,
+  CalendarDays,
   CheckCircle2,
   Coins,
   Landmark,
@@ -41,6 +42,7 @@ import { CoopInsuranceView } from './components/wealth/CoopInsuranceView';
 import { TaxDeductionDashboard } from './components/tax/TaxDeductionDashboard';
 import { StockTransactionsView } from './components/stocks/StockTransactionsView';
 import { StockDividendsView } from './components/stocks/StockDividendsView';
+import { StockDividendCalendarView } from './components/stocks/StockDividendCalendarView';
 import { ExportMenu } from './components/wealth/ExportMenu';
 import { buildStocksTabReport } from './utils/buildFullWealthReport';
 
@@ -57,6 +59,7 @@ const STOCK_SUB_TABS = [
   { id: 'overview', label: 'ภาพรวมพอร์ต', icon: LayoutGrid },
   { id: 'transactions', label: 'Transactions', icon: ArrowDownUp },
   { id: 'dividends', label: 'Dividend & Tax Credit', icon: Coins },
+  { id: 'dividend_calendar', label: 'ปฏิทินปันผล (XD)', icon: CalendarDays },
 ];
 
 function DashboardSkeleton() {
@@ -429,6 +432,14 @@ function Dashboard({ session, isDark, onToggleTheme }) {
                 onOpenAddDividend={() => handleOpenAddTransactionModal('dividend')}
                 onPortfolioMutated={handleStockLedgerMutated}
               />
+            ) : stockSubTab === 'dividend_calendar' ? (
+              <StockDividendCalendarView
+                stocks={allLookupStocks}
+                portfolioSummary={portfolioSummary}
+                isDark={isDark}
+                refreshSignal={stockLedgerRefreshTick}
+                onCalendarMutated={() => handleStockLedgerMutated()}
+              />
             ) : selectedDetailStock && !loading ? (
               <StockDetailView
                 stock={selectedDetailStock}
@@ -516,6 +527,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
                   stocks={stocks}
                   portfolioSummary={portfolioSummary}
                   onSelectStock={handleOpenDetail}
+                  onOpenDividendCalendar={() => setStockSubTab('dividend_calendar')}
                 />
 
                 {/* Row 2: 120-Day Close Price Line Chart (Recharts) */}

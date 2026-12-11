@@ -46,12 +46,19 @@ function getSymbolMonogram(symbol) {
 }
 
 function getStatusBadgeMeta(status) {
-  const normalized = String(status ?? '').trim().toLowerCase();
-  if (normalized === 'confirmed') {
+  const normalized = String(status ?? '').trim().toUpperCase();
+  if (normalized === 'CONFIRMED') {
     return {
-      label: 'ยืนยันแล้ว',
+      label: 'ประกาศแล้ว',
       className:
         'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400',
+    };
+  }
+  if (normalized === 'PAID') {
+    return {
+      label: 'รับแล้ว',
+      className:
+        'border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1] dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300',
     };
   }
   return {
@@ -66,52 +73,68 @@ export function UpcomingDividendsCard({
   stocks = [],
   portfolioSummary = null,
   onSelectStock,
+  onOpenDividendCalendar,
 }) {
   const scrollRef = useRef(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
   const [canScrollRight, setCanScrollRight] = useState(false);
 
   const cards = useMemo(() => {
-    const holdingMap = new Map();
+    const stockById = new Map();
+    const stockBySymbol = new Map();
     for (const stock of Array.isArray(stocks) ? stocks : []) {
       const id = stock?.id;
-      const holdingAmount = toFiniteNumber(stock?.holding_amount);
-      if (!id || holdingAmount === null || holdingAmount <= 0) continue;
-      holdingMap.set(id, { stock, holdingAmount });
+      const sym = String(stock?.symbol ?? '').trim().toUpperCase();
+      if (id) stockById.set(id, stock);
+      if (sym) stockBySymbol.set(sym, stock);
     }
 
     const list = [];
     for (const row of Array.isArray(upcomingDividends) ? upcomingDividends : []) {
-      const matched = holdingMap.get(row?.ticker_id);
-      if (!matched) continue;
+      const rowSymbol = String(row?.symbol ?? '').trim().toUpperCase();
+      const stock =
+        (row?.ticker_id ? stockById.get(row.ticker_id) : null) ??
+        (rowSymbol ? stockBySymbol.get(rowSymbol) : null) ??
+        null;
 
-      const { stock, holdingAmount } = matched;
+      const holdingAmount =
+        toFiniteNumber(row?.holding_amount) ?? toFiniteNumber(stock?.holding_amount) ?? 0;
+      if (holdingAmount <= 0) continue;
+
+      const exDate = row?.ex_date ?? row?.ex_dividend_date ?? null;
+      const payDate = row?.pay_date ?? row?.payment_date ?? null;
       const currency =
         String(row?.currency ?? stock?.currency ?? 'THB').trim().toUpperCase() || 'THB';
-      const dps = toFiniteNumber(row?.dividend_per_share);
-      const whtPercent = toFiniteNumber(row?.wht_percent) ?? 0;
-      const fxRate = resolveFxRateToThb(currency, portfolioSummary);
+      const dps = toFiniteNumber(row?.dps_local ?? row?.dividend_per_share);
+      const whtPercent =
+        toFiniteNumber(row?.wht_pct ?? row?.wht_percent) ??
+        (currency === 'USD' ? 15 : currency === 'HKD' ? 0 : 10);
 
-      let estimatedGrossThb = null;
-      let estimatedNetThb = null;
-      if (dps !== null && dps > 0 && fxRate !== null && fxRate > 0) {
-        estimatedGrossThb = holdingAmount * dps * fxRate;
-        const safeWht = Math.max(0, Math.min(100, whtPercent));
-        estimatedNetThb = estimatedGrossThb * (1 - safeWht / 100);
+      // Prefer real-time computed net/gross from v_stock_dividend_calendar; fallback safely if absent
+      let estimatedGrossThb = toFiniteNumber(row?.est_gross_thb);
+      let estimatedNetThb = toFiniteNumber(row?.est_net_thb);
+      if (estimatedNetThb === null && dps !== null && dps > 0) {
+        const fxRate =
+          toFiniteNumber(row?.fx_rate_thb) ?? resolveFxRateToThb(currency, portfolioSummary);
+        if (fxRate !== null && fxRate > 0) {
+          estimatedGrossThb = holdingAmount * dps * fxRate;
+          const safeWht = Math.max(0, Math.min(100, whtPercent));
+          estimatedNetThb = estimatedGrossThb * (1 - safeWht / 100);
+        }
       }
 
       list.push({
-        id: row?.id ?? `${row?.ticker_id}-${row?.ex_dividend_date}`,
+        id: row?.id ?? `${row?.ticker_id ?? rowSymbol}-${exDate}`,
         stock,
-        symbol: stock?.symbol ?? '—',
-        priceSymbol: stock?.price_symbol?.trim() || stock?.symbol || '—',
-        companyName: stock?.company_name?.trim() || stock?.symbol || '—',
-        exDividendDate: row?.ex_dividend_date ?? null,
-        paymentDate: row?.payment_date ?? null,
+        symbol: stock?.symbol ?? (rowSymbol || '—'),
+        priceSymbol: stock?.price_symbol?.trim() || stock?.symbol || rowSymbol || '—',
+        companyName: stock?.company_name?.trim() || stock?.symbol || rowSymbol || '—',
+        exDividendDate: exDate,
+        paymentDate: payDate,
         dividendPerShare: dps,
         currency,
         whtPercent,
-        status: row?.status ?? null,
+        status: row?.status ?? 'ESTIMATED',
         estimatedGrossThb,
         estimatedNetThb,
       });
@@ -170,9 +193,21 @@ export function UpcomingDividendsCard({
             </span>
           )}
         </div>
-        <span className="text-xs text-slate-500 dark:text-slate-400">
-          กำหนดการขึ้น XD ของหุ้นในพอร์ต (ประมาณการรับสุทธิหลังหักภาษี)
-        </span>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="text-xs text-slate-500 dark:text-slate-400">
+            กำหนดการขึ้น XD ของหุ้นในพอร์ต (ประมาณการรับสุทธิหลังหักภาษี)
+          </span>
+          {onOpenDividendCalendar && (
+            <button
+              type="button"
+              onClick={onOpenDividendCalendar}
+              className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#0284C7] hover:underline dark:text-sky-400"
+            >
+              <span>ดูปฏิทิน 12 เดือน</span>
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          )}
+        </div>
       </div>
 
       {cards.length === 0 ? (
@@ -197,17 +232,17 @@ export function UpcomingDividendsCard({
               return (
                 <article
                   key={item.id}
-                  onClick={() => onSelectStock?.(item.stock)}
-                  role={onSelectStock ? 'button' : undefined}
-                  tabIndex={onSelectStock ? 0 : undefined}
+                  onClick={() => item.stock && onSelectStock?.(item.stock)}
+                  role={item.stock && onSelectStock ? 'button' : undefined}
+                  tabIndex={item.stock && onSelectStock ? 0 : undefined}
                   onKeyDown={(e) => {
-                    if (onSelectStock && (e.key === 'Enter' || e.key === ' ')) {
+                    if (item.stock && onSelectStock && (e.key === 'Enter' || e.key === ' ')) {
                       e.preventDefault();
                       onSelectStock(item.stock);
                     }
                   }}
                   className={`flex min-w-[288px] max-w-[330px] shrink-0 flex-col justify-between gap-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition-colors dark:border-slate-800 dark:bg-[#111827] sm:min-w-[316px] ${
-                    onSelectStock
+                    item.stock && onSelectStock
                       ? 'cursor-pointer hover:border-[#0284C7]/60 dark:hover:border-sky-500/50'
                       : ''
                   }`}

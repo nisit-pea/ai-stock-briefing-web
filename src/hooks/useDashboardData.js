@@ -67,13 +67,24 @@ export function useDashboardData(session, briefingType) {
       setError(null);
 
       try {
-        const nowLocal = new Date();
-        const todayIso = `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(
-          2,
-          '0'
-        )}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+        const todayIso = (() => {
+          try {
+            return new Intl.DateTimeFormat('en-CA', {
+              timeZone: 'Asia/Bangkok',
+              year: 'numeric',
+              month: '2-digit',
+              day: '2-digit',
+            }).format(new Date());
+          } catch {
+            const nowLocal = new Date();
+            return `${nowLocal.getFullYear()}-${String(nowLocal.getMonth() + 1).padStart(
+              2,
+              '0'
+            )}-${String(nowLocal.getDate()).padStart(2, '0')}`;
+          }
+        })();
 
-        // 1. Fetch watchlist tickers, latest pipeline run log, latest trade_date, portfolio_summary, portfolio_yearly_growth, and upcoming dividend_calendar in parallel
+        // 1. Fetch watchlist tickers, latest pipeline run log, latest trade_date, portfolio_summary, portfolio_yearly_growth, and upcoming v_stock_dividend_calendar in parallel
         const [
           tickersRes,
           pipelineRes,
@@ -116,13 +127,14 @@ export function useDashboardData(session, briefingType) {
             .then((res) => res)
             .catch((err) => ({ data: null, error: err })),
           supabase
-            .from('dividend_calendar')
+            .from('v_stock_dividend_calendar')
             .select(
-              'id, ticker_id, ex_dividend_date, payment_date, dividend_per_share, currency, wht_percent, status'
+              'id, ticker_id, symbol, currency, ex_date, pay_date, dps_local, wht_pct, status, source, note, holding_amount, fx_rate_thb, est_gross_thb, est_net_thb'
             )
-            .gte('ex_dividend_date', todayIso)
-            .order('ex_dividend_date', { ascending: true })
-            .limit(12)
+            .gt('holding_amount', 0)
+            .gte('pay_date', todayIso)
+            .order('ex_date', { ascending: true })
+            .limit(24)
             .then((res) => res)
             .catch((err) => ({ data: null, error: err })),
         ]);
@@ -162,7 +174,7 @@ export function useDashboardData(session, briefingType) {
 
         let normalizedUpcomingDividends = [];
         if (upcomingDividendsRes?.error) {
-          console.warn('Failed to fetch dividend_calendar:', upcomingDividendsRes.error);
+          console.warn('Failed to fetch v_stock_dividend_calendar:', upcomingDividendsRes.error);
         } else {
           const rawUpcoming = Array.isArray(upcomingDividendsRes?.data)
             ? upcomingDividendsRes.data
@@ -171,14 +183,21 @@ export function useDashboardData(session, briefingType) {
             .map((row) => ({
               id: row?.id ?? null,
               ticker_id: row?.ticker_id ?? null,
-              ex_dividend_date: row?.ex_dividend_date ?? null,
-              payment_date: row?.payment_date ?? null,
-              dividend_per_share: toFiniteNumber(row?.dividend_per_share),
-              currency: row?.currency ?? null,
-              wht_percent: toFiniteNumber(row?.wht_percent),
+              symbol: String(row?.symbol ?? '').trim().toUpperCase(),
+              currency: String(row?.currency ?? 'THB').trim().toUpperCase() || 'THB',
+              ex_date: row?.ex_date ?? null,
+              pay_date: row?.pay_date ?? null,
+              dps_local: toFiniteNumber(row?.dps_local),
+              wht_pct: toFiniteNumber(row?.wht_pct),
               status: row?.status ?? null,
+              source: row?.source ?? null,
+              note: row?.note ?? null,
+              holding_amount: toFiniteNumber(row?.holding_amount),
+              fx_rate_thb: toFiniteNumber(row?.fx_rate_thb),
+              est_gross_thb: toFiniteNumber(row?.est_gross_thb),
+              est_net_thb: toFiniteNumber(row?.est_net_thb),
             }))
-            .filter((row) => Boolean(row.ticker_id && row.ex_dividend_date));
+            .filter((row) => Boolean((row.ticker_id || row.symbol) && row.ex_date));
         }
 
         const rawPortfolioSummary = !portfolioSummaryRes.error
