@@ -5,6 +5,7 @@ import {
   Building,
   Calculator,
   CheckCircle2,
+  CloudDownload,
   Coins,
   HeartPulse,
   Home,
@@ -25,13 +26,18 @@ import {
   X,
 } from 'lucide-react';
 import { useTaxDeduction } from '../../hooks/useTaxDeduction';
-import { formatNumber } from '../../lib/formatters';
+import { formatDateTimeTH, formatNumber } from '../../lib/formatters';
 import { formatThbAmount } from '../../utils/portfolioCalculations';
 import {
   calculateThaiPersonalTax,
   createDefaultUserProfile,
+  EXTERNAL_TAX_CATEGORIES,
 } from '../../utils/taxCalculations';
 import { TaxRulesModal } from './TaxRulesModal';
+
+const EXTERNAL_CATEGORY_META_MAP = new Map(
+  EXTERNAL_TAX_CATEGORIES.map((item) => [item.key, item])
+);
 
 function parseNumInput(raw) {
   if (raw === null || raw === undefined) return 0;
@@ -213,6 +219,8 @@ export function TaxDeductionDashboard() {
   const [selectedTaxYear, setSelectedTaxYear] = useState(defaultYear);
   const [showRulesModal, setShowRulesModal] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
+  const [syncingMyLedger, setSyncingMyLedger] = useState(false);
+  const [togglingIds, setTogglingIds] = useState({});
   const [isDirty, setIsDirty] = useState(false);
   const [toastMsg, setToastMsg] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -225,11 +233,15 @@ export function TaxDeductionDashboard() {
     userProfile,
     hasSavedProfile,
     autoData,
+    externalDeductions,
+    lastExternalSyncedAt,
     loading,
     error,
     refetch,
     saveUserProfile,
     saveTaxRule,
+    syncMyLedger,
+    toggleExternalDeduction,
   } = useTaxDeduction(selectedTaxYear);
 
   const [draft, setDraft] = useState(() =>
@@ -264,8 +276,9 @@ export function TaxDeductionDashboard() {
         rules: activeRule,
         profile: numericDraftProfile,
         autoData,
+        externalDeductions,
       }),
-    [activeRule, numericDraftProfile, autoData]
+    [activeRule, numericDraftProfile, autoData, externalDeductions]
   );
 
   const { active, rules, withDiv, withoutDiv, dividendInclusionAdvantageThb } = taxCalc;
@@ -299,6 +312,43 @@ export function TaxDeductionDashboard() {
     setToastMsg(
       `บันทึกกฎเกณฑ์กรมสรรพากรปีภาษี ${savedYear + 543} (${savedYear}) เรียบร้อยแล้ว`
     );
+  };
+
+  const handleSyncMyLedger = async () => {
+    if (syncingMyLedger) return;
+    setActionError(null);
+    setSyncingMyLedger(true);
+    try {
+      const result = await syncMyLedger();
+      const count = result?.synced_count ?? 0;
+      setToastMsg(
+        count > 0
+          ? `ซิงก์ยอดลดหย่อนจาก My Ledger ปี ${selectedTaxYear + 543} สำเร็จ (${count} หมวด)`
+          : `ซิงก์ยอดจาก My Ledger ปี ${selectedTaxYear + 543} เรียบร้อยแล้ว (ไม่พบรายการใหม่)`
+      );
+    } catch (err) {
+      setActionError(err?.message ?? 'ไม่สามารถซิงก์ข้อมูลจาก My Ledger ได้');
+    } finally {
+      setSyncingMyLedger(false);
+    }
+  };
+
+  const handleToggleExternalCategory = async (row) => {
+    if (!row?.id || togglingIds[row.id]) return;
+    setActionError(null);
+    const nextEnabled = !row.is_enabled;
+    setTogglingIds((prev) => ({ ...prev, [row.id]: true }));
+    try {
+      await toggleExternalDeduction(row.id, nextEnabled);
+    } catch (err) {
+      setActionError(err?.message ?? 'ไม่สามารถบันทึกสถานะเปิด/ปิดหมวดลดหย่อนได้');
+    } finally {
+      setTogglingIds((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
+    }
   };
 
   // Retirement warnings
@@ -573,6 +623,147 @@ export function TaxDeductionDashboard() {
         </div>
       </section>
 
+      {/* External Tax Deductions from My Ledger */}
+      <section
+        aria-label="ยอดลดหย่อนจาก My Ledger"
+        className="card-executive overflow-hidden"
+      >
+        <div className="flex flex-col gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex items-start gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+              <CloudDownload className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display text-sm md:text-base font-bold text-slate-900 dark:text-slate-50">
+                  ยอดลดหย่อนจาก My Ledger (ปีภาษี {selectedTaxYear + 543})
+                </h3>
+                {active.externalTotalEnabledThb > 0 && (
+                  <span className="rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-0.5 text-[11px] font-bold text-[#047857] tabular-nums dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300">
+                    นำมาคำนวณ {formatThbAmount(active.externalTotalEnabledThb)}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                ซิงก์สรุปรายการลดหย่อนจาก My Ledger ผ่าน Server API — เลือกเปิด/ปิดรายหมวดเพื่อป้องกันการนับซ้ำ
+                {lastExternalSyncedAt && (
+                  <span className="ml-1.5 font-medium text-slate-600 tabular-nums dark:text-slate-300">
+                    • ซิงก์ล่าสุด {formatDateTimeTH(lastExternalSyncedAt)}
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={syncingMyLedger}
+            onClick={handleSyncMyLedger}
+            className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-lg bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+          >
+            {syncingMyLedger ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin" />
+                <span>กำลังซิงก์จาก My Ledger...</span>
+              </>
+            ) : (
+              <>
+                <RefreshCw className="h-3.5 w-3.5" />
+                <span>ซิงก์ยอดจาก My Ledger</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {externalDeductions.length === 0 ? (
+          <div className="px-4 py-6 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400 sm:px-5">
+            ยังไม่มีข้อมูลที่ซิงก์จาก My Ledger สำหรับปีภาษี {selectedTaxYear + 543} ({selectedTaxYear}) — กดปุ่ม{' '}
+            <strong className="font-semibold text-slate-700 dark:text-slate-200">
+              &quot;ซิงก์ยอดจาก My Ledger&quot;
+            </strong>{' '}
+            ด้านบนเพื่อดึงยอดลดหย่อนอัตโนมัติ
+          </div>
+        ) : (
+          <div className="divide-y divide-slate-100 dark:divide-slate-800">
+            {externalDeductions.map((row) => {
+              const meta = EXTERNAL_CATEGORY_META_MAP.get(row.tax_category) ?? {
+                key: row.tax_category,
+                label: row.tax_category,
+                description: 'ยอดลดหย่อนจาก My Ledger',
+                duplicateRisk: false,
+              };
+              const isBusy = Boolean(togglingIds[row.id]);
+              return (
+                <div
+                  key={row.id}
+                  className={`flex flex-col gap-3 px-4 py-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between sm:px-5 ${
+                    row.is_enabled
+                      ? 'bg-white dark:bg-[#111827]'
+                      : 'bg-slate-50/70 opacity-80 dark:bg-slate-900/40'
+                  }`}
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-xs md:text-sm font-bold text-slate-900 dark:text-slate-100">
+                        {meta.label}
+                      </span>
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 tabular-nums dark:bg-slate-800 dark:text-slate-300">
+                        {formatNumber(row.item_count, 0)} รายการ
+                      </span>
+                      {meta.duplicateRisk && (
+                        <span className="rounded-full border border-amber-200 bg-amber-50 px-2 py-0.5 text-[10px] font-semibold text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300">
+                          ระวังนับซ้ำกับข้อมูลในแอป
+                        </span>
+                      )}
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                      {meta.description}
+                    </p>
+                  </div>
+
+                  <div className="flex items-center justify-between gap-4 sm:justify-end">
+                    <div className="text-right tabular-nums">
+                      <div
+                        className={`font-display text-sm md:text-base font-bold ${
+                          row.is_enabled
+                            ? 'text-slate-900 dark:text-slate-50'
+                            : 'text-slate-400 line-through dark:text-slate-500'
+                        }`}
+                      >
+                        {formatThbAmount(row.net_amount)}
+                      </div>
+                      <div className="text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                        {row.is_enabled ? 'รวมในสูตรคำนวณแล้ว' : 'ปิดไว้ (ไม่นำมาคำนวณ)'}
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      role="switch"
+                      aria-checked={row.is_enabled}
+                      aria-label={`เปิดหรือปิดการคำนวณหมวด ${meta.label}`}
+                      disabled={isBusy}
+                      onClick={() => handleToggleExternalCategory(row)}
+                      className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:ring-offset-[#111827] ${
+                        row.is_enabled
+                          ? 'bg-[#0284C7] dark:bg-sky-500'
+                          : 'bg-slate-300 dark:bg-slate-700'
+                      }`}
+                    >
+                      <span
+                        className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                          row.is_enabled ? 'translate-x-5.5' : 'translate-x-1'
+                        }`}
+                      />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
       {/* Progress Bars Grid */}
       <section aria-label="แถบสถานะเพดานค่าลดหย่อนแยกหมวด" className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
@@ -601,6 +792,15 @@ export function TaxDeductionDashboard() {
                 value: active.autoRmfThb,
                 auto: true,
               },
+              ...(active.externalInvestmentFundThb > 0
+                ? [
+                    {
+                      label: 'กองทุนลดหย่อน (My Ledger)',
+                      value: active.externalInvestmentFundThb,
+                      auto: true,
+                    },
+                  ]
+                : []),
               { label: 'กองทุนสำรองเลี้ยงชีพ (PVD ลูกจ้าง)', value: active.pvdRaw },
               { label: 'ประกันชีวิตแบบบำนาญ', value: active.annuityRaw },
             ]}
@@ -648,6 +848,15 @@ export function TaxDeductionDashboard() {
                 value: active.autoLifeInsThb,
                 auto: true,
               },
+              ...(active.externalInsuranceThb > 0
+                ? [
+                    {
+                      label: 'เบี้ยประกันชีวิต/สุขภาพ (My Ledger)',
+                      value: active.externalInsuranceThb,
+                      auto: true,
+                    },
+                  ]
+                : []),
               {
                 label: `เบี้ยประกันสุขภาพตนเอง (สิทธิ์ ${formatThbAmount(active.healthSelfEligible)})`,
                 value: active.healthSelfRaw,

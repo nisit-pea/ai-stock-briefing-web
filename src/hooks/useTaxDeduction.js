@@ -4,11 +4,29 @@ import { toFiniteNumber } from '../lib/formatters';
 import {
   createDefaultTaxRule,
   createDefaultUserProfile,
+  EXTERNAL_TAX_CATEGORIES,
   normalizeTaxRule,
   normalizeUserProfile,
 } from '../utils/taxCalculations';
 
 const ADD_TX_TYPES = new Set(['BUY', 'SWITCH_IN']);
+const EXTERNAL_CATEGORY_ORDER = new Map(
+  EXTERNAL_TAX_CATEGORIES.map((c, idx) => [c.key, idx])
+);
+
+function normalizeExternalRow(row) {
+  return {
+    id: row?.id,
+    user_id: row?.user_id,
+    source: row?.source ?? 'my-ledger',
+    tax_year: Number(row?.tax_year) || 2026,
+    tax_category: String(row?.tax_category ?? 'other').trim().toLowerCase(),
+    net_amount: toFiniteNumber(row?.net_amount) ?? 0,
+    item_count: Math.max(0, Math.floor(toFiniteNumber(row?.item_count) ?? 0)),
+    is_enabled: Boolean(row?.is_enabled),
+    synced_at: row?.synced_at ?? null,
+  };
+}
 
 function resolveRecordYear(explicitYear, dateStr) {
   const yr = Number(explicitYear);
@@ -36,6 +54,7 @@ export function useTaxDeduction(selectedTaxYear) {
     dividendTaxCreditThb: 0,
     dividendCount: 0,
   });
+  const [externalDeductions, setExternalDeductions] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -52,7 +71,7 @@ export function useTaxDeduction(selectedTaxYear) {
     try {
       const targetYear = Number(selectedTaxYear) || 2026;
 
-      const [rulesRes, profileRes, otherTxRes, insPayRes, stockDivRes] = await Promise.all([
+      const [rulesRes, profileRes, otherTxRes, insPayRes, stockDivRes, extDedRes] = await Promise.all([
         supabase
           .from('tax_rules_config')
           .select('*')
@@ -72,6 +91,11 @@ export function useTaxDeduction(selectedTaxYear) {
         supabase
           .from('stock_dividends')
           .select('id, payment_date, gross_dividend_thb, wht_thb, tax_credit_thb, tax_year'),
+        supabase
+          .from('external_tax_deductions')
+          .select('id, user_id, source, tax_year, tax_category, net_amount, item_count, is_enabled, synced_at')
+          .eq('source', 'my-ledger')
+          .eq('tax_year', targetYear),
       ]);
 
       if (rulesRes.error) throw rulesRes.error;
@@ -79,6 +103,9 @@ export function useTaxDeduction(selectedTaxYear) {
       if (otherTxRes.error) throw otherTxRes.error;
       if (insPayRes.error) throw insPayRes.error;
       if (stockDivRes.error) throw stockDivRes.error;
+      if (extDedRes.error) {
+        console.warn('Failed to fetch external_tax_deductions:', extDedRes.error);
+      }
 
       // 1. Rules config map + available years list
       const rulesMap = {};
@@ -177,6 +204,15 @@ export function useTaxDeduction(selectedTaxYear) {
         dividendTaxCreditThb,
         dividendCount,
       });
+
+      const normalizedExt = (Array.isArray(extDedRes?.data) ? extDedRes.data : [])
+        .map(normalizeExternalRow)
+        .sort(
+          (a, b) =>
+            (EXTERNAL_CATEGORY_ORDER.get(a.tax_category) ?? 99) -
+            (EXTERNAL_CATEGORY_ORDER.get(b.tax_category) ?? 99)
+        );
+      setExternalDeductions(normalizedExt);
     } catch (err) {
       setError(err?.message ?? 'ไม่สามารถโหลดข้อมูลการวางแผนลดหย่อนภาษีได้');
     } finally {
@@ -275,6 +311,67 @@ export function useTaxDeduction(selectedTaxYear) {
     [selectedTaxYear, fetchAll]
   );
 
+  const syncMyLedger = useCallback(async () => {
+    if (!supabase) throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+
+    const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+    const accessToken = sessionData?.session?.access_token ?? null;
+    if (sessionErr || !accessToken) {
+      throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+    }
+
+    const targetYear = Number(selectedTaxYear) || 2026;
+    const response = await fetch('/api/tax/sync-my-ledger', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${accessToken}`,
+      },
+      body: JSON.stringify({ year: targetYear }),
+    });
+
+    const result = await response.json().catch(() => null);
+    if (!response.ok || result?.ok === false) {
+      throw new Error(
+        result?.error ??
+          result?.message ??
+          `ไม่สามารถซิงก์ข้อมูลจาก My Ledger ได้ (HTTP ${response.status})`
+      );
+    }
+
+    await fetchAll();
+    return result;
+  }, [selectedTaxYear, fetchAll]);
+
+  const toggleExternalDeduction = useCallback(async (rowId, nextEnabled) => {
+    if (!supabase) throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+    if (!rowId) return;
+
+    // Optimistic UI update so KPI cards & progress bars recalculate instantly
+    setExternalDeductions((prev) =>
+      prev.map((row) => (row.id === rowId ? { ...row, is_enabled: Boolean(nextEnabled) } : row))
+    );
+
+    const { error: updateErr } = await supabase
+      .from('external_tax_deductions')
+      .update({ is_enabled: Boolean(nextEnabled) })
+      .eq('id', rowId);
+
+    if (updateErr) {
+      // Rollback on failure
+      setExternalDeductions((prev) =>
+        prev.map((row) => (row.id === rowId ? { ...row, is_enabled: !nextEnabled } : row))
+      );
+      throw updateErr;
+    }
+  }, []);
+
+  const lastExternalSyncedAt = externalDeductions.reduce((latest, row) => {
+    if (!row?.synced_at) return latest;
+    if (!latest) return row.synced_at;
+    return new Date(row.synced_at) > new Date(latest) ? row.synced_at : latest;
+  }, null);
+
   return {
     rulesByYear,
     activeRule,
@@ -283,10 +380,14 @@ export function useTaxDeduction(selectedTaxYear) {
     userProfile,
     hasSavedProfile,
     autoData,
+    externalDeductions,
+    lastExternalSyncedAt,
     loading,
     error,
     refetch: fetchAll,
     saveUserProfile,
     saveTaxRule,
+    syncMyLedger,
+    toggleExternalDeduction,
   };
 }

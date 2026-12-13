@@ -1,3 +1,5 @@
+import { handleSyncMyLedger } from './myLedgerSync.js';
+
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
     status,
@@ -11,6 +13,14 @@ function jsonResponse(payload, status = 200) {
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+
+    // Server-side My Ledger tax deduction sync endpoint
+    if (url.pathname === '/api/tax/sync-my-ledger') {
+      if (request.method === 'POST') {
+        return handleSyncMyLedger(request, env);
+      }
+      return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405);
+    }
 
     // Deprecated legacy endpoint: all Stock Portfolio CRUD writes now go directly to Supabase + RPC
     if (url.pathname === '/api/add-transaction') {

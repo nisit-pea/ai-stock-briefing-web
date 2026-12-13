@@ -1,5 +1,43 @@
 import { toFiniteNumber } from '../lib/formatters';
 
+export const EXTERNAL_TAX_CATEGORIES = [
+  {
+    key: 'easy_e_receipt',
+    label: 'Easy E-Receipt / ช้อปดีมีคืน',
+    description: 'นำไปรวมในค่าลดหย่อนตามมาตรการรัฐ (ลดหย่อนอื่นๆ)',
+    defaultEnabled: true,
+    duplicateRisk: false,
+  },
+  {
+    key: 'donation',
+    label: 'เงินบริจาค (1 เท่า)',
+    description: 'นำไปรวมกับเงินบริจาคทั่วไป (จำกัดไม่เกิน 10% ตามกฎหมาย)',
+    defaultEnabled: true,
+    duplicateRisk: false,
+  },
+  {
+    key: 'insurance',
+    label: 'เบี้ยประกันชีวิต / สุขภาพ',
+    description: 'ปิดเป็นค่าเริ่มต้นเพื่อป้องกันการนับซ้ำกับข้อมูลในแท็บสหกรณ์ & ประกัน',
+    defaultEnabled: false,
+    duplicateRisk: true,
+  },
+  {
+    key: 'investment_fund',
+    label: 'กองทุนลดหย่อนภาษี (RMF / กองทุน)',
+    description: 'ปิดเป็นค่าเริ่มต้นเพื่อป้องกันการนับซ้ำกับข้อมูลในแท็บ RMF/LTF & PVD',
+    defaultEnabled: false,
+    duplicateRisk: true,
+  },
+  {
+    key: 'other',
+    label: 'ค่าลดหย่อนอื่นๆ',
+    description: 'นำไปรวมในหมวดค่าลดหย่อนอื่นๆ ของปีภาษีนี้',
+    defaultEnabled: true,
+    duplicateRisk: false,
+  },
+];
+
 export const DEFAULT_TAX_BRACKETS = [
   { min: 0, max: 150000, rate: 0 },
   { min: 150000, max: 300000, rate: 5 },
@@ -185,7 +223,42 @@ export function computeProgressiveTax(netTaxableIncome, rawBrackets) {
   };
 }
 
-function evaluateScenario({ rules, profile, autoData, includeDividend }) {
+function summarizeEnabledExternalDeductions(externalDeductions = []) {
+  const totals = {
+    easy_e_receipt: 0,
+    donation: 0,
+    insurance: 0,
+    investment_fund: 0,
+    other: 0,
+  };
+
+  for (const row of Array.isArray(externalDeductions) ? externalDeductions : []) {
+    if (!row || row.is_enabled !== true) continue;
+    const key = String(row.tax_category ?? '').trim().toLowerCase();
+    const amt = Math.max(0, num(row.net_amount, 0));
+    if (key in totals) {
+      totals[key] += amt;
+    } else {
+      totals.other += amt;
+    }
+  }
+
+  return {
+    externalEasyEReceiptThb: totals.easy_e_receipt,
+    externalDonationThb: totals.donation,
+    externalInsuranceThb: totals.insurance,
+    externalInvestmentFundThb: totals.investment_fund,
+    externalOtherThb: totals.other,
+    externalTotalEnabledThb:
+      totals.easy_e_receipt +
+      totals.donation +
+      totals.insurance +
+      totals.investment_fund +
+      totals.other,
+  };
+}
+
+function evaluateScenario({ rules, profile, autoData, externalTotals, includeDividend }) {
   const annualSalary = Math.max(0, num(profile.annual_salary_thb, 0));
   const otherIncome = Math.max(0, num(profile.other_income_thb, 0));
   const withholdingPaid = Math.max(0, num(profile.withholding_tax_paid_thb, 0));
@@ -197,6 +270,16 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
   const divGrossThb = Math.max(0, num(autoData?.dividendGrossThb, 0));
   const divWhtThb = Math.max(0, num(autoData?.dividendWhtThb, 0));
   const divTaxCreditThb = Math.max(0, num(autoData?.dividendTaxCreditThb, 0));
+
+  const extEasyEReceiptThb = Math.max(0, num(externalTotals?.externalEasyEReceiptThb, 0));
+  const extDonationThb = Math.max(0, num(externalTotals?.externalDonationThb, 0));
+  const extInsuranceThb = Math.max(0, num(externalTotals?.externalInsuranceThb, 0));
+  const extInvestmentFundThb = Math.max(0, num(externalTotals?.externalInvestmentFundThb, 0));
+  const extOtherThb = Math.max(0, num(externalTotals?.externalOtherThb, 0));
+  const extTotalEnabledThb = Math.max(0, num(externalTotals?.externalTotalEnabledThb, 0));
+
+  const combinedLifeInsThb = autoLifeInsThb + extInsuranceThb;
+  const combinedRmfThb = autoRmfThb + extInvestmentFundThb;
 
   const baseAssessableIncome = annualSalary + otherIncome;
   const dividendTaxableAddition = includeDividend ? divGrossThb + divTaxCreditThb : 0;
@@ -221,8 +304,8 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
   // 2. Life + Self Health Insurance (joint cap = life_insurance_max)
   const healthSelfRaw = Math.max(0, num(profile.health_insurance_self_thb, 0));
   const healthSelfEligible = Math.min(healthSelfRaw, rules.health_insurance_max);
-  const lifeAndHealthRaw = autoLifeInsThb + healthSelfRaw;
-  const lifeAndHealthAfterHealthCap = autoLifeInsThb + healthSelfEligible;
+  const lifeAndHealthRaw = combinedLifeInsThb + healthSelfRaw;
+  const lifeAndHealthAfterHealthCap = combinedLifeInsThb + healthSelfEligible;
   const lifeAndHealthEligible = Math.min(lifeAndHealthAfterHealthCap, rules.life_insurance_max);
 
   const parentHealthRaw = Math.max(0, num(profile.parent_health_insurance_thb, 0));
@@ -231,7 +314,7 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
   // 3. Retirement Group (RMF + PVD + Annuity, joint cap = retirement_group_max)
   const pvdRaw = Math.max(0, num(profile.pvd_employee_manual_thb, 0));
   const annuityRaw = Math.max(0, num(profile.annuity_insurance_thb, 0));
-  const retirementRawTotal = autoRmfThb + pvdRaw + annuityRaw;
+  const retirementRawTotal = combinedRmfThb + pvdRaw + annuityRaw;
 
   const rmfPctCap = assessableIncome * (rules.rmf_income_pct / 100);
   const pvdBase = annualSalary > 0 ? annualSalary : assessableIncome;
@@ -239,7 +322,7 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
   const annuityPctCap = assessableIncome * (rules.annuity_income_pct / 100);
   const annuityEffectiveCap = Math.min(annuityPctCap, rules.annuity_max);
 
-  const rmfEligible = assessableIncome > 0 ? Math.min(autoRmfThb, rmfPctCap) : 0;
+  const rmfEligible = assessableIncome > 0 ? Math.min(combinedRmfThb, rmfPctCap) : 0;
   const pvdEligible = pvdBase > 0 ? Math.min(pvdRaw, pvdPctCap) : 0;
   const annuityEligible = assessableIncome > 0 ? Math.min(annuityRaw, annuityEffectiveCap) : 0;
   const retirementEligibleBeforeGroupCap = rmfEligible + pvdEligible + annuityEligible;
@@ -256,14 +339,15 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
   const thaiEsgTotalRaw = autoThaiEsgThb + autoThaiEsgxThb;
   const thaiEsgTotalEligible = thaiEsgEligible + thaiEsgxEligible;
 
-  // 5. Real estate & stimulus
+  // 5. Real estate, stimulus & other deductions (includes enabled Easy E-Receipt & Other from My Ledger)
   const homeLoanRaw = Math.max(0, num(profile.home_loan_interest_thb, 0));
   const homeLoanEligible = Math.min(homeLoanRaw, rules.home_loan_interest_max);
 
   const solarRaw = Math.max(0, num(profile.solar_rooftop_thb, 0));
   const solarEligible = Math.min(solarRaw, rules.solar_rooftop_max);
 
-  const otherDeductionsEligible = Math.max(0, num(profile.other_deductions_thb, 0));
+  const otherDeductionsEligible =
+    Math.max(0, num(profile.other_deductions_thb, 0)) + extEasyEReceiptThb + extOtherThb;
 
   // Total deductions before donations
   const deductionsBeforeDonation =
@@ -292,7 +376,7 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
   const donation2xEligible = Math.min(donation2xRaw * 2, donation2xCap);
 
   const incomeAfterDonation2x = Math.max(0, incomeBeforeDonation - donation2xEligible);
-  const donation1xRaw = Math.max(0, num(profile.donation_general_thb, 0));
+  const donation1xRaw = Math.max(0, num(profile.donation_general_thb, 0)) + extDonationThb;
   const donation1xCap = incomeAfterDonation2x * 0.1;
   const donation1xEligible = Math.min(donation1xRaw, donation1xCap);
 
@@ -334,6 +418,8 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
     socialSecurityRaw,
     socialSecurityEligible,
     autoLifeInsThb,
+    externalInsuranceThb: extInsuranceThb,
+    combinedLifeInsThb,
     healthSelfRaw,
     healthSelfEligible,
     lifeAndHealthRaw,
@@ -343,6 +429,8 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
     parentHealthRaw,
     parentHealthEligible,
     autoRmfThb,
+    externalInvestmentFundThb: extInvestmentFundThb,
+    combinedRmfThb,
     pvdRaw,
     annuityRaw,
     retirementRawTotal,
@@ -353,7 +441,7 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
     pvdEligible,
     annuityEligible,
     retirementGroupEligible,
-    overRmfPct: assessableIncome > 0 && autoRmfThb > rmfPctCap + 0.01,
+    overRmfPct: assessableIncome > 0 && combinedRmfThb > rmfPctCap + 0.01,
     overPvdPct: pvdBase > 0 && pvdRaw > pvdPctCap + 0.01,
     overAnnuityCap: assessableIncome > 0 && annuityRaw > annuityEffectiveCap + 0.01,
     overRetirementGroupMax: retirementRawTotal > rules.retirement_group_max + 0.01,
@@ -369,6 +457,10 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
     homeLoanEligible,
     solarRaw,
     solarEligible,
+    externalEasyEReceiptThb: extEasyEReceiptThb,
+    externalDonationThb: extDonationThb,
+    externalOtherThb: extOtherThb,
+    externalTotalEnabledThb: extTotalEnabledThb,
     otherDeductionsEligible,
     donation2xRaw,
     donation2xCap,
@@ -397,14 +489,21 @@ function evaluateScenario({ rules, profile, autoData, includeDividend }) {
   };
 }
 
-export function calculateThaiPersonalTax({ rules, profile, autoData }) {
+export function calculateThaiPersonalTax({
+  rules,
+  profile,
+  autoData,
+  externalDeductions = [],
+}) {
   const safeRules = normalizeTaxRule(rules, profile?.tax_year ?? 2026);
   const safeProfile = normalizeUserProfile(profile, safeRules.tax_year);
+  const externalTotals = summarizeEnabledExternalDeductions(externalDeductions);
 
   const withoutDiv = evaluateScenario({
     rules: safeRules,
     profile: safeProfile,
     autoData,
+    externalTotals,
     includeDividend: false,
   });
 
@@ -412,6 +511,7 @@ export function calculateThaiPersonalTax({ rules, profile, autoData }) {
     rules: safeRules,
     profile: safeProfile,
     autoData,
+    externalTotals,
     includeDividend: true,
   });
 
@@ -424,6 +524,7 @@ export function calculateThaiPersonalTax({ rules, profile, autoData }) {
   return {
     rules: safeRules,
     profile: safeProfile,
+    externalTotals,
     active,
     withDiv,
     withoutDiv,
