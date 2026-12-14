@@ -1,0 +1,70 @@
+name: Backfill Stock Prices (2 Years for EMA 200)
+
+on:
+  # กดสั่งรันเองได้จากแท็บ Actions บน GitHub เพื่อเติมราคาปิดย้อนหลัง 2 ปี (ไม่รันทุกวัน)
+  workflow_dispatch:
+    inputs:
+      period:
+        description: 'ช่วงเวลาย้อนหลังที่ดึงจาก Yahoo Finance (2y = ~500 วันทำการ เพียงพอสำหรับ EMA 200)'
+        required: true
+        default: '2y'
+        type: choice
+        options:
+          - '2y'
+          - '3y'
+          - '5y'
+      symbols:
+        description: 'ระบุชื่อหุ้นเฉพาะตัวคั่นด้วยจุลภาค เช่น NVDA,ICN (เว้นว่าง = ดึงทั้งหมดใน watchlist_tickers)'
+        required: false
+        default: ''
+        type: string
+      dry_run:
+        description: 'ทดสอบดึงข้อมูลโดยไม่เขียนลง Supabase (false = บันทึกจริง, true = ทดสอบอย่างเดียว)'
+        required: false
+        default: 'false'
+        type: choice
+        options:
+          - 'false'
+          - 'true'
+
+concurrency:
+  group: backfill-stock-prices-2y
+  cancel-in-progress: false
+
+jobs:
+  backfill-stock-prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: 1. Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: 2. Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: 3. Install Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 4. Backfill 2-Year Stock Prices into Supabase
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+          BACKFILL_PERIOD: ${{ inputs.period || '2y' }}
+          BACKFILL_SYMBOLS: ${{ inputs.symbols || '' }}
+          BACKFILL_DRY_RUN: ${{ inputs.dry_run || 'false' }}
+        run: |
+          CMD=(python scripts/backfill_stock_prices_2y.py --period "${BACKFILL_PERIOD}")
+          if [ -n "${BACKFILL_SYMBOLS}" ]; then
+            CMD+=(--symbols "${BACKFILL_SYMBOLS}")
+          fi
+          if [ "${BACKFILL_DRY_RUN}" = "true" ]; then
+            CMD+=(--dry-run)
+          fi
+          echo "Running: ${CMD[*]}"
+          "${CMD[@]}"
