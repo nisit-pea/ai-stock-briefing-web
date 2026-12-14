@@ -31,12 +31,12 @@ const RETIREMENT_FUND_CLASSES = ['RMF', 'LTF'];
 function getFundClassBadge(assetClass) {
   const cls = String(assetClass ?? '').trim().toUpperCase();
   if (cls === 'RMF') {
-    return 'border-teal-200 bg-teal-50 text-teal-700 dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-300';
+    return 'border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] text-[var(--brand-primary)]';
   }
   if (cls === 'LTF') {
-    return 'border-sky-200 bg-sky-50 text-sky-700 dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300';
+    return 'border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]';
   }
-  return 'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300';
+  return 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]';
 }
 
 function getFundTxTypeBadge(txType) {
@@ -45,27 +45,27 @@ function getFundTxTypeBadge(txType) {
     return {
       label: 'BUY',
       className:
-        'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400',
+        'border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]',
     };
   }
   if (type === 'SELL') {
     return {
       label: 'SELL',
       className:
-        'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-400',
+        'border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)] text-[var(--color-critical)]',
     };
   }
   if (type === 'SWITCH_IN') {
     return {
       label: 'SWITCH_IN',
       className:
-        'border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1] dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300',
+        'border-[color-mix(in_srgb,var(--brand-primary)_35%,transparent)] bg-[var(--brand-tint)] text-[var(--brand-primary)]',
     };
   }
   return {
     label: type || 'SWITCH_OUT',
     className:
-      'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-400',
+      'border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] text-[var(--color-attention)] dark:text-[var(--color-warning)]',
   };
 }
 
@@ -281,30 +281,32 @@ export function RetirementFundsView() {
 
   const fundPnlTone =
     fundSummary.totalPnlThb > 0
-      ? 'text-[#10B981] dark:text-emerald-400'
+      ? 'text-[var(--color-success)]'
       : fundSummary.totalPnlThb < 0
-        ? 'text-[#F43F5E] dark:text-rose-400'
-        : 'text-slate-900 dark:text-slate-50';
+        ? 'text-[var(--color-critical)]'
+        : 'text-[var(--text-primary)]';
 
   const fundRoiTone =
     fundSummary.totalRoiPct > 0
-      ? 'text-[#10B981] dark:text-emerald-400'
+      ? 'text-[var(--color-success)]'
       : fundSummary.totalRoiPct < 0
-        ? 'text-[#F43F5E] dark:text-rose-400'
-        : 'text-slate-900 dark:text-slate-50';
+        ? 'text-[var(--color-critical)]'
+        : 'text-[var(--text-primary)]';
 
   return (
     <div className="space-y-6">
       {/* Page Header + Action Buttons */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <Landmark className="h-5 w-5 text-indigo-500 dark:text-indigo-400" />
-            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
+              <Landmark className="h-4.5 w-4.5" />
+            </span>
+            <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] md:text-[28px]">
               RMF / LTF &amp; PVD
             </h2>
           </div>
-          <p className="mt-0.5 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-xs text-[var(--text-muted)] md:text-sm">
             พอร์ตกองทุนลดหย่อนภาษี RMF / LTF, สรุปยอดลดหย่อนรายปี และกองทุนสำรองเลี้ยงชีพ (PVD)
           </p>
         </div>
@@ -328,10 +330,10 @@ export function RetirementFundsView() {
             type="button"
             onClick={handleRefreshAll}
             disabled={isRefreshing}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700"
+            className="btn-pill-outline text-xs md:text-sm"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${
+              className={`h-3.5 w-3.5 text-[var(--brand-primary)] ${
                 isRefreshing ? 'animate-spin' : ''
               }`}
             />
@@ -344,7 +346,7 @@ export function RetirementFundsView() {
               setEditingFundTx(null);
               setShowFundModal(true);
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
+            className="btn-pill-ink text-xs md:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>บันทึกรายการกองทุน</span>
@@ -356,7 +358,7 @@ export function RetirementFundsView() {
               setEditingPvdLog(null);
               setShowPvdModal(true);
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-3.5 py-2 text-xs md:text-sm font-semibold text-indigo-700 shadow-xs transition-colors hover:border-indigo-500 hover:bg-indigo-600 hover:text-white dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-300 dark:hover:bg-indigo-500 dark:hover:text-white"
+            className="btn-pill-cobalt text-xs md:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>อัปเดตยอด PVD</span>
@@ -368,17 +370,17 @@ export function RetirementFundsView() {
       {toastMsg && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs md:text-sm text-[#047857] dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_10%,transparent)] px-4 py-3 text-xs text-[var(--color-success)] md:text-sm"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{toastMsg}</span>
+            <span className="font-medium">{toastMsg}</span>
           </div>
           <button
             type="button"
             onClick={() => setToastMsg(null)}
             aria-label="ปิดการแจ้งเตือน"
-            className="cursor-pointer rounded p-0.5 hover:bg-emerald-500/15"
+            className="cursor-pointer rounded-full p-1 transition-colors hover:bg-[color-mix(in_srgb,var(--color-success)_16%,transparent)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -389,16 +391,16 @@ export function RetirementFundsView() {
       {(fundsError || pvdError || actionError) && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-4 py-3 text-xs text-[var(--color-critical)] md:text-sm"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{actionError || fundsError || pvdError}</span>
+            <span className="font-medium">{actionError || fundsError || pvdError}</span>
           </div>
           <button
             type="button"
             onClick={handleRefreshAll}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-rose-500/50 dark:bg-slate-800 dark:text-rose-300"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] bg-[var(--bg-card)] px-3.5 py-1 text-xs font-semibold text-[var(--color-critical)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>ลองใหม่</span>
@@ -409,26 +411,26 @@ export function RetirementFundsView() {
       {/* Annual Tax Deduction Card (RMF + Life Insurance) */}
       <section
         aria-label="สรุปลดหย่อนภาษีรายปี"
-        className="card-executive border-l-4 border-l-teal-500 p-5 dark:border-l-teal-400"
+        className="card-executive p-5 md:p-6"
       >
         <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex items-start gap-3">
-            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-600 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-400">
+            <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               <ReceiptText className="h-5 w-5" />
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+                <h3 className="font-display text-base font-bold text-[var(--text-primary)] md:text-lg">
                   สรุปยอดลดหย่อนภาษีรายปี (RMF + ประกันชีวิต)
                 </h3>
-                <span className="rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-xs font-semibold text-teal-700 tabular-nums dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-300">
+                <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_30%,transparent)] bg-[var(--brand-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-primary)] tabular-nums">
                   RMF {rmfTaxSummary.purchaseCount} ครั้ง
                 </span>
-                <span className="rounded-full border border-pink-200 bg-pink-50 px-2.5 py-0.5 text-xs font-semibold text-pink-700 tabular-nums dark:border-pink-500/35 dark:bg-pink-500/15 dark:text-pink-300">
+                <span className="rounded-full border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-success)] tabular-nums">
                   ประกันชีวิต {insuranceTaxSummary.paymentCount} งวด
                 </span>
               </div>
-              <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1 text-xs text-[var(--text-muted)]">
                 รวมยอดซื้อ RMF (เฉพาะ BUY ที่ลดหย่อนได้) และยอดเบี้ยประกันชีวิตที่ระบุลดหย่อนภาษีในปีนั้น
               </p>
             </div>
@@ -442,7 +444,7 @@ export function RetirementFundsView() {
               id="rmf-tax-year-select"
               value={selectedTaxYear}
               onChange={(e) => setSelectedTaxYear(Number(e.target.value))}
-              className="input-executive cursor-pointer px-3 py-1.5 text-xs md:text-sm font-semibold tabular-nums dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+              className="input-executive cursor-pointer rounded-full px-4 py-1.5 text-xs font-semibold tabular-nums md:text-sm"
             >
               {availableTaxYears.map((yr) => (
                 <option key={yr} value={yr}>
@@ -454,38 +456,38 @@ export function RetirementFundsView() {
         </div>
 
         {/* Breakdown: RMF + Life Insurance = Total Deduction */}
-        <div className="mt-4 grid grid-cols-1 items-center gap-3 border-t border-slate-100 pt-4 dark:border-slate-800 md:grid-cols-[1fr_auto_1fr_auto_1.2fr]">
-          <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-700/80 dark:bg-slate-800/70">
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+        <div className="mt-5 grid grid-cols-1 items-center gap-3 border-t border-[var(--border-hairline)] pt-5 md:grid-cols-[1fr_auto_1fr_auto_1.2fr]">
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5">
+            <p className="text-xs font-semibold text-[var(--text-muted)]">
               ยอดซื้อ RMF (ปี {selectedTaxYear})
             </p>
-            <p className="mt-1 font-display text-lg md:text-xl font-bold text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-1 font-display text-lg font-bold text-[var(--text-primary)] tabular-nums md:text-xl">
               {formatThbAmount(rmfTaxSummary.totalAmountThb)}
             </p>
           </div>
 
-          <div className="hidden text-center font-display text-xl font-bold text-slate-400 md:block">
+          <div className="hidden text-center font-display text-xl font-bold text-[var(--text-muted)] md:block">
             +
           </div>
 
-          <div className="rounded-lg border border-slate-200/80 bg-slate-50 px-4 py-3 dark:border-slate-700/80 dark:bg-slate-800/70">
-            <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5">
+            <p className="text-xs font-semibold text-[var(--text-muted)]">
               ยอดเบี้ยประกันชีวิต (ปี {selectedTaxYear})
             </p>
-            <p className="mt-1 font-display text-lg md:text-xl font-bold text-pink-600 tabular-nums dark:text-pink-400">
+            <p className="mt-1 font-display text-lg font-bold text-[var(--text-primary)] tabular-nums md:text-xl">
               {formatThbAmount(insuranceTaxSummary.totalAmountThb)}
             </p>
           </div>
 
-          <div className="hidden text-center font-display text-xl font-bold text-slate-400 md:block">
+          <div className="hidden text-center font-display text-xl font-bold text-[var(--text-muted)] md:block">
             =
           </div>
 
-          <div className="rounded-lg border border-teal-200 bg-teal-50/80 px-4 py-3 text-left md:text-right dark:border-teal-500/35 dark:bg-teal-500/10">
-            <p className="text-xs font-semibold text-teal-700 dark:text-teal-300">
+          <div className="rounded-2xl border border-[color-mix(in_srgb,var(--brand-primary)_30%,transparent)] bg-[var(--brand-tint)] px-4 py-3.5 text-left md:text-right">
+            <p className="text-xs font-semibold text-[var(--brand-primary)]">
               ยอดลดหย่อนภาษีรวมปี {selectedTaxYear}
             </p>
-            <p className="mt-1 font-display text-2xl md:text-3xl font-bold tracking-tight text-teal-700 tabular-nums dark:text-teal-400">
+            <p className="mt-1 font-display text-2xl font-bold tracking-tight text-[var(--brand-primary)] tabular-nums md:text-3xl">
               {formatThbAmount(totalTaxDeductionThb)}
             </p>
           </div>
@@ -494,7 +496,7 @@ export function RetirementFundsView() {
 
       {/* ==================== SECTION 1: RMF / LTF PORTFOLIO ==================== */}
       <div className="space-y-4">
-        <h3 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+        <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
           ส่วนที่ 1 — พอร์ตกองทุน RMF / LTF
         </h3>
 
@@ -502,48 +504,48 @@ export function RetirementFundsView() {
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 มูลค่าปัจจุบันรวม (THB)
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
                 <Wallet className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               {formatThbAmount(fundSummary.totalValueThb)}
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
               ถือครองอยู่ {activeFundHoldings.length} กองทุน
             </p>
           </div>
 
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 เงินต้นรวม (THB)
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]">
                 <Coins className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               {formatThbAmount(fundSummary.totalCostThb)}
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               ต้นทุนสุทธิ RMF + LTF
             </p>
           </div>
 
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 กำไร/ขาดทุนสุทธิ (THB)
               </span>
               <span
-                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                   fundSummary.totalPnlThb >= 0
-                    ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400'
-                    : 'border-[#FECDD3] bg-[#FFF1F2] text-[#F43F5E] dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-400'
+                    ? 'bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]'
+                    : 'bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)] text-[var(--color-critical)]'
                 }`}
               >
                 {fundSummary.totalPnlThb >= 0 ? (
@@ -554,30 +556,30 @@ export function RetirementFundsView() {
               </span>
             </div>
             <p
-              className={`mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight tabular-nums ${fundPnlTone}`}
+              className={`mt-3 font-display text-2xl font-bold tracking-tight tabular-nums md:text-3xl ${fundPnlTone}`}
             >
               {formatSignedThbAmount(fundSummary.totalPnlThb)}
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               คำนวณจาก NAV ล่าสุดในระบบ
             </p>
           </div>
 
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 ROI รวม (%)
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-sky-400">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
                 <Percent className="h-4 w-4" />
               </span>
             </div>
             <p
-              className={`mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight tabular-nums ${fundRoiTone}`}
+              className={`mt-3 font-display text-2xl font-bold tracking-tight tabular-nums md:text-3xl ${fundRoiTone}`}
             >
               {formatPercent(fundSummary.totalRoiPct)}
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               ผลตอบแทนสะสม RMF / LTF
             </p>
           </div>
@@ -585,22 +587,22 @@ export function RetirementFundsView() {
 
         {/* Fund Holdings Table */}
         <section className="card-executive overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h4 className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
+            <h4 className="font-display text-base font-bold text-[var(--text-primary)]">
               พอร์ตกองทุนถือครองปัจจุบัน
             </h4>
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
               {activeFundHoldings.length} กองทุน
             </span>
           </div>
 
           {loadingFunds && activeFundHoldings.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
-              <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
               <span>กำลังโหลดพอร์ตกองทุน...</span>
             </div>
           ) : activeFundHoldings.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
               ยังไม่มีกองทุน RMF / LTF ที่ถือครองอยู่ กดปุ่ม &quot;+ บันทึกรายการกองทุน&quot;
               เพื่อเริ่มต้นบันทึก
             </div>
@@ -608,7 +610,7 @@ export function RetirementFundsView() {
             <div className="overflow-x-auto">
               <table className="w-full min-w-[880px] border-collapse text-left text-xs md:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                     <th className="px-5 py-3">กองทุน</th>
                     <th className="px-4 py-3 text-right">จำนวนหน่วย</th>
                     <th className="px-4 py-3 text-right">ต้นทุนเฉลี่ย</th>
@@ -618,63 +620,63 @@ export function RetirementFundsView() {
                     <th className="px-5 py-3 text-right">กำไร/ขาดทุน</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--border-hairline)]">
                   {activeFundHoldings.map((item) => {
                     const meta = fundAssetMap.get(item.symbol);
                     const amcLabel =
                       meta?.amc_name ?? meta?.amc ?? meta?.fund_house ?? item.market_source ?? null;
                     const rowPnlTone =
                       item.unrealizedPnlThb > 0
-                        ? 'text-[#10B981] dark:text-emerald-400'
+                        ? 'text-[var(--color-success)]'
                         : item.unrealizedPnlThb < 0
-                          ? 'text-[#F43F5E] dark:text-rose-400'
-                          : 'text-slate-600 dark:text-slate-300';
+                          ? 'text-[var(--color-critical)]'
+                          : 'text-[var(--text-muted)]';
 
                     return (
                       <tr
                         key={item.symbol}
-                        className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                       >
                         <td className="px-5 py-3.5">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+                            <span className="font-display font-bold text-[var(--text-primary)]">
                               {item.symbol}
                             </span>
                             <span
-                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${getFundClassBadge(
+                              className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${getFundClassBadge(
                                 item.asset_class
                               )}`}
                             >
                               {item.asset_class}
                             </span>
                           </div>
-                          <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                          <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                             {item.asset_name}
                             {amcLabel ? ` • ${amcLabel}` : ''}
                           </p>
                         </td>
-                        <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <td className="px-4 py-3.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatNumber(item.netQuantity, 4)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                           ฿{formatNumber(item.avgCostThb, 4)}
                         </td>
                         <td className="px-4 py-3.5 text-right tabular-nums">
-                          <div className="font-semibold text-slate-900 dark:text-slate-50">
+                          <div className="font-semibold text-[var(--text-primary)]">
                             {item.latestPriceThb !== null
                               ? `฿${formatNumber(item.latestPriceThb, 4)}`
                               : '—'}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="text-[11px] text-[var(--text-muted)]">
                             {item.latestPriceDate
                               ? formatDateTH(item.latestPriceDate)
                               : 'ยังไม่มี NAV'}
                           </div>
                         </td>
-                        <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                           {formatThbAmount(item.netCostThb)}
                         </td>
-                        <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <td className="px-4 py-3.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatThbAmount(item.marketValueThb)}
                         </td>
                         <td className={`px-5 py-3.5 text-right tabular-nums ${rowPnlTone}`}>
@@ -696,24 +698,24 @@ export function RetirementFundsView() {
 
         {/* Fund Transaction History Table */}
         <section className="card-executive overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h4 className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
+            <h4 className="font-display text-base font-bold text-[var(--text-primary)]">
               ประวัติรายการซื้อ-ขาย-สับเปลี่ยนกองทุน
             </h4>
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
               {fundTransactions.length} รายการ
             </span>
           </div>
 
           {fundTransactions.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
               ยังไม่มีประวัติรายการกองทุน RMF / LTF
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[960px] border-collapse text-left text-xs md:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                     <th className="px-5 py-3">วันที่</th>
                     <th className="px-4 py-3">ประเภท</th>
                     <th className="px-4 py-3">กองทุน</th>
@@ -725,16 +727,16 @@ export function RetirementFundsView() {
                     <th className="px-5 py-3 text-right">จัดการ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--border-hairline)]">
                   {fundTransactions.map((tx) => {
                     const badge = getFundTxTypeBadge(tx.tx_type);
                     const txYr = resolveTxYear(tx);
                     return (
                       <tr
                         key={tx.id ?? `${tx.tx_date}-${tx.symbol}-${tx.quantity}`}
-                        className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                       >
-                        <td className="whitespace-nowrap px-5 py-3 text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="whitespace-nowrap px-5 py-3 text-[var(--text-secondary)] tabular-nums">
                           {formatDateTH(tx.tx_date)}
                         </td>
                         <td className="px-4 py-3">
@@ -745,32 +747,32 @@ export function RetirementFundsView() {
                           </span>
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-display font-bold text-slate-900 dark:text-slate-50">
+                          <div className="font-display font-bold text-[var(--text-primary)]">
                             {tx.symbol}
                           </div>
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="text-[11px] text-[var(--text-muted)]">
                             {fundAssetMap.get(tx.symbol)?.asset_name ?? tx.asset_class}
                           </div>
                         </td>
-                        <td className="px-4 py-3 text-right font-medium text-slate-900 tabular-nums dark:text-slate-100">
+                        <td className="px-4 py-3 text-right font-medium text-[var(--text-primary)] tabular-nums">
                           {formatNumber(tx.quantity, 4)}
                         </td>
-                        <td className="px-4 py-3 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="px-4 py-3 text-right text-[var(--text-secondary)] tabular-nums">
                           ฿{formatNumber(tx.price_per_unit, 4)}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatThbAmount(tx.total_amount_thb)}
                         </td>
                         <td className="px-4 py-3">
                           {tx.is_tax_deductible === true ? (
-                            <span className="inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 tabular-nums dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-300">
+                            <span className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--brand-primary)] tabular-nums">
                               ลดหย่อน {txYr ?? ''}
                             </span>
                           ) : (
-                            <span className="text-slate-400 dark:text-slate-500">—</span>
+                            <span className="text-[var(--text-muted)]">—</span>
                           )}
                         </td>
-                        <td className="max-w-[180px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                        <td className="max-w-[180px] truncate px-4 py-3 text-xs text-[var(--text-muted)]">
                           {tx.note || '—'}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">
@@ -782,7 +784,7 @@ export function RetirementFundsView() {
                                 setShowFundModal(true);
                               }}
                               aria-label={`แก้ไขรายการกองทุน ${tx.symbol}`}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                               <span>แก้ไข</span>
@@ -790,7 +792,7 @@ export function RetirementFundsView() {
                             <button
                               type="button"
                               onClick={() => setConfirmDelete({ kind: 'fund', item: tx })}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] hover:text-[var(--color-critical)]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>ลบ</span>
@@ -808,13 +810,13 @@ export function RetirementFundsView() {
       </div>
 
       {/* ==================== SECTION 2: PROVIDENT FUND (PVD) ==================== */}
-      <div className="space-y-4 border-t border-slate-200 pt-6 dark:border-slate-800">
+      <div className="space-y-4 border-t border-[var(--border-hairline)] pt-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+          <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
             ส่วนที่ 2 — กองทุนสำรองเลี้ยงชีพ (PVD)
           </h3>
           {pvdLatestMetrics && (
-            <span className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-medium text-[var(--text-muted)] tabular-nums">
               แผนปัจจุบัน: {pvdLatestMetrics.investmentPlan} • อัปเดตล่าสุด{' '}
               {formatDateTH(pvdLatestMetrics.recordDate)}
             </span>
@@ -825,55 +827,55 @@ export function RetirementFundsView() {
         {pvdLatestMetrics ? (
           <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
             <div className="card-executive flex flex-col justify-between p-5">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 มูลค่ารวมปัจจุบัน (PVD)
               </span>
-              <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+              <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
                 {formatThbAmount(pvdLatestMetrics.totalValue)}
               </p>
-              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+              <p className="mt-1.5 text-xs text-[var(--text-muted)]">
                 แผน: {pvdLatestMetrics.investmentPlan} ({formatDateTH(pvdLatestMetrics.recordDate)})
               </p>
             </div>
 
             <div className="card-executive flex flex-col justify-between p-5">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 เงินต้นรวม (สะสม + สมทบ)
               </span>
-              <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+              <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
                 {formatThbAmount(pvdLatestMetrics.totalPrincipal)}
               </p>
-              <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+              <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
                 พนักงาน {formatThbAmount(latestPvdLog.employee_contrib)} • นายจ้าง{' '}
                 {formatThbAmount(latestPvdLog.employer_contrib)}
               </p>
             </div>
 
             <div className="card-executive flex flex-col justify-between p-5">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 ผลประโยชน์สะสมรวม
               </span>
               <p
-                className={`mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight tabular-nums ${
+                className={`mt-3 font-display text-2xl font-bold tracking-tight tabular-nums md:text-3xl ${
                   pvdLatestMetrics.totalBenefit >= 0
-                    ? 'text-[#10B981] dark:text-emerald-400'
-                    : 'text-[#F43F5E] dark:text-rose-400'
+                    ? 'text-[var(--color-success)]'
+                    : 'text-[var(--color-critical)]'
                 }`}
               >
                 {formatSignedThbAmount(pvdLatestMetrics.totalBenefit)}
               </p>
-              <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+              <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
                 ผลตอบแทนสะสม {formatPercent(pvdLatestMetrics.roiPct)}
               </p>
             </div>
           </section>
         ) : (
-          <div className="card-executive flex flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <div className="card-executive flex flex-wrap items-center justify-between gap-3 px-5 py-6 text-xs text-[var(--text-muted)] md:text-sm">
             <span>ยังไม่มีประวัติการบันทึกยอด PVD ในระบบ</span>
             <button
               type="button"
               onClick={() => setShowPvdModal(true)}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs font-semibold text-white hover:bg-[#0369A1] dark:bg-sky-500 dark:hover:bg-sky-400"
+              className="btn-pill-cobalt text-xs"
             >
               <Plus className="h-3.5 w-3.5" />
               <span>อัปเดตยอด PVD ครั้งแรก</span>
@@ -883,29 +885,29 @@ export function RetirementFundsView() {
 
         {/* PVD History Table */}
         <section className="card-executive overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h4 className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
+            <h4 className="font-display text-base font-bold text-[var(--text-primary)]">
               ประวัติการอัปเดต PVD รายเดือน
             </h4>
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
               {pvdLogs.length} รายการ
             </span>
           </div>
 
           {loadingPvd && pvdLogs.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
-              <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
               <span>กำลังโหลดประวัติ PVD...</span>
             </div>
           ) : pvdLogs.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
               ยังไม่มีรายการในตาราง pvd_logs
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[920px] border-collapse text-left text-xs md:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                     <th className="px-5 py-3">วันที่</th>
                     <th className="px-4 py-3">แผนการลงทุน</th>
                     <th className="px-4 py-3 text-right">เงินสะสมพนักงาน</th>
@@ -916,41 +918,41 @@ export function RetirementFundsView() {
                     <th className="px-5 py-3 text-right">จัดการ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--border-hairline)]">
                   {pvdLogs.map((log) => {
                     const totalBenefit = log.employee_benefit + log.employer_benefit;
                     return (
                       <tr
                         key={log.id ?? log.record_date}
-                        className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                       >
-                        <td className="whitespace-nowrap px-5 py-3 font-medium text-slate-800 tabular-nums dark:text-slate-200">
+                        <td className="whitespace-nowrap px-5 py-3 font-medium text-[var(--text-primary)] tabular-nums">
                           {formatDateTH(log.record_date)}
                         </td>
-                        <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                        <td className="px-4 py-3 text-[var(--text-secondary)]">
                           {log.investment_plan || '—'}
                         </td>
-                        <td className="px-4 py-3 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="px-4 py-3 text-right text-[var(--text-secondary)] tabular-nums">
                           {formatThbAmount(log.employee_contrib)}
                         </td>
-                        <td className="px-4 py-3 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="px-4 py-3 text-right text-[var(--text-secondary)] tabular-nums">
                           {formatThbAmount(log.employer_contrib)}
                         </td>
                         <td
                           className={`px-4 py-3 text-right font-semibold tabular-nums ${
                             totalBenefit > 0
-                              ? 'text-[#10B981] dark:text-emerald-400'
+                              ? 'text-[var(--color-success)]'
                               : totalBenefit < 0
-                                ? 'text-[#F43F5E] dark:text-rose-400'
-                                : 'text-slate-600 dark:text-slate-300'
+                                ? 'text-[var(--color-critical)]'
+                                : 'text-[var(--text-muted)]'
                           }`}
                         >
                           {formatSignedThbAmount(totalBenefit)}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatThbAmount(log.total_value)}
                         </td>
-                        <td className="max-w-[180px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                        <td className="max-w-[180px] truncate px-4 py-3 text-xs text-[var(--text-muted)]">
                           {log.note || '—'}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">
@@ -962,7 +964,7 @@ export function RetirementFundsView() {
                                 setShowPvdModal(true);
                               }}
                               aria-label={`แก้ไขประวัติ PVD วันที่ ${log.record_date}`}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                               <span>แก้ไข</span>
@@ -970,7 +972,7 @@ export function RetirementFundsView() {
                             <button
                               type="button"
                               onClick={() => setConfirmDelete({ kind: 'pvd', item: log })}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] hover:text-[var(--color-critical)]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>ลบ</span>
@@ -1020,29 +1022,29 @@ export function RetirementFundsView() {
           onClick={() => {
             if (!deleting) setConfirmDelete(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+            className="modal-container-global w-full max-w-md p-6"
           >
             <h3
               id="confirm-delete-retirement-title"
-              className="font-display text-base font-bold text-slate-900 dark:text-slate-50"
+              className="font-display text-base font-bold text-[var(--text-primary)]"
             >
               {confirmDelete.kind === 'fund'
                 ? 'ยืนยันการลบรายการกองทุน'
                 : 'ยืนยันการลบประวัติ PVD'}
             </h3>
-            <p className="mt-2 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-xs text-[var(--text-secondary)] md:text-sm">
               {confirmDelete.kind === 'fund' ? (
                 <>
                   คุณต้องการลบรายการ{' '}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-[var(--text-primary)]">
                     {confirmDelete.item.tx_type} {confirmDelete.item.symbol}
                   </span>{' '}
                   ยอดรวม{' '}
-                  <span className="font-semibold tabular-nums">
+                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                     {formatThbAmount(confirmDelete.item.total_amount_thb)}
                   </span>{' '}
                   วันที่ {formatDateTH(confirmDelete.item.tx_date)} ใช่หรือไม่?
@@ -1050,23 +1052,23 @@ export function RetirementFundsView() {
               ) : (
                 <>
                   คุณต้องการลบประวัติ PVD วันที่{' '}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-[var(--text-primary)]">
                     {formatDateTH(confirmDelete.item.record_date)}
                   </span>{' '}
                   มูลค่ารวม{' '}
-                  <span className="font-semibold tabular-nums">
+                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                     {formatThbAmount(confirmDelete.item.total_value)}
                   </span>{' '}
                   ใช่หรือไม่?
                 </>
               )}
             </p>
-            <div className="mt-5 flex items-center justify-end gap-2">
+            <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDelete(null)}
-                className="cursor-pointer rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="btn-pill-outline text-xs md:text-sm"
               >
                 ยกเลิก
               </button>
@@ -1074,7 +1076,7 @@ export function RetirementFundsView() {
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmDelete}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#F43F5E] px-3.5 py-2 text-xs md:text-sm font-semibold text-white hover:bg-[#E11D48] disabled:opacity-60 dark:bg-rose-500 dark:hover:bg-rose-400"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-critical)] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 md:text-sm"
               >
                 {deleting ? (
                   <>

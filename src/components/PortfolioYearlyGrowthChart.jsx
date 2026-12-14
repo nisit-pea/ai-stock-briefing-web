@@ -62,46 +62,46 @@ function YearlyGrowthTooltip({ active, payload }) {
 
   const pnlColor =
     pnl === null
-      ? 'text-slate-400 dark:text-slate-500'
+      ? 'text-[var(--text-muted)]'
       : pnl > 0
-        ? 'text-[#10B981] dark:text-emerald-400'
+        ? 'text-[var(--color-success)]'
         : pnl < 0
-          ? 'text-[#F43F5E] dark:text-rose-400'
-          : 'text-slate-900 dark:text-slate-50';
+          ? 'text-[var(--color-critical)]'
+          : 'text-[var(--text-primary)]';
 
   const realizedPnlColor =
     realizedPnl === null || realizedPnl === 0
-      ? 'text-slate-400 dark:text-slate-500'
+      ? 'text-[var(--text-muted)]'
       : realizedPnl > 0
-        ? 'text-[#10B981] dark:text-emerald-400'
-        : 'text-[#F43F5E] dark:text-rose-400';
+        ? 'text-[var(--color-success)]'
+        : 'text-[var(--color-critical)]';
 
   const roiColor =
     roi === null
-      ? 'text-slate-400 dark:text-slate-500'
+      ? 'text-[var(--text-muted)]'
       : roi > 0
-        ? 'text-[#10B981] dark:text-emerald-400'
+        ? 'text-[var(--color-success)]'
         : roi < 0
-          ? 'text-[#F43F5E] dark:text-rose-400'
-          : 'text-slate-700 dark:text-slate-300';
+          ? 'text-[var(--color-critical)]'
+          : 'text-[var(--text-secondary)]';
 
   const yoyColor =
     yoy === null
-      ? 'text-slate-400 dark:text-slate-500'
+      ? 'text-[var(--text-muted)]'
       : yoy > 0
-        ? 'text-[#10B981] dark:text-emerald-400'
+        ? 'text-[var(--color-success)]'
         : yoy < 0
-          ? 'text-[#F43F5E] dark:text-rose-400'
-          : 'text-slate-700 dark:text-slate-300';
+          ? 'text-[var(--color-critical)]'
+          : 'text-[var(--text-secondary)]';
 
   return (
-    <div className="min-w-[240px] max-w-[300px] rounded-lg border border-slate-200 bg-white p-3.5 text-xs md:text-sm text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div className="min-w-[240px] max-w-[300px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
       {/* Year & Latest Snapshot Date */}
-      <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 pb-2 dark:border-slate-700">
-        <span className="font-display text-sm md:text-base font-bold text-slate-900 tabular-nums dark:text-slate-50">
+      <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] pb-2">
+        <span className="font-display text-sm font-bold text-[var(--text-primary)] tabular-nums md:text-base">
           ปี {item.snapshot_year}
         </span>
-        <span className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+        <span className="text-xs text-[var(--text-muted)] tabular-nums">
           {item.snapshot_date ? formatDateTH(item.snapshot_date) : '-'}
         </span>
       </div>
@@ -109,53 +109,53 @@ function YearlyGrowthTooltip({ active, payload }) {
       {/* Portfolio Breakdown */}
       <div className="mt-2.5 space-y-1.5 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="font-medium text-slate-700 dark:text-slate-300">มูลค่าพอร์ตรวม</span>
-          <span className="font-bold text-[#0284C7] dark:text-sky-400">
+          <span className="font-medium text-[var(--text-secondary)]">มูลค่าพอร์ตรวม</span>
+          <span className="font-bold text-[var(--brand-primary)]">
             {formatThb(item.total_port_thb)}
           </span>
         </div>
 
-        <div className="space-y-1 border-l-2 border-slate-200 pl-2.5 text-xs dark:border-slate-700">
+        <div className="space-y-1 border-l-2 border-[var(--border-hairline)] pl-2.5 text-xs">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-slate-500 dark:text-slate-400">มูลค่าหุ้น</span>
-            <span className="font-medium text-slate-800 dark:text-slate-200">
+            <span className="text-[var(--text-muted)]">มูลค่าหุ้น</span>
+            <span className="font-medium text-[var(--text-secondary)]">
               {formatThb(item.total_value_thb)}
             </span>
           </div>
           <div className="flex items-center justify-between gap-4">
-            <span className="text-slate-500 dark:text-slate-400">เงินสด</span>
-            <span className="font-medium text-slate-800 dark:text-slate-200">
+            <span className="text-[var(--text-muted)]">เงินสด</span>
+            <span className="font-medium text-[var(--text-secondary)]">
               {formatThb(item.total_cash_thb)}
             </span>
           </div>
         </div>
 
         <div className="flex items-center justify-between gap-4 pt-1">
-          <span className="text-slate-600 dark:text-slate-400">ต้นทุนรวม</span>
-          <span className="font-semibold text-slate-900 dark:text-slate-50">
+          <span className="text-[var(--text-muted)]">ต้นทุนรวม</span>
+          <span className="font-semibold text-[var(--text-primary)]">
             {formatThb(item.total_cost_thb)}
           </span>
         </div>
 
-        <div className="border-t border-slate-200/80 pt-2 dark:border-slate-700/80">
+        <div className="border-t border-[var(--border-hairline)] pt-2">
           <div className="flex items-center justify-between gap-4">
-            <span className="text-slate-600 dark:text-slate-400">กำไร/ขาดทุน</span>
+            <span className="text-[var(--text-muted)]">กำไร/ขาดทุน</span>
             <span className={`font-bold ${pnlColor}`}>{formatSignedThb(pnl)}</span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-4">
-            <span className="text-slate-600 dark:text-slate-400">กำไร/ขาดทุนขาย (Realized)</span>
+            <span className="text-[var(--text-muted)]">กำไร/ขาดทุนขาย (Realized)</span>
             <span className={`font-semibold ${realizedPnlColor}`}>
               {realizedPnl !== null ? formatSignedThb(realizedPnl) : '-'}
             </span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-4">
-            <span className="text-slate-600 dark:text-slate-400">ROI %</span>
+            <span className="text-[var(--text-muted)]">ROI %</span>
             <span className={`font-semibold ${roiColor}`}>
               {roi !== null ? formatPercent(roi) : '-'}
             </span>
           </div>
           <div className="mt-1 flex items-center justify-between gap-4">
-            <span className="text-slate-600 dark:text-slate-400">เติบโตเทียบปีก่อน (YoY)</span>
+            <span className="text-[var(--text-muted)]">เติบโตเทียบปีก่อน (YoY)</span>
             <span className={`font-semibold ${yoyColor}`}>
               {yoy !== null ? formatPercent(yoy) : '-'}
             </span>
@@ -168,11 +168,11 @@ function YearlyGrowthTooltip({ active, payload }) {
 
 function getSignedTone(value) {
   if (value === null || value === 0) {
-    return 'text-slate-400 dark:text-slate-500';
+    return 'text-[var(--text-muted)]';
   }
   return value > 0
-    ? 'text-[#10B981] dark:text-emerald-400'
-    : 'text-[#F43F5E] dark:text-rose-400';
+    ? 'text-[var(--color-success)]'
+    : 'text-[var(--color-critical)]';
 }
 
 function YearlyPnlTooltip({ active, payload, unrealizedColor, realizedColor }) {
@@ -188,13 +188,13 @@ function YearlyPnlTooltip({ active, payload, unrealizedColor, realizedColor }) {
       : (unrealizedPnl ?? 0) + (realizedPnl ?? 0);
 
   return (
-    <div className="min-w-[240px] max-w-[300px] rounded-lg border border-slate-200 bg-white p-3.5 text-xs md:text-sm text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div className="min-w-[240px] max-w-[300px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
       {/* Year & Latest Snapshot Date */}
-      <div className="flex items-baseline justify-between gap-3 border-b border-slate-200 pb-2 dark:border-slate-700">
-        <span className="font-display text-sm md:text-base font-bold text-slate-900 tabular-nums dark:text-slate-50">
+      <div className="flex items-baseline justify-between gap-3 border-b border-[var(--border-hairline)] pb-2">
+        <span className="font-display text-sm font-bold text-[var(--text-primary)] tabular-nums md:text-base">
           ปี {item.snapshot_year}
         </span>
-        <span className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+        <span className="text-xs text-[var(--text-muted)] tabular-nums">
           {item.snapshot_date ? formatDateTH(item.snapshot_date) : '-'}
         </span>
       </div>
@@ -202,10 +202,10 @@ function YearlyPnlTooltip({ active, payload, unrealizedColor, realizedColor }) {
       {/* P&L Breakdown */}
       <div className="mt-2.5 space-y-1.5 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
             <span
               aria-hidden="true"
-              className="h-2 w-2 rounded-xs"
+              className="h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: unrealizedColor }}
             />
             Unrealized PnL
@@ -216,10 +216,10 @@ function YearlyPnlTooltip({ active, payload, unrealizedColor, realizedColor }) {
         </div>
 
         <div className="flex items-center justify-between gap-4">
-          <span className="inline-flex items-center gap-1.5 text-slate-600 dark:text-slate-400">
+          <span className="inline-flex items-center gap-1.5 text-[var(--text-secondary)]">
             <span
               aria-hidden="true"
-              className="h-2 w-2 rounded-xs"
+              className="h-2.5 w-2.5 rounded-full"
               style={{ backgroundColor: realizedColor }}
             />
             Total Realized
@@ -229,9 +229,9 @@ function YearlyPnlTooltip({ active, payload, unrealizedColor, realizedColor }) {
           </span>
         </div>
 
-        <div className="border-t border-slate-200/80 pt-2 dark:border-slate-700/80">
+        <div className="border-t border-[var(--border-hairline)] pt-2">
           <div className="flex items-center justify-between gap-4">
-            <span className="font-medium text-slate-700 dark:text-slate-200">
+            <span className="font-medium text-[var(--text-secondary)]">
               รวมกำไร/ขาดทุนสุทธิ
             </span>
             <span className={`font-bold ${getSignedTone(netPnl)}`}>
@@ -265,29 +265,29 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
       }));
   }, [data]);
 
-  const chartGridStroke = isDark ? '#1E293B' : '#E2E8F0';
-  const chartAxisStroke = isDark ? '#334155' : '#E2E8F0';
-  const chartZeroLineStroke = isDark ? '#64748B' : '#94A3B8';
-  const chartTickFill = isDark ? '#94A3B8' : '#475569';
-  const chartYearTickFill = isDark ? '#F8FAFC' : '#0F172A';
-  const chartCursorFill = isDark ? 'rgba(56, 189, 248, 0.1)' : 'rgba(2, 132, 199, 0.06)';
-  const costBarFill = isDark ? '#64748B' : '#94A3B8';
-  const portBarFill = isDark ? '#38BDF8' : '#0284C7';
-  const unrealizedBarFill = isDark ? '#38BDF8' : '#0284C7';
-  const realizedBarFill = isDark ? '#34D399' : '#10B981';
+  const chartGridStroke = 'var(--border-hairline)';
+  const chartAxisStroke = 'var(--border-hairline)';
+  const chartZeroLineStroke = 'var(--border-input)';
+  const chartTickFill = 'var(--text-muted)';
+  const chartYearTickFill = 'var(--text-secondary)';
+  const chartCursorFill = isDark ? 'rgba(46, 137, 255, 0.10)' : 'rgba(0, 100, 224, 0.06)';
+  const costBarFill = isDark ? '#8595A4' : '#5D6C7B';
+  const portBarFill = isDark ? '#2E89FF' : '#0064E0';
+  const unrealizedBarFill = isDark ? '#2E89FF' : '#0064E0';
+  const realizedBarFill = isDark ? '#3FB950' : '#31A24C';
 
   const isPnlMode = chartMode === 'pnl';
 
   return (
     <section
       aria-label="กราฟมูลค่าพอร์ตรายปี"
-      className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50 sm:p-5"
+      className="card-executive p-4 sm:p-5"
     >
-      <div className="mb-3 space-y-2.5 border-b border-slate-200 pb-3 dark:border-slate-700/80">
+      <div className="mb-3 space-y-2.5 border-b border-[var(--border-hairline)] pb-3">
         <div className="flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex items-center gap-2">
-            <TrendingUp className="h-4 w-4 text-[#0284C7] dark:text-sky-400" />
-            <h3 className="font-display text-sm md:text-base font-bold text-slate-900 dark:text-slate-50">
+            <TrendingUp className="h-4 w-4 text-[var(--brand-primary)]" />
+            <h3 className="font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
               การเติบโตมูลค่าพอร์ตรายปี (Yearly Portfolio Growth)
             </h3>
           </div>
@@ -295,17 +295,17 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
           <div
             role="tablist"
             aria-label="โหมดกราฟรายปี"
-            className="inline-flex items-center rounded-lg border border-slate-200 bg-white p-0.5 dark:border-slate-700 dark:bg-slate-900/70"
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-1"
           >
             <button
               type="button"
               role="tab"
               aria-selected={!isPnlMode}
               onClick={() => setChartMode('value')}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                 !isPnlMode
-                  ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                  ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               มูลค่าพอร์ต
@@ -315,10 +315,10 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
               role="tab"
               aria-selected={isPnlMode}
               onClick={() => setChartMode('pnl')}
-              className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+              className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                 isPnlMode
-                  ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                  ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               กำไร/ขาดทุน
@@ -326,14 +326,14 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600 dark:text-slate-300">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--text-secondary)]">
           <div className="flex flex-wrap items-center gap-3">
             {isPnlMode ? (
               <>
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-xs"
+                    className="h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: unrealizedBarFill }}
                   />
                   Unrealized PnL
@@ -341,7 +341,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-xs"
+                    className="h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: realizedBarFill }}
                   />
                   Total Realized
@@ -352,7 +352,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-xs"
+                    className="h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: costBarFill }}
                   />
                   ต้นทุนรวม
@@ -360,7 +360,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                 <span className="inline-flex items-center gap-1.5">
                   <span
                     aria-hidden="true"
-                    className="h-2.5 w-2.5 rounded-xs"
+                    className="h-2.5 w-2.5 rounded-full"
                     style={{ backgroundColor: portBarFill }}
                   />
                   มูลค่าพอร์ตรวม (หุ้น + เงินสด)
@@ -368,7 +368,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
               </>
             )}
           </div>
-          <span className="rounded bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+          <span className="rounded-full bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
             THB
           </span>
         </div>
@@ -377,20 +377,20 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
       {error ? (
         <div
           role="status"
-          className="flex h-56 flex-col items-center justify-center rounded-lg border border-dashed border-amber-300 bg-white px-4 text-center dark:border-amber-500/40 dark:bg-slate-900/50"
+          className="flex h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-[color-mix(in_srgb,var(--color-warning)_45%,transparent)] bg-[var(--bg-surface-soft)] px-4 text-center"
         >
-          <AlertCircle className="mb-2 h-6 w-6 text-amber-500 dark:text-amber-400" />
-          <p className="text-xs md:text-sm font-medium text-slate-700 dark:text-slate-200">
+          <AlertCircle className="mb-2 h-6 w-6 text-[var(--color-attention)] dark:text-[var(--color-warning)]" />
+          <p className="text-xs font-medium text-[var(--text-primary)] md:text-sm">
             ไม่สามารถโหลดข้อมูลกราฟมูลค่าพอร์ตรายปีได้ในขณะนี้
           </p>
-          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1 text-xs text-[var(--text-muted)]">
             ข้อมูลพอร์ตส่วนอื่นยังคงแสดงผลตามปกติ
           </p>
         </div>
       ) : chartData.length === 0 ? (
-        <div className="flex h-56 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white px-4 text-center dark:border-slate-700 dark:bg-slate-900/50">
-          <Inbox className="mb-2 h-6 w-6 text-slate-400 dark:text-slate-500" />
-          <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
+        <div className="flex h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 text-center">
+          <Inbox className="mb-2 h-6 w-6 text-[var(--text-muted)]" />
+          <p className="text-xs font-medium text-[var(--text-muted)] md:text-sm">
             ยังไม่มีข้อมูลสรุปมูลค่าพอร์ตรายปีในฐานข้อมูล
           </p>
         </div>
@@ -412,14 +412,23 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                 />
                 <XAxis
                   dataKey="snapshotYearLabel"
-                  tick={{ fill: chartYearTickFill, fontSize: 12, fontWeight: 600 }}
+                  tick={{
+                    fill: chartYearTickFill,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
                   axisLine={{ stroke: chartAxisStroke }}
                   tickLine={false}
                 />
                 <YAxis
                   width={66}
                   tickFormatter={formatCompactThbAxis}
-                  tick={{ fill: chartTickFill, fontSize: 12 }}
+                  tick={{
+                    fill: chartTickFill,
+                    fontSize: 12,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -441,7 +450,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                   dataKey="unrealized_pnl_thb"
                   name="Unrealized PnL"
                   fill={unrealizedBarFill}
-                  radius={[4, 4, 0, 0]}
+                  radius={[6, 6, 0, 0]}
                   maxBarSize={48}
                   isAnimationActive={false}
                 />
@@ -449,7 +458,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                   dataKey="realized_pnl_thb"
                   name="Total Realized"
                   fill={realizedBarFill}
-                  radius={[4, 4, 0, 0]}
+                  radius={[6, 6, 0, 0]}
                   maxBarSize={48}
                   isAnimationActive={false}
                 />
@@ -469,14 +478,23 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                 />
                 <XAxis
                   dataKey="snapshotYearLabel"
-                  tick={{ fill: chartYearTickFill, fontSize: 12, fontWeight: 600 }}
+                  tick={{
+                    fill: chartYearTickFill,
+                    fontSize: 12,
+                    fontWeight: 600,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
                   axisLine={{ stroke: chartAxisStroke }}
                   tickLine={false}
                 />
                 <YAxis
                   width={66}
                   tickFormatter={formatCompactThbAxis}
-                  tick={{ fill: chartTickFill, fontSize: 12 }}
+                  tick={{
+                    fill: chartTickFill,
+                    fontSize: 12,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
                   axisLine={false}
                   tickLine={false}
                 />
@@ -488,7 +506,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                   dataKey="total_cost_thb"
                   name="ต้นทุนรวม"
                   fill={costBarFill}
-                  radius={[4, 4, 0, 0]}
+                  radius={[6, 6, 0, 0]}
                   maxBarSize={48}
                   isAnimationActive={false}
                 />
@@ -496,7 +514,7 @@ export function PortfolioYearlyGrowthChart({ data = [], error = null, isDark = f
                   dataKey="total_port_thb"
                   name="มูลค่าพอร์ตรวม"
                   fill={portBarFill}
-                  radius={[4, 4, 0, 0]}
+                  radius={[6, 6, 0, 0]}
                   maxBarSize={48}
                   isAnimationActive={false}
                 />

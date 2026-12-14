@@ -72,24 +72,24 @@ function getStatusBadgeMeta(status) {
   if (normalized === 'CONFIRMED') {
     return {
       label: 'ประกาศแล้ว',
-      dotColor: '#10B981',
+      dotColor: '#31A24C',
       className:
-        'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400',
+        'border-[var(--color-success)]/30 bg-[var(--color-success)]/12 text-[var(--color-success)]',
     };
   }
   if (normalized === 'PAID') {
     return {
       label: 'รับแล้ว',
-      dotColor: '#0284C7',
+      dotColor: '#0064E0',
       className:
-        'border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1] dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300',
+        'border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] text-[var(--brand-primary)]',
     };
   }
   return {
     label: 'คาดการณ์',
-    dotColor: '#F59E0B',
+    dotColor: '#F2A918',
     className:
-      'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-400',
+      'border-[var(--color-attention)]/35 bg-[var(--color-attention)]/14 text-[#9A6700] dark:text-[#F7B928]',
   };
 }
 
@@ -158,12 +158,12 @@ function ForecastChartTooltip({ active, payload }) {
   );
 
   return (
-    <div className="min-w-[240px] max-w-[320px] rounded-lg border border-slate-200 bg-white p-3.5 text-xs shadow-lg dark:border-slate-700 dark:bg-[#0F172A]">
-      <div className="flex items-center justify-between gap-3 border-b border-slate-100 pb-2 dark:border-slate-800">
-        <span className="font-display text-sm font-bold text-slate-900 dark:text-slate-50">
+    <div className="min-w-[240px] max-w-[320px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)]">
+      <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-2">
+        <span className="font-display text-sm font-bold text-[var(--text-primary)]">
           {bucket.fullLabel}
         </span>
-        <span className="font-display text-sm font-bold text-[#10B981] tabular-nums dark:text-emerald-400">
+        <span className="font-display text-sm font-bold text-[var(--color-success)] tabular-nums">
           {formatThbAmount(bucket.totalThb)}
         </span>
       </div>
@@ -171,34 +171,34 @@ function ForecastChartTooltip({ active, payload }) {
       {/* Status breakdown */}
       <div className="mt-2 space-y-1 tabular-nums">
         {bucket.confirmedThb > 0 && (
-          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+          <div className="flex items-center justify-between text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#10B981]" />
+              <span className="h-2 w-2 rounded-full bg-[var(--color-success)]" />
               ประกาศแล้ว (CONFIRMED)
             </span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-[var(--text-primary)]">
               {formatThbAmount(bucket.confirmedThb)}
             </span>
           </div>
         )}
         {bucket.estimatedThb > 0 && (
-          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+          <div className="flex items-center justify-between text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#F59E0B]" />
+              <span className="h-2 w-2 rounded-full bg-[var(--color-warning)]" />
               คาดการณ์ (ESTIMATED)
             </span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-[var(--text-primary)]">
               {formatThbAmount(bucket.estimatedThb)}
             </span>
           </div>
         )}
         {bucket.paidThb > 0 && (
-          <div className="flex items-center justify-between text-slate-600 dark:text-slate-300">
+          <div className="flex items-center justify-between text-[var(--text-secondary)]">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-2 w-2 rounded-full bg-[#0284C7]" />
+              <span className="h-2 w-2 rounded-full bg-[var(--brand-primary)]" />
               รับแล้ว (PAID)
             </span>
-            <span className="font-semibold text-slate-900 dark:text-slate-100">
+            <span className="font-semibold text-[var(--text-primary)]">
               {formatThbAmount(bucket.paidThb)}
             </span>
           </div>
@@ -207,8 +207,8 @@ function ForecastChartTooltip({ active, payload }) {
 
       {/* Stock Payout List */}
       {sortedPayouts.length > 0 ? (
-        <div className="mt-2.5 border-t border-slate-100 pt-2 dark:border-slate-800">
-          <div className="mb-1.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+        <div className="mt-2.5 border-t border-[var(--border-hairline)] pt-2">
+          <div className="mb-1.5 text-[11px] font-semibold text-[var(--text-muted)]">
             หุ้นที่จ่ายในเดือนนี้ ({sortedPayouts.length} รายการ)
           </div>
           <ul className="max-h-40 space-y-1 overflow-y-auto">
@@ -224,14 +224,14 @@ function ForecastChartTooltip({ active, payload }) {
                       className="h-1.5 w-1.5 shrink-0 rounded-full"
                       style={{ backgroundColor: meta.dotColor }}
                     />
-                    <span className="font-semibold text-slate-800 dark:text-slate-100">
+                    <span className="font-semibold text-[var(--text-primary)]">
                       {item.symbol}
                     </span>
-                    <span className="truncate text-slate-400 dark:text-slate-500">
+                    <span className="truncate text-[var(--text-muted)]">
                       ({formatDateTH(item.pay_date || item.ex_date)})
                     </span>
                   </span>
-                  <span className="shrink-0 font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="shrink-0 font-semibold text-[var(--text-primary)]">
                     {formatThbAmount(item.est_net_thb)}
                   </span>
                 </li>
@@ -240,7 +240,7 @@ function ForecastChartTooltip({ active, payload }) {
           </ul>
         </div>
       ) : (
-        <p className="mt-2 text-[11px] text-slate-400 dark:text-slate-500">
+        <p className="mt-2 text-[11px] text-[var(--text-muted)]">
           ไม่มีกำหนดจ่ายปันผลในเดือนนี้
         </p>
       )}
@@ -482,8 +482,8 @@ export function StockDividendCalendarView({
     }
   };
 
-  const gridStroke = isDark ? '#1E293B' : '#E2E8F0';
-  const axisTickColor = isDark ? '#94A3B8' : '#64748B';
+  const gridStroke = 'var(--border-hairline)';
+  const axisTickColor = 'var(--text-muted)';
 
   return (
     <div className="space-y-6">
@@ -491,12 +491,12 @@ export function StockDividendCalendarView({
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <div className="flex items-center gap-2">
-            <CalendarDays className="h-5 w-5 text-amber-500 dark:text-amber-400" />
-            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <CalendarDays className="h-5 w-5 text-[var(--color-attention)]" />
+            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               ปฏิทินปันผลคาดการณ์ (XD &amp; Payment)
             </h2>
           </div>
-          <p className="mt-0.5 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-0.5 text-xs md:text-sm text-[var(--text-muted)]">
             คาดการณ์เงินปันผลล่วงหน้า 12 เดือนของหุ้นที่ถือครองในพอร์ต พร้อมจัดการยืนยันวัน XD และอัตรา WHT
           </p>
         </div>
@@ -506,10 +506,10 @@ export function StockDividendCalendarView({
             type="button"
             onClick={refetch}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700"
+            className="btn-pill-outline text-xs md:text-sm"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${loading ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 text-[var(--brand-primary)] ${loading ? 'animate-spin' : ''}`}
             />
             <span>รีเฟรชข้อมูล</span>
           </button>
@@ -517,7 +517,7 @@ export function StockDividendCalendarView({
           <button
             type="button"
             onClick={handleOpenAddModal}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
+            className="btn-pill-ink text-xs md:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>เพิ่มรอบปันผล</span>
@@ -529,7 +529,7 @@ export function StockDividendCalendarView({
       {toastMsg && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs md:text-sm text-[#047857] dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--color-success)]/30 bg-[var(--color-success)]/12 px-4 py-3 text-xs md:text-sm text-[var(--color-success)]"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
@@ -539,7 +539,7 @@ export function StockDividendCalendarView({
             type="button"
             onClick={() => setToastMsg(null)}
             aria-label="ปิดการแจ้งเตือน"
-            className="cursor-pointer rounded p-0.5 hover:bg-emerald-500/15"
+            className="cursor-pointer rounded-full p-1 hover:bg-[var(--color-success)]/15"
           >
             <X className="h-4 w-4" />
           </button>
@@ -550,7 +550,7 @@ export function StockDividendCalendarView({
       {(error || actionError) && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/10 px-4 py-3 text-xs md:text-sm text-[var(--color-critical)]"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -562,7 +562,7 @@ export function StockDividendCalendarView({
               setActionError(null);
               refetch();
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-rose-500/50 dark:bg-slate-800 dark:text-rose-300"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-critical)]/35 bg-[var(--bg-card)] px-3.5 py-1 text-xs font-semibold text-[var(--color-critical)] hover:bg-[var(--color-critical)]/10"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>ลองใหม่</span>
@@ -578,17 +578,17 @@ export function StockDividendCalendarView({
         {/* Card 1: 12-Month Net Dividend Forecast */}
         <div className="card-executive flex flex-col justify-between p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs md:text-sm font-semibold text-[var(--text-muted)]">
               ปันผลคาดการณ์รวม 12 เดือนข้างหน้า (สุทธิ)
             </span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--color-success)]/30 bg-[var(--color-success)]/12 text-[var(--color-success)]">
               <Coins className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-[#10B981] tabular-nums dark:text-emerald-400">
+          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-[var(--color-success)] tabular-nums">
             {formatThbAmount(kpiSummary.total12mNetThb)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
             ประกาศแล้ว {formatThbAmount(kpiSummary.confirmedNetThb)} • คาดการณ์{' '}
             {formatThbAmount(kpiSummary.estimatedNetThb)}
           </p>
@@ -597,17 +597,17 @@ export function StockDividendCalendarView({
         {/* Card 2: Monthly Average Dividend */}
         <div className="card-executive flex flex-col justify-between p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs md:text-sm font-semibold text-[var(--text-muted)]">
               เฉลี่ยรับปันผลต่อเดือน (THB/เดือน)
             </span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               <TrendingUp className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
             {formatThbAmount(kpiSummary.monthlyAvgThb)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
             จ่ายทั้งหมด {kpiSummary.payoutCount} รอบ กระจายใน {kpiSummary.activeMonthCount} เดือน
           </p>
         </div>
@@ -615,17 +615,17 @@ export function StockDividendCalendarView({
         {/* Card 3: Yield on Cost (YoC %) */}
         <div className="card-executive flex flex-col justify-between p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs md:text-sm font-semibold text-[var(--text-muted)]">
               Yield on Cost (YoC %)
             </span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-amber-50 text-amber-600 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--color-attention)]/35 bg-[var(--color-attention)]/14 text-[#9A6700] dark:text-[#F7B928]">
               <Percent className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-[#0284C7] tabular-nums dark:text-sky-400">
+          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-[var(--brand-primary)] tabular-nums">
             {kpiSummary.yocPct !== null ? `${formatNumber(kpiSummary.yocPct, 2)}%` : '—'}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
             ฐานต้นทุนพอร์ตหุ้นรวม{' '}
             {totalStockCostThb > 0 ? formatThbAmount(totalStockCostThb) : '—'}
           </p>
@@ -633,28 +633,28 @@ export function StockDividendCalendarView({
       </section>
 
       {/* 12-Month Monthly Dividend Forecast Bar Chart */}
-      <section className="card-executive p-5">
+      <section className="card-executive p-5 sm:p-6">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+            <h3 className="font-display text-base md:text-lg font-bold text-[var(--text-primary)]">
               กราฟปันผลสุทธิคาดการณ์รายเดือน 12 เดือน (Monthly Dividend Forecast)
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[var(--text-muted)]">
               จัดกลุ่มตามเดือนที่รับเงินปันผล (pay_date) แยกสีระหว่างประกาศแล้วกับคาดการณ์ — ชี้เมาส์เพื่อดูรายชื่อหุ้น
             </p>
           </div>
         </div>
 
         {loading && rows.length === 0 ? (
-          <div className="flex h-72 items-center justify-center gap-2 text-sm text-slate-500 dark:text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+          <div className="flex h-72 items-center justify-center gap-2 text-sm text-[var(--text-muted)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
             <span>กำลังโหลดกราฟปันผลคาดการณ์...</span>
           </div>
         ) : upcoming12mRows.length === 0 ? (
-          <div className="flex h-60 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-4 text-center text-xs md:text-sm text-slate-500 dark:border-slate-800 dark:bg-slate-900/40 dark:text-slate-400">
-            <CalendarDays className="h-6 w-6 text-slate-400 dark:text-slate-500" />
+          <div className="flex h-60 flex-col items-center justify-center gap-2 rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 text-center text-xs md:text-sm text-[var(--text-muted)]">
+            <CalendarDays className="h-6 w-6 text-[var(--text-muted)]" />
             <span>ยังไม่มีรายการปันผลคาดการณ์ในช่วง 12 เดือนข้างหน้า</span>
-            <span className="text-xs text-slate-400 dark:text-slate-500">
+            <span className="text-xs text-[var(--text-muted)]">
               รัน Workflow อัปเดตปฏิทินปันผล หรือกดปุ่ม &quot;+ เพิ่มรอบปันผล&quot; เพื่อบันทึกเอง
             </span>
           </div>
@@ -669,30 +669,41 @@ export function StockDividendCalendarView({
                 <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                 <XAxis
                   dataKey="shortLabel"
-                  tick={{ fill: axisTickColor, fontSize: 12 }}
+                  tick={{
+                    fill: axisTickColor,
+                    fontSize: 12,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
                   axisLine={{ stroke: gridStroke }}
                   tickLine={false}
                 />
                 <YAxis
                   tickFormatter={formatCompactThbAxis}
-                  tick={{ fill: axisTickColor, fontSize: 12 }}
+                  tick={{
+                    fill: axisTickColor,
+                    fontSize: 12,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
                   axisLine={false}
                   tickLine={false}
                   width={60}
                 />
                 <Tooltip
-                  cursor={{ fill: isDark ? 'rgba(148,163,184,0.08)' : 'rgba(2,132,199,0.06)' }}
+                  cursor={{ fill: isDark ? 'rgba(46,137,255,0.10)' : 'rgba(0,100,224,0.06)' }}
                   content={<ForecastChartTooltip />}
                 />
                 <Legend
-                  wrapperStyle={{ fontSize: '12px', paddingTop: '8px' }}
+                  wrapperStyle={{ fontSize: '12px', paddingTop: '8px', color: 'var(--text-secondary)' }}
+                  formatter={(value) => (
+                    <span style={{ color: 'var(--text-secondary)' }}>{value}</span>
+                  )}
                   iconType="circle"
                 />
                 <Bar
                   dataKey="confirmedThb"
                   name="ยืนยันแล้ว (CONFIRMED)"
                   stackId="dividend"
-                  fill="#10B981"
+                  fill={isDark ? '#3FB950' : '#31A24C'}
                   radius={[0, 0, 0, 0]}
                 />
                 {hasPaidInChart && (
@@ -700,7 +711,7 @@ export function StockDividendCalendarView({
                     dataKey="paidThb"
                     name="รับแล้ว (PAID)"
                     stackId="dividend"
-                    fill="#0284C7"
+                    fill={isDark ? '#2E89FF' : '#0064E0'}
                     radius={[0, 0, 0, 0]}
                   />
                 )}
@@ -708,8 +719,8 @@ export function StockDividendCalendarView({
                   dataKey="estimatedThb"
                   name="คาดการณ์ (ESTIMATED)"
                   stackId="dividend"
-                  fill="#F59E0B"
-                  radius={[4, 4, 0, 0]}
+                  fill="#F7B928"
+                  radius={[6, 6, 0, 0]}
                 />
               </BarChart>
             </ResponsiveContainer>
@@ -719,12 +730,12 @@ export function StockDividendCalendarView({
 
       {/* Upcoming XD & Payment Date Table */}
       <section className="card-executive overflow-hidden">
-        <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] px-5 py-4 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+            <h3 className="font-display text-base md:text-lg font-bold text-[var(--text-primary)]">
               ตารางวันขึ้น XD และวันจ่ายปันผล (Upcoming XD &amp; Payment Date)
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[var(--text-muted)]">
               เรียงตามวันขึ้น XD (ex_date) — กด &quot;ยืนยัน/แก้ไข&quot; เพื่อล็อกค่าจริงไม่ให้สคริปต์อัตโนมัติทับ
             </p>
           </div>
@@ -734,7 +745,7 @@ export function StockDividendCalendarView({
             <div
               role="group"
               aria-label="กรองช่วงเวลา"
-              className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
+              className="inline-flex rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-0.5"
             >
               {RANGE_FILTERS.map((opt) => {
                 const active = rangeFilter === opt.id;
@@ -743,10 +754,10 @@ export function StockDividendCalendarView({
                     key={opt.id}
                     type="button"
                     onClick={() => setRangeFilter(opt.id)}
-                    className={`cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-semibold transition-colors ${
                       active
-                        ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                        : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                        ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                     }`}
                   >
                     {opt.label}
@@ -760,7 +771,7 @@ export function StockDividendCalendarView({
               aria-label="กรองตามสถานะ"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="input-executive cursor-pointer px-2.5 py-1.5 text-xs font-semibold dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200"
+              className="input-executive cursor-pointer px-3 py-1.5 text-xs font-semibold"
             >
               {STATUS_FILTERS.map((opt) => (
                 <option key={opt.id} value={opt.id}>
@@ -769,38 +780,38 @@ export function StockDividendCalendarView({
               ))}
             </select>
 
-            {/* Symbol Search */}
+            {/* Capsule Symbol Search */}
             <div className="relative">
-              <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-400" />
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-[var(--text-muted)]" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="ค้นหาชื่อหุ้น..."
-                className="input-executive w-36 py-1.5 pl-8 pr-2.5 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 sm:w-44"
+                className="w-36 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] py-1.5 pl-8 pr-3 text-xs text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-[var(--brand-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-ring)] sm:w-44"
               />
             </div>
 
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="text-xs font-medium text-[var(--text-muted)] tabular-nums">
               {filteredTableRows.length} รายการ
             </span>
           </div>
         </div>
 
         {loading && filteredTableRows.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+          <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--text-muted)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
             <span>กำลังโหลดรายการปฏิทินปันผล...</span>
           </div>
         ) : filteredTableRows.length === 0 ? (
-          <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-10 text-center text-xs md:text-sm text-[var(--text-muted)]">
             ไม่พบรายการปฏิทินปันผลตามเงื่อนไขที่เลือก
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[980px] border-collapse text-left text-xs md:text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   <th className="px-5 py-3">หุ้น</th>
                   <th className="px-4 py-3">วัน XD (ex_date)</th>
                   <th className="px-4 py-3">วันจ่าย (pay_date)</th>
@@ -812,7 +823,7 @@ export function StockDividendCalendarView({
                   <th className="px-5 py-3 text-right">จัดการ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {filteredTableRows.map((row) => {
                   const statusMeta = getStatusBadgeMeta(row.status);
                   const stockMeta =
@@ -824,21 +835,21 @@ export function StockDividendCalendarView({
                   return (
                     <tr
                       key={row.id ?? `${row.symbol}-${row.ex_date}`}
-                      className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      className="bg-[var(--bg-card)] transition-colors hover:bg-[var(--bg-surface-soft)]"
                     >
                       {/* Stock */}
                       <td className="px-5 py-3.5">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+                          <span className="font-display font-bold text-[var(--text-primary)]">
                             {row.symbol}
                           </span>
-                          <span className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                          <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--text-secondary)]">
                             {row.currency}
                           </span>
                           {isManual && (
                             <span
                               title="ยืนยัน/แก้ไขด้วยตนเอง (สคริปต์อัตโนมัติจะไม่เขียนทับ)"
-                              className="inline-flex items-center gap-0.5 rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-1.5 py-0.5 text-[10px] font-semibold text-[#0369A1] dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300"
+                              className="inline-flex items-center gap-0.5 rounded-full border border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-primary)]"
                             >
                               <ShieldCheck className="h-2.5 w-2.5" />
                               MANUAL
@@ -848,7 +859,7 @@ export function StockDividendCalendarView({
                         {(stockMeta?.company_name || row.note) && (
                           <p
                             title={row.note || stockMeta?.company_name}
-                            className="mt-0.5 max-w-[240px] truncate text-[11px] text-slate-500 dark:text-slate-400"
+                            className="mt-0.5 max-w-[240px] truncate text-[11px] text-[var(--text-muted)]"
                           >
                             {stockMeta?.company_name || row.note}
                           </p>
@@ -857,48 +868,48 @@ export function StockDividendCalendarView({
 
                       {/* Ex-Date */}
                       <td className="whitespace-nowrap px-4 py-3.5 tabular-nums">
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="font-semibold text-[var(--text-primary)]">
                           {formatDateTH(row.ex_date)}
                         </div>
                         {daysUntilXd !== null && daysUntilXd >= 0 && daysUntilXd <= 30 && (
-                          <div className="text-[11px] font-semibold text-amber-600 dark:text-amber-400">
+                          <div className="text-[11px] font-semibold text-[#9A6700] dark:text-[#F7B928]">
                             {daysUntilXd === 0 ? 'ขึ้น XD วันนี้' : `อีก ${daysUntilXd} วัน`}
                           </div>
                         )}
                         {daysUntilXd !== null && daysUntilXd < 0 && (
-                          <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                          <div className="text-[11px] text-[var(--text-muted)]">
                             ขึ้น XD แล้ว
                           </div>
                         )}
                       </td>
 
                       {/* Pay Date */}
-                      <td className="whitespace-nowrap px-4 py-3.5 text-slate-700 tabular-nums dark:text-slate-300">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-[var(--text-secondary)] tabular-nums">
                         {row.pay_date ? formatDateTH(row.pay_date) : '—'}
                       </td>
 
                       {/* Holding Amount */}
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-medium text-slate-800 tabular-nums dark:text-slate-200">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-medium text-[var(--text-primary)] tabular-nums">
                         {formatNumber(row.holding_amount, row.holding_amount % 1 === 0 ? 0 : 4)}
                       </td>
 
                       {/* DPS Local */}
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-medium text-slate-800 tabular-nums dark:text-slate-200">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right font-medium text-[var(--text-primary)] tabular-nums">
                         {formatLocalDps(row.dps_local, row.currency)}
                       </td>
 
                       {/* WHT % */}
-                      <td className="whitespace-nowrap px-4 py-3.5 text-right text-slate-600 tabular-nums dark:text-slate-400">
+                      <td className="whitespace-nowrap px-4 py-3.5 text-right text-[var(--text-muted)] tabular-nums">
                         {formatNumber(row.wht_pct, row.wht_pct % 1 === 0 ? 0 : 2)}%
                       </td>
 
                       {/* Estimated Net THB */}
                       <td className="whitespace-nowrap px-4 py-3.5 text-right tabular-nums">
-                        <div className="font-semibold text-[#10B981] dark:text-emerald-400">
+                        <div className="font-semibold text-[var(--color-success)]">
                           {formatThbAmount(row.est_net_thb)}
                         </div>
                         {row.currency !== 'THB' && row.fx_rate_thb > 0 && (
-                          <div className="text-[11px] text-slate-400 dark:text-slate-500">
+                          <div className="text-[11px] text-[var(--text-muted)]">
                             FX {formatNumber(row.fx_rate_thb, 2)}
                           </div>
                         )}
@@ -919,7 +930,7 @@ export function StockDividendCalendarView({
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(row)}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 transition-colors hover:border-[#0284C7] hover:bg-[#E0F2FE]/60 hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:border-sky-500/60 dark:hover:bg-sky-500/15 dark:hover:text-sky-300"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                           >
                             <Pencil className="h-3 w-3" />
                             <span>ยืนยัน/แก้ไข</span>
@@ -928,7 +939,7 @@ export function StockDividendCalendarView({
                             type="button"
                             onClick={() => setConfirmDeleteRow(row)}
                             aria-label={`ลบรอบปันผล ${row.symbol}`}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/10 px-2.5 py-1 text-xs font-semibold text-[var(--color-critical)] transition-colors hover:bg-[var(--color-critical)] hover:text-white"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>ลบ</span>
@@ -967,21 +978,21 @@ export function StockDividendCalendarView({
           onClick={() => {
             if (!deleting) setConfirmDeleteRow(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+            className="modal-container-global w-full max-w-md p-5"
           >
             <h3
               id="confirm-delete-div-cal-title"
-              className="font-display text-base font-bold text-slate-900 dark:text-slate-50"
+              className="font-display text-base font-bold text-[var(--text-primary)]"
             >
               ยืนยันการลบรอบปันผล
             </h3>
-            <p className="mt-2 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-xs md:text-sm text-[var(--text-secondary)]">
               คุณต้องการลบรอบปันผลของ{' '}
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-semibold text-[var(--text-primary)]">
                 {confirmDeleteRow.symbol}
               </span>{' '}
               วัน XD{' '}
@@ -999,7 +1010,7 @@ export function StockDividendCalendarView({
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDeleteRow(null)}
-                className="cursor-pointer rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="btn-pill-outline text-xs md:text-sm"
               >
                 ยกเลิก
               </button>
@@ -1007,7 +1018,7 @@ export function StockDividendCalendarView({
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmDelete}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#F43F5E] px-3.5 py-2 text-xs md:text-sm font-semibold text-white hover:bg-[#E11D48] disabled:opacity-60 dark:bg-rose-500 dark:hover:bg-rose-400"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-critical)] px-4 py-2 text-xs md:text-sm font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60"
               >
                 {deleting ? (
                   <>

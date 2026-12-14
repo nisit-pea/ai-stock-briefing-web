@@ -44,16 +44,28 @@ import {
 import { DeltaPill, MarketBadge } from './Badges';
 import { PortfolioYearlyGrowthChart } from './PortfolioYearlyGrowthChart';
 
-const SECTOR_COLORS = [
-  '#0284C7',
-  '#10B981',
-  '#6366F1',
-  '#F59E0B',
-  '#0EA5E9',
-  '#8B5CF6',
-  '#14B8A6',
-  '#EC4899',
-  '#64748B',
+const SECTOR_COLORS_LIGHT = [
+  '#0064E0',
+  '#31A24C',
+  '#2E89FF',
+  '#F7B928',
+  '#0457CB',
+  '#5AA3FF',
+  '#F2A918',
+  '#E41E3F',
+  '#5D6C7B',
+];
+
+const SECTOR_COLORS_DARK = [
+  '#2E89FF',
+  '#3FB950',
+  '#5AA3FF',
+  '#F7B928',
+  '#0064E0',
+  '#8595A4',
+  '#F2A918',
+  '#F85149',
+  '#0457CB',
 ];
 
 function formatThb(value) {
@@ -85,24 +97,24 @@ function SectorTooltip({ active, payload }) {
   if (!item) return null;
 
   return (
-    <div className="min-w-[180px] rounded-lg border border-slate-200 bg-white p-3 text-xs md:text-sm text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
-      <p className="font-semibold text-slate-900 dark:text-slate-50">{item.sector}</p>
+    <div className="min-w-[180px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
+      <p className="font-semibold text-[var(--text-primary)]">{item.sector}</p>
       <div className="mt-1.5 space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 dark:text-slate-400">มูลค่า</span>
-          <span className="font-semibold text-slate-900 dark:text-slate-50">
+          <span className="text-[var(--text-muted)]">มูลค่า</span>
+          <span className="font-semibold text-[var(--text-primary)]">
             {formatThb(item.marketValueThb)}
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 dark:text-slate-400">สัดส่วน</span>
-          <span className="font-semibold text-[#0284C7] dark:text-sky-400">
+          <span className="text-[var(--text-muted)]">สัดส่วน</span>
+          <span className="font-semibold text-[var(--brand-primary)]">
             {formatNumber(item.weightPct, 2)}%
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 dark:text-slate-400">จำนวนหุ้น</span>
-          <span className="text-slate-700 dark:text-slate-300">{item.count} ตัว</span>
+          <span className="text-[var(--text-muted)]">จำนวนหุ้น</span>
+          <span className="text-[var(--text-secondary)]">{item.count} ตัว</span>
         </div>
       </div>
     </div>
@@ -115,16 +127,16 @@ function WeightTooltip({ active, payload }) {
   if (!item) return null;
 
   return (
-    <div className="min-w-[185px] rounded-lg border border-slate-200 bg-white p-3 text-xs md:text-sm text-slate-900 shadow-lg dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100">
+    <div className="min-w-[185px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
       <div className="flex items-center justify-between gap-2">
-        <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+        <span className="font-display font-bold text-[var(--text-primary)]">
           {item.symbol}
         </span>
         <span
-          className={`rounded-full px-2 py-0.5 text-xs font-semibold ${
+          className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${
             item.isOverweight
-              ? 'bg-[#FFF1F2] text-[#BE123C] dark:bg-rose-500/15 dark:text-rose-400'
-              : 'bg-[#ECFDF5] text-[#047857] dark:bg-emerald-500/15 dark:text-emerald-400'
+              ? 'bg-[color-mix(in_srgb,var(--color-critical)_14%,transparent)] text-[var(--color-critical)]'
+              : 'bg-[color-mix(in_srgb,var(--color-success)_14%,transparent)] text-[var(--color-success)]'
           }`}
         >
           {item.isOverweight ? 'เกิน 10%' : 'ปกติ'}
@@ -132,20 +144,20 @@ function WeightTooltip({ active, payload }) {
       </div>
       <div className="mt-1.5 space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 dark:text-slate-400">น้ำหนักพอร์ต</span>
+          <span className="text-[var(--text-muted)]">น้ำหนักพอร์ต</span>
           <span
             className={`font-semibold ${
               item.isOverweight
-                ? 'text-[#F43F5E] dark:text-rose-400'
-                : 'text-[#0284C7] dark:text-sky-400'
+                ? 'text-[var(--color-critical)]'
+                : 'text-[var(--brand-primary)]'
             }`}
           >
             {formatNumber(item.weightPct, 2)}%
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 dark:text-slate-400">มูลค่าตลาด</span>
-          <span className="font-semibold text-slate-900 dark:text-slate-50">
+          <span className="text-[var(--text-muted)]">มูลค่าตลาด</span>
+          <span className="font-semibold text-[var(--text-primary)]">
             {formatThb(item.marketValueThb)}
           </span>
         </div>
@@ -352,19 +364,23 @@ export function PortfolioDetailModal({
         ? 'text-[#10B981] dark:text-emerald-400'
         : 'text-[#F43F5E] dark:text-rose-400';
 
-  // Recharts Light / Dark mode palette
-  const pieCellStroke = isDark ? '#111827' : '#FFFFFF';
-  const chartGridStroke = isDark ? '#1E293B' : '#E2E8F0';
-  const chartAxisStroke = isDark ? '#334155' : '#E2E8F0';
-  const chartTickFill = isDark ? '#94A3B8' : '#475569';
-  const chartSymbolTickFill = isDark ? '#F8FAFC' : '#0F172A';
-  const chartRefLabelFill = isDark ? '#FB7185' : '#BE123C';
-  const chartCursorFill = isDark ? 'rgba(56, 189, 248, 0.1)' : 'rgba(2, 132, 199, 0.06)';
+  // Recharts Cobalt Minimal Light / Dark mode palette
+  const sectorColors = isDark ? SECTOR_COLORS_DARK : SECTOR_COLORS_LIGHT;
+  const pieCellStroke = 'var(--bg-card)';
+  const chartGridStroke = 'var(--border-hairline)';
+  const chartAxisStroke = 'var(--border-hairline)';
+  const chartTickFill = 'var(--text-muted)';
+  const chartSymbolTickFill = 'var(--text-secondary)';
+  const chartRefLineStroke = isDark ? '#F85149' : '#E41E3F';
+  const chartRefLabelFill = isDark ? '#F85149' : '#E41E3F';
+  const weightBarNormalFill = isDark ? '#2E89FF' : '#0064E0';
+  const weightBarOverFill = isDark ? '#F85149' : '#E41E3F';
+  const chartCursorFill = isDark ? 'rgba(46, 137, 255, 0.10)' : 'rgba(0, 100, 224, 0.06)';
   const tooltipContentStyle = {
-    backgroundColor: isDark ? '#0F172A' : '#FFFFFF',
-    borderColor: isDark ? '#334155' : '#E2E8F0',
-    color: isDark ? '#F8FAFC' : '#0F172A',
-    borderRadius: '0.5rem',
+    backgroundColor: 'var(--bg-card)',
+    borderColor: 'var(--border-hairline)',
+    color: 'var(--text-primary)',
+    borderRadius: '16px',
   };
 
   return (
@@ -373,11 +389,11 @@ export function PortfolioDetailModal({
       aria-modal="true"
       aria-labelledby="portfolio-detail-modal-title"
       onClick={onClose}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+      className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-6xl flex-col overflow-hidden"
       >
         {/* Header */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-[#111827] sm:px-6">
@@ -564,23 +580,23 @@ export function PortfolioDetailModal({
             className="grid grid-cols-1 gap-4 lg:grid-cols-2"
           >
             {/* Left: Sector Allocation Donut Chart */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50 sm:p-5">
-              <div className="mb-3 flex items-center justify-between border-b border-slate-200 pb-2.5 dark:border-slate-700/80">
+            <div className="card-executive p-4 sm:p-5">
+              <div className="mb-3 flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
                 <div className="flex items-center gap-2">
-                  <PieChartIcon className="h-4 w-4 text-[#0284C7] dark:text-sky-400" />
-                  <h3 className="font-display text-sm md:text-base font-bold text-slate-900 dark:text-slate-50">
+                  <PieChartIcon className="h-4 w-4 text-[var(--brand-primary)]" />
+                  <h3 className="font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
                     สัดส่วนตามกลุ่มอุตสาหกรรม (Sector Allocation)
                   </h3>
                 </div>
-                <span className="rounded bg-slate-200/80 px-2 py-0.5 text-xs font-semibold text-slate-700 dark:bg-slate-700 dark:text-slate-200">
+                <span className="rounded-full bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-secondary)]">
                   THB
                 </span>
               </div>
 
               {sectorAllocation.length === 0 ? (
-                <div className="flex h-56 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-center dark:border-slate-700 dark:bg-slate-900/50">
-                  <Inbox className="mb-2 h-6 w-6 text-slate-400 dark:text-slate-500" />
-                  <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
+                <div className="flex h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-center">
+                  <Inbox className="mb-2 h-6 w-6 text-[var(--text-muted)]" />
+                  <p className="text-xs font-medium text-[var(--text-muted)] md:text-sm">
                     ยังไม่มีข้อมูลมูลค่าพอร์ตสำหรับคำนวณสัดส่วน Sector
                   </p>
                 </div>
@@ -603,7 +619,7 @@ export function PortfolioDetailModal({
                           {sectorAllocation.map((entry, idx) => (
                             <Cell
                               key={entry.sector}
-                              fill={SECTOR_COLORS[idx % SECTOR_COLORS.length]}
+                              fill={sectorColors[idx % sectorColors.length]}
                               stroke={pieCellStroke}
                               strokeWidth={1.5}
                             />
@@ -622,22 +638,22 @@ export function PortfolioDetailModal({
                     {sectorAllocation.map((entry, idx) => (
                       <li
                         key={entry.sector}
-                        className="flex items-center justify-between gap-2 border-b border-slate-200/70 pb-1.5 last:border-b-0 dark:border-slate-700/70"
+                        className="flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-1.5 last:border-b-0"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <span
                             aria-hidden="true"
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
-                            style={{ backgroundColor: SECTOR_COLORS[idx % SECTOR_COLORS.length] }}
+                            style={{ backgroundColor: sectorColors[idx % sectorColors.length] }}
                           />
-                          <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                          <span className="truncate font-medium text-[var(--text-secondary)]">
                             {entry.sector}
                           </span>
-                          <span className="shrink-0 text-xs text-slate-500 dark:text-slate-400">
+                          <span className="shrink-0 text-xs text-[var(--text-muted)] tabular-nums">
                             ({entry.count})
                           </span>
                         </div>
-                        <span className="shrink-0 font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <span className="shrink-0 font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatNumber(entry.weightPct, 2)}%
                         </span>
                       </li>
@@ -648,30 +664,30 @@ export function PortfolioDetailModal({
             </div>
 
             {/* Right: Horizontal Bar Chart for Ticker Weight % with 10% Concentration Line */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-4 dark:border-slate-800 dark:bg-slate-800/50 sm:p-5">
-              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-2.5 dark:border-slate-700/80">
+            <div className="card-executive p-4 sm:p-5">
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-2.5">
                 <div className="flex items-center gap-2">
-                  <BarChart2 className="h-4 w-4 text-[#0284C7] dark:text-sky-400" />
-                  <h3 className="font-display text-sm md:text-base font-bold text-slate-900 dark:text-slate-50">
+                  <BarChart2 className="h-4 w-4 text-[var(--brand-primary)]" />
+                  <h3 className="font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
                     น้ำหนักพอร์ตรายหลักทรัพย์ (% Weight)
                   </h3>
                 </div>
-                <div className="flex items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
+                <div className="flex items-center gap-3 text-xs text-[var(--text-secondary)]">
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#0284C7] dark:bg-sky-500" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[var(--brand-primary)]" />
                     ปกติ
                   </span>
                   <span className="inline-flex items-center gap-1.5">
-                    <span className="h-2.5 w-2.5 rounded-xs bg-[#F43F5E]" />
+                    <span className="h-2.5 w-2.5 rounded-full bg-[var(--color-critical)]" />
                     เกิน 10%
                   </span>
                 </div>
               </div>
 
               {weightBarData.length === 0 ? (
-                <div className="flex h-56 flex-col items-center justify-center rounded-lg border border-dashed border-slate-300 bg-white text-center dark:border-slate-700 dark:bg-slate-900/50">
-                  <Inbox className="mb-2 h-6 w-6 text-slate-400 dark:text-slate-500" />
-                  <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
+                <div className="flex h-56 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-center">
+                  <Inbox className="mb-2 h-6 w-6 text-[var(--text-muted)]" />
+                  <p className="text-xs font-medium text-[var(--text-muted)] md:text-sm">
                     ยังไม่มีข้อมูลน้ำหนักพอร์ตรายหลักทรัพย์
                   </p>
                 </div>
@@ -693,7 +709,11 @@ export function PortfolioDetailModal({
                           type="number"
                           domain={[0, maxWeightX]}
                           tickFormatter={(v) => `${v}%`}
-                          tick={{ fill: chartTickFill, fontSize: 12 }}
+                          tick={{
+                            fill: chartTickFill,
+                            fontSize: 12,
+                            style: { fontVariantNumeric: 'tabular-nums' },
+                          }}
                           axisLine={{ stroke: chartAxisStroke }}
                           tickLine={false}
                         />
@@ -712,7 +732,7 @@ export function PortfolioDetailModal({
                         />
                         <ReferenceLine
                           x={CONCENTRATION_THRESHOLD_PCT}
-                          stroke="#F43F5E"
+                          stroke={chartRefLineStroke}
                           strokeDasharray="4 4"
                           strokeWidth={1.5}
                           label={{
@@ -725,7 +745,7 @@ export function PortfolioDetailModal({
                         />
                         <Bar
                           dataKey="weightPct"
-                          radius={[0, 4, 4, 0]}
+                          radius={[0, 6, 6, 0]}
                           barSize={16}
                           isAnimationActive={false}
                         >
@@ -734,10 +754,8 @@ export function PortfolioDetailModal({
                               key={entry.id ?? entry.symbol}
                               fill={
                                 entry.isOverweight
-                                  ? '#F43F5E'
-                                  : isDark
-                                    ? '#38BDF8'
-                                    : '#0284C7'
+                                  ? weightBarOverFill
+                                  : weightBarNormalFill
                               }
                             />
                           ))}

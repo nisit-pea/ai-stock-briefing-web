@@ -154,26 +154,26 @@ export function OtherCashModal({
       onClick={() => {
         if (!submitting) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+      className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-cyan-200 bg-cyan-50 text-cyan-600 dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               {isEditMode ? <Pencil className="h-4 w-4" /> : <Wallet className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="other-cash-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 {isEditMode ? 'แก้ไขบัญชีเงินสด' : 'เพิ่มบัญชีเงินสด (Crypto & ทองคำ)'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 บันทึกยอดเงินสดรอลงทุนแยกจากพอร์ตหุ้นลงตาราง other_cash_balances
               </p>
             </div>
@@ -184,7 +184,7 @@ export function OtherCashModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -196,7 +196,7 @@ export function OtherCashModal({
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-3.5 py-2.5 text-xs text-[var(--color-critical)] md:text-sm"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formError}</span>
@@ -207,9 +207,9 @@ export function OtherCashModal({
             <div>
               <label
                 htmlFor="other-cash-account-name"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
-                ชื่อบัญชีเงินสด <span className="text-[#F43F5E]">*</span>
+                ชื่อบัญชีเงินสด <span className="text-[var(--color-critical)]">*</span>
               </label>
               <input
                 id="other-cash-account-name"
@@ -220,15 +220,15 @@ export function OtherCashModal({
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
                 placeholder="เช่น Bitkub THB / Binance USDT / บัญชีออมทอง"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
 
             {/* Asset Group + Currency */}
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <div>
-                <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  พอร์ต <span className="text-[#F43F5E]">*</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm">
+                  พอร์ต <span className="text-[var(--color-critical)]">*</span>
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   {[
@@ -236,13 +236,13 @@ export function OtherCashModal({
                       value: 'CRYPTO',
                       label: 'Crypto',
                       activeClass:
-                        'border-violet-500 bg-violet-500 text-white dark:border-violet-500 dark:bg-violet-500',
+                        'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white',
                     },
                     {
                       value: 'GOLD_TH',
                       label: 'ทองคำไทย',
                       activeClass:
-                        'border-amber-500 bg-amber-500 text-white dark:border-amber-500 dark:bg-amber-500',
+                        'border-[var(--color-attention)] bg-[var(--color-attention)] text-[#0A1317]',
                     },
                   ].map((opt) => (
                     <button
@@ -250,10 +250,10 @@ export function OtherCashModal({
                       type="button"
                       disabled={submitting}
                       onClick={() => setAssetGroup(opt.value)}
-                      className={`cursor-pointer rounded-md border px-2.5 py-2 text-xs md:text-sm font-bold transition-colors ${
+                      className={`cursor-pointer rounded-full border px-2.5 py-2 text-xs font-bold transition-colors md:text-sm ${
                         assetGroup === opt.value
-                          ? `${opt.activeClass} shadow-xs`
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          ? opt.activeClass
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] hover:border-[var(--border-input)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {opt.label}
@@ -263,8 +263,8 @@ export function OtherCashModal({
               </div>
 
               <div>
-                <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  สกุลเงิน <span className="text-[#F43F5E]">*</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm">
+                  สกุลเงิน <span className="text-[var(--color-critical)]">*</span>
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   {[
@@ -276,10 +276,10 @@ export function OtherCashModal({
                       type="button"
                       disabled={submitting}
                       onClick={() => handleCurrencyChange(opt.value)}
-                      className={`cursor-pointer rounded-md border px-2.5 py-2 text-xs md:text-sm font-bold transition-colors ${
+                      className={`cursor-pointer rounded-full border px-2.5 py-2 text-xs font-bold transition-colors md:text-sm ${
                         currency === opt.value
-                          ? 'border-[#0284C7] bg-[#0284C7] text-white shadow-xs dark:border-sky-500 dark:bg-sky-500'
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          ? 'border-[var(--btn-ink)] bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] hover:border-[var(--border-input)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {opt.label}
@@ -294,9 +294,9 @@ export function OtherCashModal({
               <div>
                 <label
                   htmlFor="other-cash-balance"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  ยอดคงเหลือ ({currency}) <span className="text-[#F43F5E]">*</span>
+                  ยอดคงเหลือ ({currency}) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="other-cash-balance"
@@ -308,7 +308,7 @@ export function OtherCashModal({
                   value={balance}
                   onChange={(e) => setBalance(e.target.value)}
                   placeholder={isUsdt ? 'เช่น 1500.00' : 'เช่น 50000.00'}
-                  className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums md:text-base"
                 />
               </div>
 
@@ -316,9 +316,9 @@ export function OtherCashModal({
                 <div>
                   <label
                     htmlFor="other-cash-fx"
-                    className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                   >
-                    เรท THB/USDT <span className="text-[#F43F5E]">*</span>
+                    เรท THB/USDT <span className="text-[var(--color-critical)]">*</span>
                   </label>
                   <input
                     id="other-cash-fx"
@@ -330,7 +330,7 @@ export function OtherCashModal({
                     value={fxRateThb}
                     onChange={(e) => setFxRateThb(e.target.value)}
                     placeholder="เช่น 34.00"
-                    className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums md:text-base"
                   />
                 </div>
               )}
@@ -340,10 +340,10 @@ export function OtherCashModal({
             <div>
               <label
                 htmlFor="other-cash-note"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
                 หมายเหตุ{' '}
-                <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                <span className="font-normal text-[var(--text-muted)]">(ไม่บังคับ)</span>
               </label>
               <input
                 id="other-cash-note"
@@ -353,22 +353,22 @@ export function OtherCashModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="เช่น เงินรอช้อน BTC / เงินสำรองซื้อทอง"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
 
             {/* Real-time THB Preview */}
-            <div className="rounded-lg border border-cyan-200 bg-cyan-50/70 p-3.5 dark:border-cyan-500/35 dark:bg-cyan-500/10">
-              <div className="flex items-center justify-between gap-4 text-xs md:text-sm tabular-nums">
-                <span className="font-semibold text-slate-700 dark:text-slate-200">
+            <div className="rounded-2xl border border-[color-mix(in_srgb,var(--brand-primary)_25%,transparent)] bg-[var(--brand-tint)] p-4">
+              <div className="flex items-center justify-between gap-4 text-xs tabular-nums md:text-sm">
+                <span className="font-semibold text-[var(--text-secondary)]">
                   ยอดเทียบเท่าเงินบาท (THB)
                 </span>
-                <span className="font-display text-base md:text-lg font-bold text-cyan-700 dark:text-cyan-300">
+                <span className="font-display text-base font-bold text-[var(--brand-primary)] md:text-lg">
                   {previewThb !== null ? formatThbAmount(previewThb) : '—'}
                 </span>
               </div>
               {isUsdt && (
-                <p className="mt-1 text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                   คำนวณจากยอด {balance || '0'} USDT × เรท {fxRateThb || '0'} THB/USDT
                 </p>
               )}
@@ -376,19 +376,19 @@ export function OtherCashModal({
           </div>
 
           {/* Sticky Footer */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs md:text-sm"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              className="btn-pill-cobalt text-xs md:text-sm"
             >
               {submitting ? (
                 <>

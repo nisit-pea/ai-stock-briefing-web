@@ -6,22 +6,22 @@ const FUND_TX_TYPES = [
   {
     value: 'BUY',
     label: 'ซื้อ (BUY)',
-    activeClass: 'border-[#10B981] bg-[#10B981] text-white dark:border-emerald-500 dark:bg-emerald-500',
+    activeClass: 'border-[var(--color-success)] bg-[var(--color-success)] text-white',
   },
   {
     value: 'SELL',
     label: 'ขาย (SELL)',
-    activeClass: 'border-[#F43F5E] bg-[#F43F5E] text-white dark:border-rose-500 dark:bg-rose-500',
+    activeClass: 'border-[var(--color-critical)] bg-[var(--color-critical)] text-white',
   },
   {
     value: 'SWITCH_IN',
     label: 'สับเปลี่ยนเข้า',
-    activeClass: 'border-[#0284C7] bg-[#0284C7] text-white dark:border-sky-500 dark:bg-sky-500',
+    activeClass: 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white',
   },
   {
     value: 'SWITCH_OUT',
     label: 'สับเปลี่ยนออก',
-    activeClass: 'border-amber-500 bg-amber-500 text-white dark:border-amber-500 dark:bg-amber-500',
+    activeClass: 'border-[var(--color-attention)] bg-[var(--color-attention)] text-[#0A1317]',
   },
 ];
 
@@ -303,26 +303,26 @@ export function FundTxModal({
       onClick={() => {
         if (!submitting) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+      className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-600 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               {isEditMode ? <Pencil className="h-4 w-4" /> : <ArrowLeftRight className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="fund-tx-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 {isEditMode ? 'แก้ไขรายการกองทุน RMF / LTF' : 'บันทึกรายการกองทุน RMF / LTF'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 รองรับซื้อ ขาย สับเปลี่ยนเข้า-ออก และการนับยอดลดหย่อนภาษีรายปี
               </p>
             </div>
@@ -333,7 +333,7 @@ export function FundTxModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -345,7 +345,7 @@ export function FundTxModal({
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-3.5 py-2.5 text-xs text-[var(--color-critical)] md:text-sm"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formError}</span>
@@ -357,9 +357,9 @@ export function FundTxModal({
               <div>
                 <label
                   htmlFor="fund-tx-date"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  วันที่ทำรายการ <span className="text-[#F43F5E]">*</span>
+                  วันที่ทำรายการ <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="fund-tx-date"
@@ -368,16 +368,16 @@ export function FundTxModal({
                   disabled={submitting}
                   value={txDate}
                   onChange={(e) => handleDateChange(e.target.value)}
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="fund-tax-year"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  ปีภาษี (ค.ศ.) <span className="text-[#F43F5E]">*</span>
+                  ปีภาษี (ค.ศ.) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="fund-tax-year"
@@ -389,7 +389,7 @@ export function FundTxModal({
                   disabled={submitting}
                   value={taxYear}
                   onChange={(e) => setTaxYear(e.target.value)}
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -398,9 +398,9 @@ export function FundTxModal({
             <div>
               <label
                 htmlFor="fund-tx-symbol"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
-                กองทุน (RMF / LTF) <span className="text-[#F43F5E]">*</span>
+                กองทุน (RMF / LTF) <span className="text-[var(--color-critical)]">*</span>
               </label>
               <select
                 id="fund-tx-symbol"
@@ -408,7 +408,7 @@ export function FundTxModal({
                 disabled={submitting || assets.length === 0}
                 value={symbol}
                 onChange={(e) => handleSelectSymbol(e.target.value)}
-                className="input-executive w-full cursor-pointer px-3 py-2 text-sm font-medium md:text-base disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full cursor-pointer px-3 py-2 text-sm font-medium md:text-base disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {assets.length === 0 ? (
                   <option value="">ไม่พบรายชื่อกองทุน RMF / LTF ใน other_assets_master</option>
@@ -424,8 +424,8 @@ export function FundTxModal({
 
             {/* 4 Transaction Types */}
             <div>
-              <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                ประเภทรายการ <span className="text-[#F43F5E]">*</span>
+              <span className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm">
+                ประเภทรายการ <span className="text-[var(--color-critical)]">*</span>
               </span>
               <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
                 {FUND_TX_TYPES.map((opt) => {
@@ -436,10 +436,10 @@ export function FundTxModal({
                       type="button"
                       disabled={submitting}
                       onClick={() => handleSelectTxType(opt.value)}
-                      className={`cursor-pointer rounded-md border px-2.5 py-2 text-xs font-bold transition-colors ${
+                      className={`cursor-pointer rounded-full border px-2.5 py-2 text-xs font-bold transition-colors ${
                         active
-                          ? `${opt.activeClass} shadow-xs`
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-slate-600'
+                          ? opt.activeClass
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] hover:border-[var(--border-input)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {opt.label}
@@ -454,9 +454,9 @@ export function FundTxModal({
               <div>
                 <label
                   htmlFor="fund-tx-qty"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  จำนวนหน่วย <span className="text-[#F43F5E]">*</span>
+                  จำนวนหน่วย <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="fund-tx-qty"
@@ -471,16 +471,16 @@ export function FundTxModal({
                     setQuantity(e.target.value);
                   }}
                   placeholder="เช่น 125.4321"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="fund-tx-nav"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  NAV ต่อหน่วย (THB) <span className="text-[#F43F5E]">*</span>
+                  NAV ต่อหน่วย (THB) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="fund-tx-nav"
@@ -495,7 +495,7 @@ export function FundTxModal({
                     setPricePerUnit(e.target.value);
                   }}
                   placeholder="เช่น 15.8425"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -505,7 +505,7 @@ export function FundTxModal({
               <div>
                 <label
                   htmlFor="fund-tx-fee"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   ค่าธรรมเนียม (THB)
                 </label>
@@ -522,7 +522,7 @@ export function FundTxModal({
                     setFee(e.target.value);
                   }}
                   placeholder="0"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
@@ -530,15 +530,15 @@ export function FundTxModal({
                 <div className="mb-1.5 flex items-center justify-between gap-2">
                   <label
                     htmlFor="fund-tx-total"
-                    className="block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    className="block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                   >
-                    ยอดรวมสุทธิ (THB) <span className="text-[#F43F5E]">*</span>
+                    ยอดรวมสุทธิ (THB) <span className="text-[var(--color-critical)]">*</span>
                   </label>
                   {isTotalManual && (
                     <button
                       type="button"
                       onClick={handleResetAutoTotal}
-                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:underline dark:text-sky-400"
+                      className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--brand-primary)] hover:underline"
                     >
                       <RotateCcw className="h-3 w-3" />
                       <span>คำนวณอัตโนมัติ</span>
@@ -558,23 +558,23 @@ export function FundTxModal({
                     setTotalAmountThb(e.target.value);
                   }}
                   placeholder="คำนวณอัตโนมัติ (แก้ไขเองได้)"
-                  className="input-executive w-full px-3 py-2 text-sm font-semibold tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm font-semibold tabular-nums md:text-base"
                 />
               </div>
             </div>
 
             {/* Tax Deductible Checkbox */}
-            <label className="flex cursor-pointer select-none items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs md:text-sm text-slate-700 transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-slate-600">
+            <label className="flex cursor-pointer select-none items-start gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-3.5 py-3 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--border-input)] md:text-sm">
               <input
                 type="checkbox"
                 checked={isTaxDeductible}
                 disabled={submitting}
                 onChange={(e) => setIsTaxDeductible(e.target.checked)}
-                className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-[#0284C7] dark:border-slate-600 dark:accent-sky-500"
+                className="mt-0.5 h-4 w-4 cursor-pointer rounded border-[var(--border-input)] accent-[var(--brand-primary)]"
               />
               <div>
                 <span className="font-semibold">นับเป็นยอดซื้อลดหย่อนภาษี</span>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                   ตั้งค่าอัตโนมัติเป็นติ๊กเฉพาะรายการซื้อ (BUY) กองทุน RMF และไม่ติ๊กสำหรับ
                   สับเปลี่ยน (SWITCH_IN/OUT) หรือขาย
                 </p>
@@ -585,10 +585,10 @@ export function FundTxModal({
             <div>
               <label
                 htmlFor="fund-tx-note"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
                 หมายเหตุ{' '}
-                <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                <span className="font-normal text-[var(--text-muted)]">(ไม่บังคับ)</span>
               </label>
               <input
                 id="fund-tx-note"
@@ -598,17 +598,17 @@ export function FundTxModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="เช่น ซื้อลดหย่อนภาษีปลายปี / สับเปลี่ยนจากกองทุนเดิม"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
 
             {/* Summary Preview */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700/80 dark:bg-slate-800/80">
-              <div className="flex items-center justify-between gap-4 text-xs md:text-sm tabular-nums">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-4">
+              <div className="flex items-center justify-between gap-4 text-xs tabular-nums md:text-sm">
+                <span className="font-semibold text-[var(--text-secondary)]">
                   ยอดรวมที่จะบันทึก ({txType})
                 </span>
-                <span className="font-display text-base md:text-lg font-bold text-[#0284C7] dark:text-sky-400">
+                <span className="font-display text-base font-bold text-[var(--brand-primary)] md:text-lg">
                   {parseInputNum(totalAmountThb) !== null
                     ? formatThbAmount(parseInputNum(totalAmountThb))
                     : '—'}
@@ -618,19 +618,19 @@ export function FundTxModal({
           </div>
 
           {/* Sticky Footer */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs md:text-sm"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={submitting || assets.length === 0}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              className="btn-pill-cobalt text-xs md:text-sm"
             >
               {submitting ? (
                 <>

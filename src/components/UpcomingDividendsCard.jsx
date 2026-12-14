@@ -51,20 +51,20 @@ function getStatusBadgeMeta(status) {
     return {
       label: 'ประกาศแล้ว',
       className:
-        'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400',
+        'border-[var(--color-success)]/30 bg-[var(--color-success)]/12 text-[var(--color-success)]',
     };
   }
   if (normalized === 'PAID') {
     return {
       label: 'รับแล้ว',
       className:
-        'border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1] dark:border-sky-500/35 dark:bg-sky-500/15 dark:text-sky-300',
+        'border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] text-[var(--brand-primary)]',
     };
   }
   return {
     label: 'คาดการณ์',
     className:
-      'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-400',
+      'border-[var(--color-attention)]/35 bg-[var(--color-attention)]/14 text-[#9A6700] dark:text-[#F7B928]',
   };
 }
 
@@ -183,25 +183,25 @@ export function UpcomingDividendsCard({
       {/* Section Header */}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <CalendarDays className="h-4 w-4 text-amber-500 dark:text-amber-400" />
-          <h2 className="font-display text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
+          <CalendarDays className="h-4 w-4 text-[var(--color-attention)]" />
+          <h2 className="font-display text-base md:text-lg font-bold tracking-tight text-[var(--text-primary)]">
             กำลังจะมาถึง
           </h2>
           {cards.length > 0 && (
-            <span className="rounded-full border border-slate-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-slate-600 tabular-nums dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+            <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-muted)] tabular-nums">
               {cards.length} รายการ
             </span>
           )}
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <span className="text-xs text-slate-500 dark:text-slate-400">
+          <span className="text-xs text-[var(--text-muted)]">
             กำหนดการขึ้น XD ของหุ้นในพอร์ต (ประมาณการรับสุทธิหลังหักภาษี)
           </span>
           {onOpenDividendCalendar && (
             <button
               type="button"
               onClick={onOpenDividendCalendar}
-              className="inline-flex cursor-pointer items-center gap-1 text-xs font-semibold text-[#0284C7] hover:underline dark:text-sky-400"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-[var(--brand-primary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)]"
             >
               <span>ดูปฏิทิน 12 เดือน</span>
               <ChevronRight className="h-3.5 w-3.5" />
@@ -211,8 +211,8 @@ export function UpcomingDividendsCard({
       </div>
 
       {cards.length === 0 ? (
-        <div className="card-executive flex items-center gap-3 px-4 py-3.5 text-xs md:text-sm text-slate-600 dark:text-slate-400">
-          <CalendarDays className="h-4 w-4 shrink-0 text-slate-400 dark:text-slate-500" />
+        <div className="card-executive flex items-center gap-3 px-5 py-4 text-xs md:text-sm text-[var(--text-muted)]">
+          <CalendarDays className="h-4 w-4 shrink-0 text-[var(--text-muted)]" />
           <span>ยังไม่มีกำหนดการขึ้น XD ในช่วงนี้</span>
         </div>
       ) : (
@@ -241,23 +241,23 @@ export function UpcomingDividendsCard({
                       onSelectStock(item.stock);
                     }
                   }}
-                  className={`flex min-w-[288px] max-w-[330px] shrink-0 flex-col justify-between gap-3.5 rounded-xl border border-slate-200 bg-white p-4 shadow-xs transition-colors dark:border-slate-800 dark:bg-[#111827] sm:min-w-[316px] ${
+                  className={`flex min-w-[288px] max-w-[330px] shrink-0 flex-col justify-between gap-3.5 rounded-[24px] border border-[var(--border-hairline)] bg-[var(--bg-card)] p-4 transition-colors sm:min-w-[316px] ${
                     item.stock && onSelectStock
-                      ? 'cursor-pointer hover:border-[#0284C7]/60 dark:hover:border-sky-500/50'
+                      ? 'cursor-pointer hover:border-[var(--brand-primary)]'
                       : ''
                   }`}
                 >
                   {/* Top Row: Monogram Badge + "วันขึ้น XD" Tag + Short Thai Date */}
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex items-center gap-2 min-w-0">
-                      <span className="flex h-8 min-w-[2rem] shrink-0 items-center justify-center rounded-full border border-slate-200 bg-slate-100 px-1.5 font-display text-[11px] font-bold tracking-tight text-slate-800 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100">
+                      <span className="flex h-8 min-w-[2rem] shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2 font-display text-[11px] font-bold tracking-tight text-[var(--text-primary)]">
                         {getSymbolMonogram(item.symbol)}
                       </span>
-                      <span className="inline-flex shrink-0 items-center rounded-full border border-amber-200 bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-400">
+                      <span className="inline-flex shrink-0 items-center rounded-full border border-[var(--color-attention)]/35 bg-[var(--color-attention)]/14 px-2.5 py-0.5 text-xs font-semibold text-[#9A6700] dark:text-[#F7B928]">
                         วันขึ้น XD
                       </span>
                     </div>
-                    <span className="shrink-0 text-xs md:text-sm font-semibold text-slate-600 tabular-nums dark:text-slate-300">
+                    <span className="shrink-0 text-xs md:text-sm font-semibold text-[var(--text-secondary)] tabular-nums">
                       {formatShortThaiDate(item.exDividendDate)}
                     </span>
                   </div>
@@ -266,36 +266,36 @@ export function UpcomingDividendsCard({
                   <div className="flex items-start justify-between gap-3">
                     <p
                       title={item.companyName}
-                      className="line-clamp-2 min-w-0 flex-1 text-xs md:text-sm font-medium leading-snug text-slate-700 dark:text-slate-200"
+                      className="line-clamp-2 min-w-0 flex-1 text-xs md:text-sm font-medium leading-snug text-[var(--text-secondary)]"
                     >
                       {item.companyName}
                     </p>
                     <div className="flex shrink-0 flex-col items-end gap-1 text-right">
-                      <span className="font-display text-lg md:text-xl font-bold leading-none tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+                      <span className="font-display text-lg md:text-xl font-bold leading-none tracking-tight text-[var(--text-primary)] tabular-nums">
                         {netThbText}
                       </span>
                       <span
-                        className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
+                        className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${statusMeta.className}`}
                       >
                         {statusMeta.label}
                       </span>
                     </div>
                   </div>
 
-                  {/* Bottom Row: Dark Ticker Pill + DPS Pill + Optional Payment Date */}
-                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-100 pt-2.5 dark:border-slate-800">
+                  {/* Bottom Row: Ticker Pill + DPS Pill + Optional Payment Date */}
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
-                      <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-700 tabular-nums dark:border-slate-700 dark:bg-slate-800/90 dark:text-slate-200">
+                      <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-primary)] tabular-nums">
                         {item.priceSymbol}
                       </span>
                       {dpsText && (
-                        <span className="inline-flex items-center rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-600 tabular-nums dark:border-slate-700/80 dark:bg-slate-800/60 dark:text-slate-300">
+                        <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-muted)] tabular-nums">
                           {dpsText}
                         </span>
                       )}
                     </div>
                     {item.paymentDate && (
-                      <span className="text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                      <span className="text-[11px] text-[var(--text-muted)] tabular-nums">
                         จ่าย {formatShortThaiDate(item.paymentDate)}
                       </span>
                     )}
@@ -305,25 +305,25 @@ export function UpcomingDividendsCard({
             })}
           </div>
 
-          {/* Left Scroll Button (shown only when scrolled right) */}
+          {/* Left Scroll Button */}
           {canScrollLeft && (
             <button
               type="button"
               onClick={handleScrollPrev}
               aria-label="เลื่อนดูรายการก่อนหน้า"
-              className="absolute left-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full border border-slate-200 bg-white/95 text-slate-700 shadow-md transition-colors hover:bg-slate-100 dark:border-slate-700 dark:bg-slate-800/95 dark:text-slate-100 dark:hover:bg-slate-700"
+              className="flyout-executive absolute left-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-[var(--text-primary)] transition-colors hover:bg-[var(--bg-surface-soft)]"
             >
               <ChevronLeft className="h-5 w-5" />
             </button>
           )}
 
-          {/* Right Green Circular Scroll Button (>) */}
+          {/* Right Circular Scroll Button (>) */}
           {(canScrollRight || cards.length > 1) && (
             <button
               type="button"
               onClick={handleScrollNext}
               aria-label="เลื่อนดูรายการถัดไป"
-              className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[#10B981] text-white shadow-lg transition-colors hover:bg-[#059669] focus:outline-none focus:ring-2 focus:ring-emerald-400 focus:ring-offset-1 dark:bg-emerald-500 dark:hover:bg-emerald-400 dark:focus:ring-offset-[#090D16]"
+              className="absolute right-1 top-1/2 z-10 flex h-9 w-9 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full bg-[var(--btn-ink)] text-[var(--btn-on-ink)] transition-colors hover:bg-[var(--brand-primary)] hover:text-white"
             >
               <ChevronRight className="h-5 w-5" />
             </button>

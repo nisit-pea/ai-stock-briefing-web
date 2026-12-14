@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useState } from 'react';
+import { THEME_STORAGE_KEY, useThemeContext } from '../context/ThemeContext';
 
-const THEME_STORAGE_KEY = 'theme';
-
-function getInitialIsDark() {
+function getFallbackIsDark() {
   if (typeof window === 'undefined') return false;
   try {
-    const saved = window.localStorage.getItem(THEME_STORAGE_KEY);
+    const saved =
+      window.localStorage.getItem(THEME_STORAGE_KEY) ||
+      window.localStorage.getItem('theme');
     if (saved === 'dark') return true;
     if (saved === 'light') return false;
     return Boolean(window.matchMedia?.('(prefers-color-scheme: dark)')?.matches);
@@ -15,28 +16,46 @@ function getInitialIsDark() {
 }
 
 export function useTheme() {
-  const [isDark, setIsDark] = useState(getInitialIsDark);
+  const ctx = useThemeContext();
+  const [fallbackDark, setFallbackDark] = useState(getFallbackIsDark);
 
   useEffect(() => {
-    document.documentElement.classList.toggle('dark', isDark);
-  }, [isDark]);
+    if (ctx) return;
+    document.documentElement.classList.toggle('dark', fallbackDark);
+  }, [ctx, fallbackDark]);
 
-  const toggleTheme = useCallback(() => {
-    setIsDark((prev) => {
+  const fallbackSetTheme = useCallback((nextTheme) => {
+    const nextIsDark = nextTheme === 'dark';
+    setFallbackDark(nextIsDark);
+    document.documentElement.classList.toggle('dark', nextIsDark);
+    try {
+      window.localStorage.setItem(THEME_STORAGE_KEY, nextIsDark ? 'dark' : 'light');
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const fallbackToggle = useCallback(() => {
+    setFallbackDark((prev) => {
       const next = !prev;
       document.documentElement.classList.toggle('dark', next);
       try {
         window.localStorage.setItem(THEME_STORAGE_KEY, next ? 'dark' : 'light');
       } catch {
-        // Ignore storage errors (e.g. private browsing restrictions)
+        // Ignore storage errors
       }
       return next;
     });
   }, []);
 
+  if (ctx) {
+    return ctx;
+  }
+
   return {
-    theme: isDark ? 'dark' : 'light',
-    isDark,
-    toggleTheme,
+    theme: fallbackDark ? 'dark' : 'light',
+    isDark: fallbackDark,
+    setTheme: fallbackSetTheme,
+    toggleTheme: fallbackToggle,
   };
 }

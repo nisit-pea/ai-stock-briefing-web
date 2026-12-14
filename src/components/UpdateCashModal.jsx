@@ -310,22 +310,22 @@ export function UpdateCashModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-[#111827] sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-emerald-200 bg-emerald-50 text-emerald-600 dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--color-success)]/30 bg-[var(--color-success)]/12 text-[var(--color-success)]">
               <Wallet className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <h2
                 id="update-cash-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 แก้ไขยอดเงินสดพอร์ตหุ้น (Stock Cash)
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 อัปเดตตรงเข้า stock_cash_balances (THB / USD / HKD) และคำนวณพอร์ตอัตโนมัติ
               </p>
             </div>
@@ -336,7 +336,7 @@ export function UpdateCashModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -346,25 +346,25 @@ export function UpdateCashModal({
         <form onSubmit={handleSubmit} className="flex flex-1 flex-col overflow-hidden">
           <div className="flex-1 space-y-4 overflow-y-auto px-4 py-4 sm:px-6 sm:py-5">
             {/* Top Reference Card: Current Cash + FX Rates */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-800 dark:bg-[#0F172A]">
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-3.5">
               <div className="flex flex-wrap items-baseline justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
                   ยอดเงินสดรวมปัจจุบัน (THB)
                 </span>
-                <span className="font-display text-lg font-bold text-slate-900 tabular-nums dark:text-slate-50">
+                <span className="font-display text-lg font-bold text-[var(--text-primary)] tabular-nums">
                   {currentTotalCashThb !== null ? formatThbAmount(currentTotalCashThb) : '-'}
                 </span>
               </div>
-              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-slate-200/80 pt-2 text-xs text-slate-600 tabular-nums dark:border-slate-800 dark:text-slate-400">
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-[var(--border-hairline)] pt-2 text-xs text-[var(--text-muted)] tabular-nums">
                 <span>
                   USD/THB:{' '}
-                  <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  <strong className="font-semibold text-[var(--text-primary)]">
                     {fxUsdThb !== null ? formatNumber(fxUsdThb, 2) : '-'}
                   </strong>
                 </span>
                 <span>
                   HKD/THB:{' '}
-                  <strong className="font-semibold text-slate-800 dark:text-slate-200">
+                  <strong className="font-semibold text-[var(--text-primary)]">
                     {fxHkdThb !== null ? formatNumber(fxHkdThb, 2) : '-'}
                   </strong>
                 </span>
@@ -496,24 +496,24 @@ export function UpdateCashModal({
             )}
 
             {/* Real-time Preview Summary Box */}
-            <div className="rounded-lg border border-[#BAE6FD] bg-[#F0F9FF] p-3.5 dark:border-sky-500/35 dark:bg-sky-500/10">
-              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[#0369A1] dark:text-sky-300">
+            <div className="rounded-2xl border border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] p-3.5">
+              <div className="mb-2 flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-primary)]">
                 <Calculator className="h-3.5 w-3.5" />
                 <span>สรุปประมาณการยอดเงินสดใหม่</span>
               </div>
               <div className="space-y-1.5 text-xs tabular-nums">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="text-slate-600 dark:text-slate-300">
+                  <span className="text-[var(--text-secondary)]">
                     ยอดเงินสดรวมใหม่ (THB)
                   </span>
-                  <span className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+                  <span className="font-display text-base font-bold text-[var(--text-primary)]">
                     {preview.newTotalCashThb !== null
                       ? formatThbAmount(preview.newTotalCashThb)
                       : '-'}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-2 border-t border-[#BAE6FD]/60 pt-1.5 dark:border-sky-500/20">
-                  <span className="text-slate-600 dark:text-slate-300">ส่วนต่างจากยอดเดิม</span>
+                <div className="flex items-center justify-between gap-2 border-t border-[var(--brand-primary)]/20 pt-1.5">
+                  <span className="text-[var(--text-secondary)]">ส่วนต่างจากยอดเดิม</span>
                   <span className={`font-semibold ${diffColorClass}`}>
                     {preview.diffThb !== null ? formatSignedThbAmount(preview.diffThb) : '-'}
                   </span>
@@ -523,19 +523,19 @@ export function UpdateCashModal({
           </div>
 
           {/* Footer Actions */}
-          <div className="flex items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-[#0F172A] sm:px-6">
+          <div className="flex items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded border border-slate-200 bg-white px-4 py-2 text-xs font-semibold text-slate-700 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={submitting || loadingRows}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded bg-[#0284C7] px-4 py-2 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#0F172A]"
+              className="btn-pill-cobalt text-xs"
             >
               {submitting ? (
                 <>

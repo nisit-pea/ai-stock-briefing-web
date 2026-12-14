@@ -1054,22 +1054,22 @@ export function AddTransactionModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-xl flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 bg-white px-4 py-4 dark:border-slate-800 dark:bg-[#111827] sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex items-center gap-2.5 min-w-0">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full border border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               <Plus className="h-4 w-4" />
             </span>
             <div className="min-w-0">
               <h2
                 id="add-transaction-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 บันทึกข้อมูลพอร์ตหุ้น (Supabase)
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 บันทึกตรงเข้าฐานข้อมูล Supabase และคำนวณพอร์ตใหม่อัตโนมัติทันที
               </p>
             </div>
@@ -1080,18 +1080,18 @@ export function AddTransactionModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:cursor-not-allowed disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:cursor-not-allowed disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
         </div>
 
-        {/* 2-Mode Switcher */}
-        <div className="border-b border-slate-200 bg-slate-50 px-4 py-3 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+        {/* 2-Mode Switcher (Capsule Pills) */}
+        <div className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3 sm:px-6">
           <div
             role="tablist"
             aria-label="เลือกประเภทการบันทึก"
-            className="grid grid-cols-2 gap-1 rounded-lg border border-slate-200 bg-white p-1 dark:border-slate-700 dark:bg-slate-800/80"
+            className="grid grid-cols-2 gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] p-1"
           >
             <button
               type="button"
@@ -1099,10 +1099,10 @@ export function AddTransactionModal({
               aria-selected={mode === 'transaction'}
               disabled={submitting}
               onClick={() => handleSwitchMode('transaction')}
-              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs md:text-sm font-semibold transition-colors ${
+              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs md:text-sm font-semibold transition-colors ${
                 mode === 'transaction'
-                  ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                  ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <ArrowDownUp className="h-3.5 w-3.5 shrink-0" />
@@ -1114,10 +1114,10 @@ export function AddTransactionModal({
               aria-selected={mode === 'dividend'}
               disabled={submitting}
               onClick={() => handleSwitchMode('dividend')}
-              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-md px-3 py-2 text-xs md:text-sm font-semibold transition-colors ${
+              className={`inline-flex cursor-pointer items-center justify-center gap-1.5 rounded-full px-3 py-2 text-xs md:text-sm font-semibold transition-colors ${
                 mode === 'dividend'
-                  ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                  : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                  ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
               }`}
             >
               <Coins className="h-3.5 w-3.5 shrink-0" />
@@ -2179,22 +2179,22 @@ export function AddTransactionModal({
           </div>
 
           {/* Sticky Footer Actions */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs md:text-sm"
             >
               ปิดหน้าต่าง
             </button>
             <button
               type="submit"
               disabled={submitting || isBuySimulateOnly}
-              className={`inline-flex items-center gap-2 rounded-md px-4 py-2 text-xs md:text-sm font-semibold shadow-xs transition-colors focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:focus:ring-offset-[#111827] ${
+              className={`inline-flex items-center gap-2 rounded-full px-5 py-2 text-xs md:text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] ${
                 isBuySimulateOnly
-                  ? 'cursor-not-allowed border border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-500/40 dark:bg-amber-500/15 dark:text-amber-300'
-                  : 'cursor-pointer bg-[#0284C7] text-white hover:bg-[#0369A1] disabled:cursor-not-allowed disabled:opacity-70 dark:bg-sky-500 dark:hover:bg-sky-400'
+                  ? 'cursor-not-allowed border border-[var(--color-attention)]/40 bg-[var(--color-attention)]/15 text-[#9A6700] dark:text-[#F7B928]'
+                  : 'cursor-pointer bg-[var(--brand-primary)] text-white hover:bg-[var(--brand-primary-deep)] disabled:cursor-not-allowed disabled:opacity-70'
               }`}
             >
               {submitting ? (

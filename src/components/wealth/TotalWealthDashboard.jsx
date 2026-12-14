@@ -34,75 +34,90 @@ const ASSET_CLASS_META = {
   STOCKS: {
     label: 'หุ้น (Stocks)',
     shortLabel: 'Stocks',
-    color: '#0284C7',
+    color: '#0064E0',
+    darkColor: '#2E89FF',
     targetTab: 'stocks',
   },
   CASH: {
     label: 'เงินสด (Cash)',
     shortLabel: 'Cash',
-    color: '#10B981',
+    color: '#31A24C',
+    darkColor: '#3FB950',
     targetTab: 'stocks',
   },
   CASH_OTHER: {
     label: 'เงินสด (Crypto & ทองคำ)',
     shortLabel: 'เงินสด (C&G)',
-    color: '#06B6D4',
+    color: '#5AA3FF',
+    darkColor: '#5AA3FF',
     targetTab: 'crypto_gold',
   },
   GOLD_TH: {
     label: 'ทองคำไทย (Gold)',
     shortLabel: 'Gold TH',
-    color: '#F59E0B',
+    color: '#F7B928',
+    darkColor: '#F7B928',
     targetTab: 'crypto_gold',
   },
   CRYPTO: {
     label: 'คริปโต (Crypto)',
     shortLabel: 'Crypto',
-    color: '#8B5CF6',
+    color: '#2E89FF',
+    darkColor: '#5AA3FF',
     targetTab: 'crypto_gold',
   },
   RMF: {
     label: 'กองทุน RMF',
     shortLabel: 'RMF',
-    color: '#14B8A6',
+    color: '#0457CB',
+    darkColor: '#0064E0',
     targetTab: 'funds_pvd',
   },
   LTF: {
     label: 'กองทุน LTF',
     shortLabel: 'LTF',
-    color: '#0EA5E9',
+    color: '#5AA3FF',
+    darkColor: '#8595A4',
     targetTab: 'funds_pvd',
   },
   PVD: {
     label: 'กองทุนสำรองเลี้ยงชีพ (PVD)',
     shortLabel: 'PVD',
-    color: '#6366F1',
+    color: '#3FB950',
+    darkColor: '#3FB950',
     targetTab: 'funds_pvd',
   },
   COOP_SHARES: {
     label: 'หุ้นสหกรณ์',
     shortLabel: 'หุ้นสหกรณ์',
-    color: '#F97316',
+    color: '#F2A918',
+    darkColor: '#F2A918',
     targetTab: 'coop_insurance',
   },
   INSURANCE: {
     label: 'ประกันชีวิต',
     shortLabel: 'ประกันชีวิต',
-    color: '#EC4899',
+    color: '#5D6C7B',
+    darkColor: '#8595A4',
     targetTab: 'coop_insurance',
   },
 };
 
-function getAssetClassMeta(assetClass) {
+function getAssetClassMeta(assetClass, isDark = false) {
   const key = String(assetClass ?? '').trim().toUpperCase();
-  return (
-    ASSET_CLASS_META[key] ?? {
+  const entry = ASSET_CLASS_META[key];
+  if (!entry) {
+    return {
       label: key || 'อื่นๆ',
       shortLabel: key || 'Other',
-      color: '#64748B',
+      color: isDark ? '#8595A4' : '#5D6C7B',
       targetTab: null,
-    }
-  );
+    };
+  }
+  return {
+    ...entry,
+    color: isDark ? entry.darkColor || entry.color : entry.color,
+  };
 }
 
 function formatShortMonthTH(dateString) {
@@ -138,24 +153,24 @@ function AllocationTooltip({ active, payload }) {
   if (!item) return null;
 
   return (
-    <div className="min-w-[200px] rounded-lg border border-slate-200 bg-white p-3 text-xs md:text-sm text-slate-900 shadow-lg dark:border-slate-700 dark:bg-[#0F172A] dark:text-slate-50">
-      <div className="flex items-center gap-2 border-b border-slate-200 pb-1.5 dark:border-slate-700">
+    <div className="min-w-[200px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
+      <div className="flex items-center gap-2 border-b border-[var(--border-hairline)] pb-1.5">
         <span
           className="h-2.5 w-2.5 shrink-0 rounded-full"
           style={{ backgroundColor: item.color }}
         />
-        <span className="font-semibold text-slate-900 dark:text-slate-50">{item.label}</span>
+        <span className="font-semibold text-[var(--text-primary)]">{item.label}</span>
       </div>
       <div className="mt-2 space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 dark:text-slate-400">มูลค่าปัจจุบัน</span>
-          <span className="font-semibold text-slate-900 dark:text-slate-50">
+          <span className="text-[var(--text-muted)]">มูลค่าปัจจุบัน</span>
+          <span className="font-semibold text-[var(--text-primary)]">
             {formatThbAmount(item.current_value_thb)}
           </span>
         </div>
         <div className="flex items-center justify-between gap-4">
-          <span className="text-slate-600 dark:text-slate-400">สัดส่วน</span>
-          <span className="font-semibold text-[#0284C7] dark:text-sky-400">
+          <span className="text-[var(--text-muted)]">สัดส่วน</span>
+          <span className="font-semibold text-[var(--brand-primary)]">
             {formatNumber(item.allocationPct, 2)}%
           </span>
         </div>
@@ -179,23 +194,23 @@ function GrowthTooltip({ active, payload }) {
   ].filter((b) => b.value > 0);
 
   return (
-    <div className="min-w-[220px] rounded-lg border border-slate-200 bg-white p-3 text-xs md:text-sm text-slate-900 shadow-lg dark:border-slate-700 dark:bg-[#0F172A] dark:text-slate-50">
-      <p className="mb-1.5 border-b border-slate-200 pb-1 font-semibold text-slate-900 dark:border-slate-700 dark:text-slate-50">
+    <div className="min-w-[220px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
+      <p className="mb-1.5 border-b border-[var(--border-hairline)] pb-1 font-semibold text-[var(--text-primary)]">
         {formatDateTH(point.snapshot_date)}
       </p>
       <div className="space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="font-semibold text-slate-700 dark:text-slate-300">Total Wealth</span>
-          <span className="font-display font-bold text-[#0284C7] dark:text-sky-400">
+          <span className="font-semibold text-[var(--text-secondary)]">Total Wealth</span>
+          <span className="font-display font-bold text-[var(--brand-primary)]">
             {formatThbAmount(point.total_wealth_thb)}
           </span>
         </div>
         {breakdownItems.length > 0 && (
-          <div className="mt-1.5 space-y-1 border-t border-slate-100 pt-1.5 dark:border-slate-800">
+          <div className="mt-1.5 space-y-1 border-t border-[var(--border-hairline)] pt-1.5">
             {breakdownItems.map((b) => (
               <div key={b.key} className="flex items-center justify-between gap-4 text-xs">
-                <span className="text-slate-500 dark:text-slate-400">{b.label}</span>
-                <span className="font-medium text-slate-700 dark:text-slate-200">
+                <span className="text-[var(--text-muted)]">{b.label}</span>
+                <span className="font-medium text-[var(--text-secondary)]">
                   {formatThbAmount(b.value)}
                 </span>
               </div>
@@ -210,15 +225,7 @@ function GrowthTooltip({ active, payload }) {
 function WealthDashboardSkeleton() {
   return (
     <div className="space-y-6 animate-pulse">
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="card-executive h-32 p-5">
-            <div className="h-3.5 w-28 rounded bg-slate-200 dark:bg-slate-700" />
-            <div className="mt-4 h-7 w-36 rounded bg-slate-200 dark:bg-slate-700" />
-            <div className="mt-4 h-3 w-24 rounded bg-slate-100 dark:bg-slate-800" />
-          </div>
-        ))}
-      </div>
+      <div className="h-52 rounded-[32px] border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-6" />
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
         <div className="card-executive h-80 p-6" />
         <div className="card-executive h-80 p-6" />
@@ -234,7 +241,7 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
   const enrichedRows = useMemo(() => {
     const netWorth = summary?.netWorthThb ?? 0;
     return wealthRows.map((row) => {
-      const meta = getAssetClassMeta(row.asset_class);
+      const meta = getAssetClassMeta(row.asset_class, isDark);
       const allocationPct =
         row.allocation_pct !== null
           ? row.allocation_pct
@@ -247,49 +254,50 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
         allocationPct,
       };
     });
-  }, [wealthRows, summary?.netWorthThb]);
+  }, [wealthRows, summary?.netWorthThb, isDark]);
 
   const allocationChartData = useMemo(
     () => enrichedRows.filter((row) => row.current_value_thb > 0),
     [enrichedRows]
   );
 
-  const gridStroke = isDark ? '#1E293B' : '#E2E8F0';
-  const axisStroke = isDark ? '#334155' : '#E2E8F0';
-  const tickFill = isDark ? '#94A3B8' : '#475569';
-  const pieStroke = isDark ? '#111827' : '#FFFFFF';
-  const dotStroke = isDark ? '#111827' : '#FFFFFF';
+  const gridStroke = 'var(--border-hairline)';
+  const axisStroke = 'var(--border-hairline)';
+  const tickFill = 'var(--text-muted)';
+  const pieStroke = 'var(--bg-card)';
+  const dotStroke = 'var(--bg-card)';
+  const growthStroke = isDark ? '#2E89FF' : '#0064E0';
 
   const pnlColorClass =
     summary.totalPnlThb > 0
-      ? 'text-[#10B981] dark:text-emerald-400'
+      ? 'text-[var(--color-success)]'
       : summary.totalPnlThb < 0
-        ? 'text-[#F43F5E] dark:text-rose-400'
-        : 'text-slate-900 dark:text-slate-50';
+        ? 'text-[var(--color-critical)]'
+        : 'text-[var(--text-primary)]';
 
   const roiColorClass =
     summary.totalRoiPct === null
-      ? 'text-slate-400 dark:text-slate-500'
+      ? 'text-[var(--text-muted)]'
       : summary.totalRoiPct > 0
-        ? 'text-[#10B981] dark:text-emerald-400'
+        ? 'text-[var(--color-success)]'
         : summary.totalRoiPct < 0
-          ? 'text-[#F43F5E] dark:text-rose-400'
-          : 'text-slate-900 dark:text-slate-50';
+          ? 'text-[var(--color-critical)]'
+          : 'text-[var(--text-primary)]';
 
   const isInitialLoading = loading && wealthRows.length === 0 && snapshots.length === 0;
 
   return (
     <div className="space-y-6">
-      {/* Header + Refresh Button */}
+      {/* Header + Export / Refresh Pill Actions */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
-            <Layers className="h-5 w-5 text-[#0284C7] dark:text-sky-400" />
-            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <Layers className="h-5 w-5 text-[var(--brand-primary)]" />
+            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-[var(--text-primary)]">
               Total Wealth Dashboard
             </h2>
           </div>
-          <p className="mt-0.5 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-0.5 text-xs md:text-sm text-[var(--text-muted)]">
             ภาพรวมสินทรัพย์สุทธิ (Net Worth) แยกตามประเภทสินทรัพย์และแนวโน้มการเติบโต
           </p>
         </div>
@@ -303,10 +311,10 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
             type="button"
             onClick={refetch}
             disabled={loading}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700 dark:focus:ring-offset-[#090D16]"
+            className="btn-pill-outline text-xs md:text-sm"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${loading ? 'animate-spin' : ''}`}
+              className={`h-3.5 w-3.5 text-[var(--brand-primary)] ${loading ? 'animate-spin' : ''}`}
             />
             <span>{loading ? 'กำลังอัปเดต...' : 'รีเฟรชข้อมูล'}</span>
           </button>
@@ -317,7 +325,7 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
       {error && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/10 px-4 py-3 text-xs md:text-sm text-[var(--color-critical)]"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -326,7 +334,7 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
           <button
             type="button"
             onClick={refetch}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-rose-500/50 dark:bg-slate-800 dark:text-rose-300"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--color-critical)]/35 bg-[var(--bg-card)] px-3.5 py-1 text-xs font-semibold text-[var(--color-critical)] hover:bg-[var(--color-critical)]/10"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>ลองใหม่</span>
@@ -338,95 +346,133 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
         <WealthDashboardSkeleton />
       ) : (
         <>
-          {/* Row 1: 4 Summary KPI Cards */}
+          {/* Row 1: Cobalt Minimal Hero Net Worth Card */}
           <section
             aria-label="สรุปภาพรวมความมั่งคั่งสุทธิ"
-            className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4"
+            className="relative overflow-hidden rounded-[32px] border border-white/15 p-6 text-white sm:p-8"
+            style={{
+              background: 'linear-gradient(135deg, #0A1317 0%, #072959 52%, #0064E0 100%)',
+            }}
           >
-            {/* Card 1: Net Worth */}
-            <div className="card-executive flex flex-col justify-between p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
-                  Net Worth รวม (THB)
-                </span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
-                  <Wallet className="h-4 w-4" />
-                </span>
-              </div>
-              <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-                {formatThbAmount(summary.netWorthThb)}
-              </p>
-              <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
-                ครอบคลุม {enrichedRows.length} ประเภทสินทรัพย์
-              </p>
-            </div>
+            <div className="flex flex-col gap-6">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                <div className="min-w-0">
+                  <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-white/90">
+                    <Wallet className="h-3.5 w-3.5" />
+                    <span>TOTAL NET WORTH</span>
+                  </span>
 
-            {/* Card 2: Total Cost */}
-            <div className="card-executive flex flex-col justify-between p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
-                  เงินต้นรวม (THB)
-                </span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  <Coins className="h-4 w-4" />
-                </span>
-              </div>
-              <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-                {formatThbAmount(summary.totalCostThb)}
-              </p>
-              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                ต้นทุนเงินลงทุนสะสมทั้งหมด
-              </p>
-            </div>
+                  <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
+                    <p className="font-display text-3xl font-bold tracking-tight text-white tabular-nums sm:text-4xl lg:text-5xl">
+                      {formatThbAmount(summary.netWorthThb)}
+                    </p>
+                    <span
+                      className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs sm:text-sm font-semibold tabular-nums ${
+                        summary.totalPnlThb >= 0
+                          ? 'border-[#3FB950]/45 bg-[#3FB950]/20 text-[#86EFAC]'
+                          : 'border-[#F85149]/45 bg-[#F85149]/20 text-[#FCA5A5]'
+                      }`}
+                    >
+                      {summary.totalPnlThb >= 0 ? (
+                        <TrendingUp className="h-3.5 w-3.5" />
+                      ) : (
+                        <TrendingDown className="h-3.5 w-3.5" />
+                      )}
+                      <span>{formatSignedThbAmount(summary.totalPnlThb)}</span>
+                      {summary.totalRoiPct !== null && (
+                        <span>({formatPercent(summary.totalRoiPct)})</span>
+                      )}
+                    </span>
+                  </div>
 
-            {/* Card 3: Total Unrealized P&L */}
-            <div className="card-executive flex flex-col justify-between p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
-                  กำไร/ขาดทุนสุทธิ (THB)
-                </span>
-                <span
-                  className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
-                    summary.totalPnlThb >= 0
-                      ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400'
-                      : 'border-[#FECDD3] bg-[#FFF1F2] text-[#F43F5E] dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-400'
-                  }`}
-                >
-                  {summary.totalPnlThb >= 0 ? (
-                    <TrendingUp className="h-4 w-4" />
-                  ) : (
-                    <TrendingDown className="h-4 w-4" />
-                  )}
-                </span>
-              </div>
-              <p
-                className={`mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight tabular-nums ${pnlColorClass}`}
-              >
-                {formatSignedThbAmount(summary.totalPnlThb)}
-              </p>
-              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                มูลค่าปัจจุบันเทียบเงินต้นรวม
-              </p>
-            </div>
+                  <p className="mt-2 text-xs sm:text-sm text-white/75 tabular-nums">
+                    ครอบคลุม {enrichedRows.length} ประเภทสินทรัพย์ • เงินต้นลงทุนสะสมรวม{' '}
+                    <strong className="font-semibold text-white">
+                      {formatThbAmount(summary.totalCostThb)}
+                    </strong>
+                  </p>
+                </div>
 
-            {/* Card 4: Total ROI % */}
-            <div className="card-executive flex flex-col justify-between p-5">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
-                  ROI รวม (%)
-                </span>
-                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-sky-400">
-                  <Percent className="h-4 w-4" />
-                </span>
+                {onNavigateTab && (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('stocks')}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#0A1317] transition-colors hover:bg-[#F1F4F7]"
+                    >
+                      <span>ดูพอร์ตหุ้น</span>
+                      <ArrowUpRight className="h-4 w-4" />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onNavigateTab('tax_deduction')}
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-white/20"
+                    >
+                      <span>ลดหย่อนภาษี</span>
+                      <ArrowUpRight className="h-4 w-4" />
+                    </button>
+                  </div>
+                )}
               </div>
-              <p
-                className={`mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight tabular-nums ${roiColorClass}`}
-              >
-                {summary.totalRoiPct !== null ? formatPercent(summary.totalRoiPct) : '—'}
-              </p>
-              <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
-                อัตราผลตอบแทนรวมทุกสินทรัพย์
-              </p>
+
+              {/* 4 Sub-KPI Translucent Cards */}
+              <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+                <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-xs">
+                  <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-white/75">
+                    <span>Net Worth รวม (THB)</span>
+                    <Wallet className="h-3.5 w-3.5 text-white/70" />
+                  </div>
+                  <p className="font-display mt-1.5 truncate text-base sm:text-lg font-bold text-white tabular-nums">
+                    {formatThbAmount(summary.netWorthThb)}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-xs">
+                  <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-white/75">
+                    <span>เงินต้นรวม (THB)</span>
+                    <Coins className="h-3.5 w-3.5 text-white/70" />
+                  </div>
+                  <p className="font-display mt-1.5 truncate text-base sm:text-lg font-bold text-white tabular-nums">
+                    {formatThbAmount(summary.totalCostThb)}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-xs">
+                  <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-white/75">
+                    <span>กำไร/ขาดทุนสุทธิ</span>
+                    {summary.totalPnlThb >= 0 ? (
+                      <TrendingUp className="h-3.5 w-3.5 text-[#86EFAC]" />
+                    ) : (
+                      <TrendingDown className="h-3.5 w-3.5 text-[#FCA5A5]" />
+                    )}
+                  </div>
+                  <p
+                    className={`font-display mt-1.5 truncate text-base sm:text-lg font-bold tabular-nums ${
+                      summary.totalPnlThb >= 0 ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
+                    }`}
+                  >
+                    {formatSignedThbAmount(summary.totalPnlThb)}
+                  </p>
+                </div>
+
+                <div className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-xs">
+                  <div className="flex items-center justify-between text-[11px] sm:text-xs font-medium text-white/75">
+                    <span>ROI รวม (%)</span>
+                    <Percent className="h-3.5 w-3.5 text-white/70" />
+                  </div>
+                  <p
+                    className={`font-display mt-1.5 truncate text-base sm:text-lg font-bold tabular-nums ${
+                      summary.totalRoiPct !== null && summary.totalRoiPct >= 0
+                        ? 'text-[#86EFAC]'
+                        : summary.totalRoiPct !== null && summary.totalRoiPct < 0
+                          ? 'text-[#FCA5A5]'
+                          : 'text-white'
+                    }`}
+                  >
+                    {summary.totalRoiPct !== null ? formatPercent(summary.totalRoiPct) : '—'}
+                  </p>
+                </div>
+              </div>
             </div>
           </section>
 
@@ -434,22 +480,22 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
           <section className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             {/* Chart 1: Asset Allocation Donut Chart */}
             <div className="card-executive flex flex-col p-5 sm:p-6">
-              <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
                 <div className="flex items-center gap-2">
-                  <PieChartIcon className="h-4 w-4 text-[#0284C7] dark:text-sky-400" />
-                  <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+                  <PieChartIcon className="h-4 w-4 text-[var(--brand-primary)]" />
+                  <h3 className="font-display text-base md:text-lg font-bold text-[var(--text-primary)]">
                     สัดส่วนสินทรัพย์ (Asset Allocation)
                   </h3>
                 </div>
-                <span className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                <span className="text-xs text-[var(--text-muted)] tabular-nums">
                   THB &amp; %
                 </span>
               </div>
 
               {allocationChartData.length === 0 ? (
-                <div className="flex h-64 flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-4 text-center dark:border-slate-700 dark:bg-slate-800/80">
-                  <PieChartIcon className="mb-2 h-6 w-6 text-slate-400 dark:text-slate-500" />
-                  <p className="text-sm font-semibold text-slate-700 dark:text-slate-200">
+                <div className="flex h-64 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 text-center">
+                  <PieChartIcon className="mb-2 h-6 w-6 text-[var(--text-muted)]" />
+                  <p className="text-sm font-semibold text-[var(--text-primary)]">
                     ยังไม่มีข้อมูลสัดส่วนสินทรัพย์ใน v_total_wealth_current
                   </p>
                 </div>
@@ -485,22 +531,22 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                     {allocationChartData.map((item) => (
                       <div
                         key={item.asset_class}
-                        className="flex items-center justify-between gap-2 rounded-md bg-slate-50 px-2.5 py-1.5 text-xs md:text-sm dark:bg-slate-800/80"
+                        className="flex items-center justify-between gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-3 py-1.5 text-xs md:text-sm"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <span
                             className="h-2.5 w-2.5 shrink-0 rounded-full"
                             style={{ backgroundColor: item.color }}
                           />
-                          <span className="truncate font-medium text-slate-700 dark:text-slate-200">
+                          <span className="truncate font-medium text-[var(--text-secondary)]">
                             {item.shortLabel}
                           </span>
                         </div>
                         <div className="flex shrink-0 items-baseline gap-2 tabular-nums">
-                          <span className="font-semibold text-slate-900 dark:text-slate-50">
+                          <span className="font-semibold text-[var(--text-primary)]">
                             {formatNumber(item.allocationPct, 1)}%
                           </span>
-                          <span className="hidden text-xs text-slate-500 dark:text-slate-400 xl:inline">
+                          <span className="hidden text-xs text-[var(--text-muted)] xl:inline">
                             {formatThbAmount(item.current_value_thb)}
                           </span>
                         </div>
@@ -513,25 +559,25 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
 
             {/* Chart 2: Wealth Growth AreaChart */}
             <div className="card-executive flex flex-col p-5 sm:p-6">
-              <div className="mb-4 flex items-center justify-between gap-2 border-b border-slate-100 pb-3 dark:border-slate-800">
+              <div className="mb-4 flex items-center justify-between gap-2 border-b border-[var(--border-hairline)] pb-3">
                 <div className="flex items-center gap-2">
-                  <TrendingUp className="h-4 w-4 text-[#10B981] dark:text-emerald-400" />
-                  <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+                  <TrendingUp className="h-4 w-4 text-[var(--color-success)]" />
+                  <h3 className="font-display text-base md:text-lg font-bold text-[var(--text-primary)]">
                     การเติบโตความมั่งคั่ง (Wealth Growth)
                   </h3>
                 </div>
-                <span className="text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                <span className="text-xs text-[var(--text-muted)] tabular-nums">
                   รายเดือน (THB)
                 </span>
               </div>
 
               {snapshots.length === 0 ? (
-                <div className="flex h-60 flex-col items-center justify-center rounded-lg border border-dashed border-slate-200 bg-slate-50 px-5 text-center dark:border-slate-700 dark:bg-slate-800/80">
-                  <CalendarClock className="mb-2.5 h-7 w-7 text-[#0284C7] dark:text-sky-400" />
-                  <p className="text-sm md:text-base font-semibold text-slate-800 dark:text-slate-100">
+                <div className="flex h-60 flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-5 text-center">
+                  <CalendarClock className="mb-2.5 h-7 w-7 text-[var(--brand-primary)]" />
+                  <p className="text-sm md:text-base font-semibold text-[var(--text-primary)]">
                     ยังไม่มีข้อมูลประวัติ Wealth Snapshot รายเดือน
                   </p>
-                  <p className="mt-1 max-w-sm text-xs md:text-sm text-slate-600 dark:text-slate-400">
+                  <p className="mt-1 max-w-sm text-xs md:text-sm text-[var(--text-muted)]">
                     ระบบจะบันทึก Snapshot อัตโนมัติทุกวันสิ้นเดือน (เวลาไทย) หรือสั่งบันทึกผ่าน
                     GitHub Actions Workflow ได้ทันที
                   </p>
@@ -547,37 +593,48 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                         <linearGradient id="totalWealthGrowthGradient" x1="0" y1="0" x2="0" y2="1">
                           <stop
                             offset="0%"
-                            stopColor="#0284C7"
+                            stopColor={growthStroke}
                             stopOpacity={isDark ? 0.3 : 0.2}
                           />
-                          <stop offset="100%" stopColor="#0284C7" stopOpacity={0} />
+                          <stop offset="100%" stopColor={growthStroke} stopOpacity={0} />
                         </linearGradient>
                       </defs>
                       <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
                       <XAxis
                         dataKey="snapshot_date"
                         tickFormatter={formatShortMonthTH}
-                        tick={{ fill: tickFill, fontSize: 12 }}
+                        tick={{
+                          fill: tickFill,
+                          fontSize: 12,
+                          style: { fontVariantNumeric: 'tabular-nums' },
+                        }}
                         axisLine={{ stroke: axisStroke }}
                         tickLine={false}
                       />
                       <YAxis
                         orientation="right"
                         tickFormatter={formatCompactThbAxis}
-                        tick={{ fill: tickFill, fontSize: 12 }}
+                        tick={{
+                          fill: tickFill,
+                          fontSize: 12,
+                          style: { fontVariantNumeric: 'tabular-nums' },
+                        }}
                         axisLine={false}
                         tickLine={false}
                         width={64}
                       />
-                      <Tooltip content={<GrowthTooltip />} />
+                      <Tooltip
+                        content={<GrowthTooltip />}
+                        cursor={{ stroke: 'var(--border-input)', strokeWidth: 1, strokeDasharray: '3 3' }}
+                      />
                       <Area
                         type="monotone"
                         dataKey="total_wealth_thb"
-                        stroke="#0284C7"
+                        stroke={growthStroke}
                         strokeWidth={2}
                         fill="url(#totalWealthGrowthGradient)"
-                        dot={{ r: 3.5, fill: '#0284C7', stroke: dotStroke, strokeWidth: 2 }}
-                        activeDot={{ r: 5, fill: '#38BDF8', stroke: dotStroke, strokeWidth: 2 }}
+                        dot={{ r: 3.5, fill: growthStroke, stroke: dotStroke, strokeWidth: 2 }}
+                        activeDot={{ r: 5, fill: '#5AA3FF', stroke: dotStroke, strokeWidth: 2 }}
                         isAnimationActive={false}
                       />
                     </AreaChart>
@@ -589,29 +646,29 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
 
           {/* Row 3: Asset Class Summary Table */}
           <section className="card-executive overflow-hidden">
-            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
               <div>
-                <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+                <h3 className="font-display text-base md:text-lg font-bold text-[var(--text-primary)]">
                   สรุปรายประเภทสินทรัพย์
                 </h3>
-                <p className="text-xs text-slate-500 dark:text-slate-400">
+                <p className="text-xs text-[var(--text-muted)]">
                   คลิกที่แถวเพื่อสลับไปยังหน้าจัดการสินทรัพย์ประเภทนั้น
                 </p>
               </div>
-              <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+              <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)] tabular-nums">
                 ทั้งหมด {enrichedRows.length} ประเภท
               </span>
             </div>
 
             {enrichedRows.length === 0 ? (
-              <div className="px-5 py-10 text-center text-sm text-slate-500 dark:text-slate-400">
+              <div className="px-5 py-10 text-center text-sm text-[var(--text-muted)]">
                 ไม่พบข้อมูลใน View `v_total_wealth_current`
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full min-w-[740px] border-collapse text-left text-xs md:text-sm">
                   <thead>
-                    <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                    <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                       <th className="px-5 py-3">ประเภท</th>
                       <th className="px-4 py-3 text-right">เงินต้น</th>
                       <th className="px-4 py-3 text-right">มูลค่าปัจจุบัน</th>
@@ -621,23 +678,23 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                       <th className="px-5 py-3 text-right">อัปเดตล่าสุด</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                  <tbody className="divide-y divide-[var(--border-hairline)]">
                     {enrichedRows.map((row) => {
                       const clickable = Boolean(onNavigateTab && row.targetTab);
                       const rowPnlTone =
                         row.unrealized_pnl_thb > 0
-                          ? 'text-[#10B981] dark:text-emerald-400'
+                          ? 'text-[var(--color-success)]'
                           : row.unrealized_pnl_thb < 0
-                            ? 'text-[#F43F5E] dark:text-rose-400'
-                            : 'text-slate-600 dark:text-slate-300';
+                            ? 'text-[var(--color-critical)]'
+                            : 'text-[var(--text-secondary)]';
                       const rowRoiTone =
                         row.roi_pct === null
-                          ? 'text-slate-400 dark:text-slate-500'
+                          ? 'text-[var(--text-muted)]'
                           : row.roi_pct > 0
-                            ? 'text-[#10B981] dark:text-emerald-400'
+                            ? 'text-[var(--color-success)]'
                             : row.roi_pct < 0
-                              ? 'text-[#F43F5E] dark:text-rose-400'
-                              : 'text-slate-600 dark:text-slate-300';
+                              ? 'text-[var(--color-critical)]'
+                              : 'text-[var(--text-secondary)]';
 
                       return (
                         <tr
@@ -645,10 +702,8 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                           onClick={() => {
                             if (clickable) onNavigateTab(row.targetTab);
                           }}
-                          className={`transition-colors ${
-                            clickable
-                              ? 'cursor-pointer hover:bg-slate-50 dark:hover:bg-slate-800/70'
-                              : ''
+                          className={`bg-[var(--bg-card)] transition-colors ${
+                            clickable ? 'cursor-pointer hover:bg-[var(--bg-surface-soft)]' : ''
                           }`}
                         >
                           <td className="px-5 py-3.5">
@@ -657,18 +712,18 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                                 className="h-2.5 w-2.5 shrink-0 rounded-full"
                                 style={{ backgroundColor: row.color }}
                               />
-                              <span className="font-semibold text-slate-900 dark:text-slate-50">
+                              <span className="font-semibold text-[var(--text-primary)]">
                                 {row.label}
                               </span>
                               {clickable && (
-                                <ArrowUpRight className="h-3.5 w-3.5 text-slate-400 dark:text-slate-500" />
+                                <ArrowUpRight className="h-3.5 w-3.5 text-[var(--text-muted)]" />
                               )}
                             </div>
                           </td>
-                          <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                          <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                             {formatThbAmount(row.total_cost_thb)}
                           </td>
-                          <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                          <td className="px-4 py-3.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                             {formatThbAmount(row.current_value_thb)}
                           </td>
                           <td
@@ -681,10 +736,10 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                           >
                             {row.roi_pct !== null ? formatPercent(row.roi_pct) : '—'}
                           </td>
-                          <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                          <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                             {formatNumber(row.allocationPct, 2)}%
                           </td>
-                          <td className="px-5 py-3.5 text-right text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                          <td className="px-5 py-3.5 text-right text-xs text-[var(--text-muted)] tabular-nums">
                             {row.last_price_date ? formatDateTH(row.last_price_date) : '—'}
                           </td>
                         </tr>
@@ -692,14 +747,14 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                     })}
                   </tbody>
                   <tfoot>
-                    <tr className="border-t border-slate-200 bg-slate-50 font-semibold dark:border-slate-700 dark:bg-slate-800/80">
-                      <td className="px-5 py-3.5 text-slate-900 dark:text-slate-50">
+                    <tr className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] font-semibold">
+                      <td className="px-5 py-3.5 text-[var(--text-primary)]">
                         รวมทั้งหมด (Total)
                       </td>
-                      <td className="px-4 py-3.5 text-right text-slate-900 tabular-nums dark:text-slate-50">
+                      <td className="px-4 py-3.5 text-right text-[var(--text-primary)] tabular-nums">
                         {formatThbAmount(summary.totalCostThb)}
                       </td>
-                      <td className="px-4 py-3.5 text-right text-slate-900 tabular-nums dark:text-slate-50">
+                      <td className="px-4 py-3.5 text-right text-[var(--text-primary)] tabular-nums">
                         {formatThbAmount(summary.netWorthThb)}
                       </td>
                       <td className={`px-4 py-3.5 text-right tabular-nums ${pnlColorClass}`}>
@@ -708,10 +763,10 @@ export function TotalWealthDashboard({ isDark = false, onNavigateTab }) {
                       <td className={`px-4 py-3.5 text-right tabular-nums ${roiColorClass}`}>
                         {summary.totalRoiPct !== null ? formatPercent(summary.totalRoiPct) : '—'}
                       </td>
-                      <td className="px-4 py-3.5 text-right text-slate-900 tabular-nums dark:text-slate-50">
+                      <td className="px-4 py-3.5 text-right text-[var(--text-primary)] tabular-nums">
                         {summary.netWorthThb > 0 ? '100.00%' : '0.00%'}
                       </td>
-                      <td className="px-5 py-3.5 text-right text-slate-400">—</td>
+                      <td className="px-5 py-3.5 text-right text-[var(--text-muted)]">—</td>
                     </tr>
                   </tfoot>
                 </table>

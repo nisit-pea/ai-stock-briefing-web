@@ -48,20 +48,20 @@ function getAssetClassBadge(assetClass) {
     return {
       label: 'ทองคำแท่ง',
       className:
-        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-400',
+        'border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] text-[var(--color-attention)] dark:text-[var(--color-warning)]',
     };
   }
   if (cls === 'CRYPTO') {
     return {
       label: 'Crypto',
       className:
-        'border-violet-200 bg-violet-50 text-violet-700 dark:border-violet-500/35 dark:bg-violet-500/15 dark:text-violet-300',
+        'border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] text-[var(--brand-primary)]',
     };
   }
   return {
     label: cls || 'อื่นๆ',
     className:
-      'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+      'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]',
   };
 }
 
@@ -71,13 +71,13 @@ function getTxTypeBadge(txType) {
     return {
       label: type,
       className:
-        'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400',
+        'border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]',
     };
   }
   return {
     label: type || 'SELL',
     className:
-      'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-400',
+      'border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)] text-[var(--color-critical)]',
   };
 }
 
@@ -89,20 +89,20 @@ function getExchangeBadge(exchange) {
     return {
       label,
       className:
-        'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-300',
+        'border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]',
     };
   }
   if (lower.includes('binance')) {
     return {
       label,
       className:
-        'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300',
+        'border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] text-[var(--color-attention)] dark:text-[var(--color-warning)]',
     };
   }
   return {
     label,
     className:
-      'border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300',
+      'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]',
   };
 }
 
@@ -301,40 +301,42 @@ export function CryptoGoldView() {
 
   const pnlColorClass =
     filteredSummary.totalPnlThb > 0
-      ? 'text-[#10B981] dark:text-emerald-400'
+      ? 'text-[var(--color-success)]'
       : filteredSummary.totalPnlThb < 0
-        ? 'text-[#F43F5E] dark:text-rose-400'
-        : 'text-slate-900 dark:text-slate-50';
+        ? 'text-[var(--color-critical)]'
+        : 'text-[var(--text-primary)]';
 
   const roiColorClass =
     filteredSummary.totalRoiPct > 0
-      ? 'text-[#10B981] dark:text-emerald-400'
+      ? 'text-[var(--color-success)]'
       : filteredSummary.totalRoiPct < 0
-        ? 'text-[#F43F5E] dark:text-rose-400'
-        : 'text-slate-900 dark:text-slate-50';
+        ? 'text-[var(--color-critical)]'
+        : 'text-[var(--text-primary)]';
 
   return (
     <div className="space-y-6">
       {/* Header + Filters + Actions */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <Coins className="h-5 w-5 text-amber-500 dark:text-amber-400" />
-            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
+              <Coins className="h-4.5 w-4.5" />
+            </span>
+            <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] md:text-[28px]">
               Crypto &amp; ทองคำแท่ง
             </h2>
           </div>
-          <p className="mt-0.5 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-xs text-[var(--text-muted)] md:text-sm">
             ติดตามพอร์ตทองคำแท่งไทย (GOLD_TH) และคริปโตเคอร์เรนซี (CRYPTO) พร้อมประวัติซื้อ-ขาย
           </p>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Asset Type Filter */}
+          {/* Asset Type Filter (Capsule Pills) */}
           <div
             role="group"
             aria-label="กรองประเภทสินทรัพย์"
-            className="inline-flex rounded-lg border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80"
+            className="inline-flex items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-1"
           >
             {FILTER_OPTIONS.map((opt) => {
               const active = assetFilter === opt.id;
@@ -343,10 +345,10 @@ export function CryptoGoldView() {
                   key={opt.id}
                   type="button"
                   onClick={() => setAssetFilter(opt.id)}
-                  className={`cursor-pointer rounded-md px-3 py-1.5 text-xs md:text-sm font-semibold transition-colors ${
+                  className={`cursor-pointer rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors md:text-sm ${
                     active
-                      ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                      : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                      ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                      : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                   }`}
                 >
                   {opt.label}
@@ -379,10 +381,10 @@ export function CryptoGoldView() {
             type="button"
             onClick={handleRefreshAll}
             disabled={loading || loadingCash}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700"
+            className="btn-pill-outline text-xs md:text-sm"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${
+              className={`h-3.5 w-3.5 text-[var(--brand-primary)] ${
                 loading || loadingCash ? 'animate-spin' : ''
               }`}
             />
@@ -396,7 +398,7 @@ export function CryptoGoldView() {
               setEditingTx(null);
               setShowTxModal(true);
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
+            className="btn-pill-ink text-xs md:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>บันทึกซื้อ-ขาย</span>
@@ -408,17 +410,17 @@ export function CryptoGoldView() {
       {toastMsg && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs md:text-sm text-[#047857] dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_10%,transparent)] px-4 py-3 text-xs text-[var(--color-success)] md:text-sm"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{toastMsg}</span>
+            <span className="font-medium">{toastMsg}</span>
           </div>
           <button
             type="button"
             onClick={() => setToastMsg(null)}
             aria-label="ปิดการแจ้งเตือน"
-            className="cursor-pointer rounded p-0.5 hover:bg-emerald-500/15"
+            className="cursor-pointer rounded-full p-1 transition-colors hover:bg-[color-mix(in_srgb,var(--color-success)_16%,transparent)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -429,16 +431,16 @@ export function CryptoGoldView() {
       {(error || cashError || actionError) && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-4 py-3 text-xs text-[var(--color-critical)] md:text-sm"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{actionError || error || cashError}</span>
+            <span className="font-medium">{actionError || error || cashError}</span>
           </div>
           <button
             type="button"
             onClick={handleRefreshAll}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-rose-500/50 dark:bg-slate-800 dark:text-rose-300"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] bg-[var(--bg-card)] px-3.5 py-1 text-xs font-semibold text-[var(--color-critical)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>ลองใหม่</span>
@@ -454,17 +456,17 @@ export function CryptoGoldView() {
         {/* Card 1: Current Value */}
         <div className="card-executive flex flex-col justify-between p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
               มูลค่าปัจจุบันรวม (THB)
             </span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               <Wallet className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+          <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
             {formatThbAmount(filteredSummary.totalValueThb)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
             ถือครองอยู่ {filteredHoldings.length} สินทรัพย์
           </p>
         </div>
@@ -472,17 +474,17 @@ export function CryptoGoldView() {
         {/* Card 2: Total Cost */}
         <div className="card-executive flex flex-col justify-between p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
               เงินต้นรวม (THB)
             </span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]">
               <Coins className="h-4 w-4" />
             </span>
           </div>
-          <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+          <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
             {formatThbAmount(filteredSummary.totalCostThb)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)]">
             ต้นทุนสุทธิรวมค่าธรรมเนียม/ค่าบล็อก
           </p>
         </div>
@@ -490,14 +492,14 @@ export function CryptoGoldView() {
         {/* Card 3: Unrealized P&L */}
         <div className="card-executive flex flex-col justify-between p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
               กำไร/ขาดทุนสุทธิ (THB)
             </span>
             <span
-              className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border ${
+              className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
                 filteredSummary.totalPnlThb >= 0
-                  ? 'border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400'
-                  : 'border-[#FECDD3] bg-[#FFF1F2] text-[#F43F5E] dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-400'
+                  ? 'bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]'
+                  : 'bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)] text-[var(--color-critical)]'
               }`}
             >
               {filteredSummary.totalPnlThb >= 0 ? (
@@ -508,11 +510,11 @@ export function CryptoGoldView() {
             </span>
           </div>
           <p
-            className={`mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight tabular-nums ${pnlColorClass}`}
+            className={`mt-3 font-display text-2xl font-bold tracking-tight tabular-nums md:text-3xl ${pnlColorClass}`}
           >
             {formatSignedThbAmount(filteredSummary.totalPnlThb)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)]">
             คำนวณจากราคาล่าสุดในระบบ
           </p>
         </div>
@@ -520,19 +522,19 @@ export function CryptoGoldView() {
         {/* Card 4: ROI % */}
         <div className="card-executive flex flex-col justify-between p-5">
           <div className="flex items-center justify-between gap-2">
-            <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+            <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
               ROI รวม (%)
             </span>
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-sky-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               <Percent className="h-4 w-4" />
             </span>
           </div>
           <p
-            className={`mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight tabular-nums ${roiColorClass}`}
+            className={`mt-3 font-display text-2xl font-bold tracking-tight tabular-nums md:text-3xl ${roiColorClass}`}
           >
             {formatPercent(filteredSummary.totalRoiPct)}
           </p>
-          <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+          <p className="mt-1.5 text-xs text-[var(--text-muted)]">
             ผลตอบแทนตามตัวกรองที่เลือก
           </p>
         </div>
@@ -540,17 +542,17 @@ export function CryptoGoldView() {
 
       {/* Section: Cash Waiting to Invest (Crypto & Gold) */}
       <section className="card-executive overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-5 py-4">
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+              <h3 className="font-display text-base font-bold text-[var(--text-primary)] md:text-lg">
                 เงินสดรอลงทุน (Crypto &amp; ทองคำ)
               </h3>
-              <span className="rounded-full border border-cyan-200 bg-cyan-50 px-2.5 py-0.5 text-xs font-bold text-cyan-700 tabular-nums dark:border-cyan-500/35 dark:bg-cyan-500/15 dark:text-cyan-300">
+              <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_30%,transparent)] bg-[var(--brand-tint)] px-3 py-0.5 text-xs font-bold text-[var(--brand-primary)] tabular-nums">
                 รวม {formatThbAmount(totalCashThb)}
               </span>
             </div>
-            <p className="mt-0.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+            <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
               Crypto: {formatThbAmount(cryptoCashThb)} • ทองคำไทย: {formatThbAmount(goldCashThb)}
             </p>
           </div>
@@ -561,7 +563,7 @@ export function CryptoGoldView() {
               setEditingCash(null);
               setShowCashModal(true);
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-cyan-200 bg-cyan-50 px-3 py-1.5 text-xs md:text-sm font-semibold text-cyan-700 shadow-xs transition-colors hover:border-cyan-600 hover:bg-cyan-600 hover:text-white dark:border-cyan-500/40 dark:bg-cyan-500/15 dark:text-cyan-300 dark:hover:bg-cyan-500 dark:hover:text-white"
+            className="btn-pill-cobalt text-xs md:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>เพิ่มบัญชีเงินสด</span>
@@ -569,19 +571,19 @@ export function CryptoGoldView() {
         </div>
 
         {loadingCash && filteredCashAccounts.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-5 py-8 text-sm text-slate-500 dark:text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+          <div className="flex items-center justify-center gap-2 px-5 py-8 text-sm text-[var(--text-muted)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
             <span>กำลังโหลดข้อมูลบัญชีเงินสด...</span>
           </div>
         ) : filteredCashAccounts.length === 0 ? (
-          <div className="px-5 py-8 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-8 text-center text-xs text-[var(--text-muted)] md:text-sm">
             ยังไม่มีบัญชีเงินสดรอลงทุนในหมวดนี้ กดปุ่ม &quot;+ เพิ่มบัญชีเงินสด&quot; เพื่อเริ่มต้นบันทึก
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[760px] border-collapse text-left text-xs md:text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   <th className="px-5 py-3">ชื่อบัญชี</th>
                   <th className="px-4 py-3">พอร์ต</th>
                   <th className="px-4 py-3 text-right">ยอดคงเหลือ</th>
@@ -590,7 +592,7 @@ export function CryptoGoldView() {
                   <th className="px-5 py-3 text-right">จัดการ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {filteredCashAccounts.map((acc) => {
                   const groupBadge = getAssetClassBadge(acc.asset_group);
                   const isUsdtAcc = acc.currency === 'USDT';
@@ -599,14 +601,14 @@ export function CryptoGoldView() {
                   return (
                     <tr
                       key={acc.id}
-                      className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                     >
                       <td className="px-5 py-3.5">
-                        <div className="font-display font-bold text-slate-900 dark:text-slate-50">
+                        <div className="font-display font-bold text-[var(--text-primary)]">
                           {acc.account_name}
                         </div>
                         {acc.updated_at && (
-                          <div className="text-[11px] text-slate-500 tabular-nums dark:text-slate-400">
+                          <div className="text-[11px] text-[var(--text-muted)] tabular-nums">
                             อัปเดต {formatDateTimeTH(acc.updated_at)}
                           </div>
                         )}
@@ -619,21 +621,21 @@ export function CryptoGoldView() {
                         </span>
                       </td>
                       <td className="px-4 py-3.5 text-right tabular-nums">
-                        <div className="font-semibold text-slate-900 dark:text-slate-100">
+                        <div className="font-semibold text-[var(--text-primary)]">
                           {isUsdtAcc
                             ? `${formatNumber(acc.balance, 2)} USDT`
                             : formatThbAmount(acc.balance)}
                         </div>
                         {fxLabel && (
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="text-[11px] text-[var(--text-muted)]">
                             เรท {fxLabel} THB/USDT
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-bold text-cyan-700 tabular-nums dark:text-cyan-400">
+                      <td className="px-4 py-3.5 text-right font-bold text-[var(--brand-primary)] tabular-nums">
                         {formatThbAmount(acc.balance_thb)}
                       </td>
-                      <td className="max-w-[200px] truncate px-4 py-3.5 text-xs text-slate-600 dark:text-slate-400">
+                      <td className="max-w-[200px] truncate px-4 py-3.5 text-xs text-[var(--text-muted)]">
                         {acc.note || '—'}
                       </td>
                       <td className="whitespace-nowrap px-5 py-3.5 text-right">
@@ -645,7 +647,7 @@ export function CryptoGoldView() {
                               setShowCashModal(true);
                             }}
                             aria-label={`แก้ไขบัญชี ${acc.account_name}`}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             <span>แก้ไข</span>
@@ -654,7 +656,7 @@ export function CryptoGoldView() {
                             type="button"
                             onClick={() => setConfirmDeleteCash(acc)}
                             aria-label={`ลบบัญชี ${acc.account_name}`}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] hover:text-[var(--color-critical)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>ลบ</span>
@@ -672,34 +674,34 @@ export function CryptoGoldView() {
 
       {/* Table 1: Current Holdings */}
       <section className="card-executive overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
           <div>
-            <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+            <h3 className="font-display text-base font-bold text-[var(--text-primary)] md:text-lg">
               พอร์ตถือครองปัจจุบัน
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[var(--text-muted)]">
               แสดงเฉพาะสินทรัพย์ที่มีจำนวนถือครองคงเหลือมากกว่า 0
             </p>
           </div>
-          <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+          <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
             {filteredHoldings.length} รายการ
           </span>
         </div>
 
         {loading && filteredHoldings.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+          <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--text-muted)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
             <span>กำลังโหลดข้อมูลพอร์ตถือครอง...</span>
           </div>
         ) : filteredHoldings.length === 0 ? (
-          <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
             ยังไม่มีสินทรัพย์ที่ถือครองในหมวดนี้ กดปุ่ม &quot;+ บันทึกซื้อ-ขาย&quot; เพื่อเพิ่มรายการแรก
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[860px] border-collapse text-left text-xs md:text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   <th className="px-5 py-3">สินทรัพย์</th>
                   <th className="px-4 py-3 text-right">จำนวนถือครอง</th>
                   <th className="px-4 py-3 text-right">ต้นทุนเฉลี่ย (THB)</th>
@@ -709,60 +711,60 @@ export function CryptoGoldView() {
                   <th className="px-5 py-3 text-right">กำไร/ขาดทุน</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {filteredHoldings.map((item) => {
                   const classBadge = getAssetClassBadge(item.asset_class);
                   const rowPnlTone =
                     item.unrealizedPnlThb > 0
-                      ? 'text-[#10B981] dark:text-emerald-400'
+                      ? 'text-[var(--color-success)]'
                       : item.unrealizedPnlThb < 0
-                        ? 'text-[#F43F5E] dark:text-rose-400'
-                        : 'text-slate-600 dark:text-slate-300';
+                        ? 'text-[var(--color-critical)]'
+                        : 'text-[var(--text-muted)]';
 
                   return (
                     <tr
                       key={item.symbol}
-                      className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                     >
                       <td className="px-5 py-3.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+                          <span className="font-display font-bold text-[var(--text-primary)]">
                             {item.symbol}
                           </span>
                           <span
-                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[11px] font-semibold ${classBadge.className}`}
+                            className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-semibold ${classBadge.className}`}
                           >
                             {classBadge.label}
                           </span>
                         </div>
-                        <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-400">
+                        <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                           {item.asset_name}
                           {item.market_source ? ` • ${item.market_source}` : ''}
                         </p>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                      <td className="px-4 py-3.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                         <div>{formatAssetQuantity(item.netQuantity, item.asset_class)}</div>
-                        <div className="text-[11px] font-normal text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] font-normal text-[var(--text-muted)]">
                           {item.unit}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                      <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                         {formatThbAmount(item.avgCostThb)}
                       </td>
                       <td className="px-4 py-3.5 text-right tabular-nums">
-                        <div className="font-semibold text-slate-900 dark:text-slate-50">
+                        <div className="font-semibold text-[var(--text-primary)]">
                           {item.latestPriceThb !== null
                             ? formatThbAmount(item.latestPriceThb)
                             : '—'}
                         </div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                        <div className="text-[11px] text-[var(--text-muted)]">
                           {item.latestPriceDate ? formatDateTH(item.latestPriceDate) : 'ยังไม่มีราคา'}
                         </div>
                       </td>
-                      <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                      <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                         {formatThbAmount(item.netCostThb)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                      <td className="px-4 py-3.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                         {formatThbAmount(item.marketValueThb)}
                       </td>
                       <td className={`px-5 py-3.5 text-right tabular-nums ${rowPnlTone}`}>
@@ -784,34 +786,34 @@ export function CryptoGoldView() {
 
       {/* Table 2: Transaction History */}
       <section className="card-executive overflow-hidden">
-        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
           <div>
-            <h3 className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+            <h3 className="font-display text-base font-bold text-[var(--text-primary)] md:text-lg">
               ประวัติรายการซื้อ-ขาย (Transactions)
             </h3>
-            <p className="text-xs text-slate-500 dark:text-slate-400">
+            <p className="text-xs text-[var(--text-muted)]">
               เรียงจากรายการล่าสุดลงมา
             </p>
           </div>
-          <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+          <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
             {filteredTransactions.length} รายการ
           </span>
         </div>
 
         {loading && filteredTransactions.length === 0 ? (
-          <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
-            <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+          <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--text-muted)]">
+            <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
             <span>กำลังโหลดประวัติรายการ...</span>
           </div>
         ) : filteredTransactions.length === 0 ? (
-          <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+          <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
             ยังไม่มีประวัติรายการซื้อ-ขายในหมวดนี้
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full min-w-[920px] border-collapse text-left text-xs md:text-sm">
               <thead>
-                <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                   <th className="px-5 py-3">วันที่</th>
                   <th className="px-4 py-3">ประเภท</th>
                   <th className="px-4 py-3">สินทรัพย์</th>
@@ -823,7 +825,7 @@ export function CryptoGoldView() {
                   <th className="px-5 py-3 text-right">จัดการ</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+              <tbody className="divide-y divide-[var(--border-hairline)]">
                 {filteredTransactions.map((tx) => {
                   const typeBadge = getTxTypeBadge(tx.tx_type);
                   const exchangeBadge = getExchangeBadge(tx.exchange);
@@ -834,9 +836,9 @@ export function CryptoGoldView() {
                   return (
                     <tr
                       key={tx.id ?? `${tx.tx_date}-${tx.symbol}-${tx.quantity}`}
-                      className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                     >
-                      <td className="whitespace-nowrap px-5 py-3 text-slate-700 tabular-nums dark:text-slate-300">
+                      <td className="whitespace-nowrap px-5 py-3 text-[var(--text-secondary)] tabular-nums">
                         {formatDateTH(tx.tx_date)}
                       </td>
                       <td className="px-4 py-3">
@@ -848,7 +850,7 @@ export function CryptoGoldView() {
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-1.5">
-                          <span className="font-display font-bold text-slate-900 dark:text-slate-50">
+                          <span className="font-display font-bold text-[var(--text-primary)]">
                             {tx.symbol}
                           </span>
                           {exchangeBadge && (
@@ -860,22 +862,22 @@ export function CryptoGoldView() {
                           )}
                         </div>
                         {assetMeta?.asset_name && (
-                          <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          <div className="text-[11px] text-[var(--text-muted)]">
                             {assetMeta.asset_name}
                           </div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right font-medium text-slate-900 tabular-nums dark:text-slate-100">
+                      <td className="px-4 py-3 text-right font-medium text-[var(--text-primary)] tabular-nums">
                         {formatAssetQuantity(tx.quantity, tx.asset_class)}
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                      <td className="px-4 py-3 text-right text-[var(--text-secondary)] tabular-nums">
                         {isUsdtTx ? (
                           <>
-                            <div className="font-medium text-slate-900 dark:text-slate-100">
+                            <div className="font-medium text-[var(--text-primary)]">
                               {formatUsdtAmount(tx.price_per_unit)}
                             </div>
                             {fxRateLabel && (
-                              <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                              <div className="text-[11px] text-[var(--text-muted)]">
                                 เรท {fxRateLabel} THB/USDT
                               </div>
                             )}
@@ -884,13 +886,13 @@ export function CryptoGoldView() {
                           formatThbAmount(tx.price_per_unit)
                         )}
                       </td>
-                      <td className="px-4 py-3 text-right text-slate-600 tabular-nums dark:text-slate-400">
+                      <td className="px-4 py-3 text-right text-[var(--text-muted)] tabular-nums">
                         {formatThbAmount(tx.fee)}
                       </td>
-                      <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                      <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                         {formatThbAmount(tx.total_amount_thb)}
                       </td>
-                      <td className="max-w-[200px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                      <td className="max-w-[200px] truncate px-4 py-3 text-xs text-[var(--text-muted)]">
                         {tx.note || '—'}
                       </td>
                       <td className="whitespace-nowrap px-5 py-3 text-right">
@@ -902,7 +904,7 @@ export function CryptoGoldView() {
                               setShowTxModal(true);
                             }}
                             aria-label={`แก้ไขรายการ ${tx.symbol}`}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             <span>แก้ไข</span>
@@ -911,7 +913,7 @@ export function CryptoGoldView() {
                             type="button"
                             onClick={() => setConfirmDeleteTx(tx)}
                             aria-label={`ลบรายการ ${tx.symbol}`}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] hover:text-[var(--color-critical)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>ลบ</span>
@@ -963,35 +965,35 @@ export function CryptoGoldView() {
           onClick={() => {
             if (!deleting) setConfirmDeleteCash(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+            className="modal-container-global w-full max-w-md p-6"
           >
             <h3
               id="confirm-delete-other-cash-title"
-              className="font-display text-base font-bold text-slate-900 dark:text-slate-50"
+              className="font-display text-base font-bold text-[var(--text-primary)]"
             >
               ยืนยันการลบบัญชีเงินสด
             </h3>
-            <p className="mt-2 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-xs text-[var(--text-secondary)] md:text-sm">
               คุณต้องการลบบัญชีเงินสด{' '}
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-semibold text-[var(--text-primary)]">
                 {confirmDeleteCash.account_name}
               </span>{' '}
               ยอดเทียบเท่า{' '}
-              <span className="font-semibold tabular-nums">
+              <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                 {formatThbAmount(confirmDeleteCash.balance_thb)}
               </span>{' '}
               ใช่หรือไม่?
             </p>
-            <div className="mt-5 flex items-center justify-end gap-2">
+            <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDeleteCash(null)}
-                className="cursor-pointer rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="btn-pill-outline text-xs md:text-sm"
               >
                 ยกเลิก
               </button>
@@ -999,7 +1001,7 @@ export function CryptoGoldView() {
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmDeleteCash}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#F43F5E] px-3.5 py-2 text-xs md:text-sm font-semibold text-white hover:bg-[#E11D48] disabled:opacity-60 dark:bg-rose-500 dark:hover:bg-rose-400"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-critical)] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 md:text-sm"
               >
                 {deleting ? (
                   <>
@@ -1027,39 +1029,39 @@ export function CryptoGoldView() {
           onClick={() => {
             if (!deleting) setConfirmDeleteTx(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+            className="modal-container-global w-full max-w-md p-6"
           >
             <h3
               id="confirm-delete-other-tx-title"
-              className="font-display text-base font-bold text-slate-900 dark:text-slate-50"
+              className="font-display text-base font-bold text-[var(--text-primary)]"
             >
               ยืนยันการลบรายการซื้อ-ขาย
             </h3>
-            <p className="mt-2 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-xs text-[var(--text-secondary)] md:text-sm">
               คุณต้องการลบรายการ{' '}
-              <span className="font-semibold text-slate-900 dark:text-slate-100">
+              <span className="font-semibold text-[var(--text-primary)]">
                 {confirmDeleteTx.tx_type} {confirmDeleteTx.symbol}
               </span>{' '}
               จำนวน{' '}
-              <span className="font-semibold tabular-nums">
+              <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                 {formatAssetQuantity(confirmDeleteTx.quantity, confirmDeleteTx.asset_class)}
               </span>{' '}
               ยอดรวม{' '}
-              <span className="font-semibold tabular-nums">
+              <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                 {formatThbAmount(confirmDeleteTx.total_amount_thb)}
               </span>{' '}
               วันที่ {formatDateTH(confirmDeleteTx.tx_date)} ใช่หรือไม่?
             </p>
-            <div className="mt-5 flex items-center justify-end gap-2">
+            <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDeleteTx(null)}
-                className="cursor-pointer rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="btn-pill-outline text-xs md:text-sm"
               >
                 ยกเลิก
               </button>
@@ -1067,7 +1069,7 @@ export function CryptoGoldView() {
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmDelete}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#F43F5E] px-3.5 py-2 text-xs md:text-sm font-semibold text-white hover:bg-[#E11D48] disabled:opacity-60 dark:bg-rose-500 dark:hover:bg-rose-400"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-critical)] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 md:text-sm"
               >
                 {deleting ? (
                   <>

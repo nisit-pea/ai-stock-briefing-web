@@ -119,10 +119,10 @@ export function GlobalMarketIndexStrip({
 
           const deltaColorClass =
             changePct === null
-              ? 'text-slate-400 dark:text-slate-500'
+              ? 'text-[var(--text-muted)]'
               : changePct >= 0
-                ? 'text-[#10B981] dark:text-emerald-400'
-                : 'text-[#F43F5E] dark:text-rose-400';
+                ? 'text-[var(--color-success)]'
+                : 'text-[var(--color-critical)]';
 
           return (
             <button
@@ -135,12 +135,12 @@ export function GlobalMarketIndexStrip({
                 isActive ? 'กำลังกรองตลาดนี้ คลิกเพื่อแสดงทุกตลาด' : 'คลิกเพื่อกรองหุ้นในตลาดนี้'
               }`}
               title={tooltipText}
-              className={`min-w-[152px] shrink-0 rounded-lg border px-3 py-2.5 text-left transition-colors focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:focus:ring-offset-[#090D16] lg:min-w-0 ${
+              className={`min-w-[152px] shrink-0 rounded-2xl border px-3.5 py-2.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] lg:min-w-0 ${
                 isInteractive ? 'cursor-pointer' : 'cursor-default'
               } ${
                 isActive
-                  ? 'border-[#0284C7] bg-[#F0F9FF]/60 ring-1 ring-[#0284C7]/25 shadow-[0_1px_2px_0_rgba(2,132,199,0.08)] dark:border-sky-400 dark:bg-sky-500/15 dark:ring-sky-400/30'
-                  : 'border-slate-200 bg-white shadow-[0_1px_2px_0_rgba(15,23,42,0.04),0_1px_3px_0_rgba(15,23,42,0.02)] hover:border-slate-300 hover:bg-slate-50 dark:border-slate-800 dark:bg-[#111827] dark:shadow-none dark:hover:border-slate-700 dark:hover:bg-slate-800/80'
+                  ? 'border-[var(--brand-primary)] bg-[var(--brand-tint)]'
+                  : 'border-[var(--border-hairline)] bg-[var(--bg-card)] hover:border-[var(--border-input)] hover:bg-[var(--bg-surface-soft)]'
               }`}
             >
               {/* Line 1: Index Short Name + Region Badge */}
@@ -148,17 +148,17 @@ export function GlobalMarketIndexStrip({
                 <span
                   className={`truncate text-xs md:text-sm font-bold tracking-[0.01em] ${
                     isActive
-                      ? 'text-[#0284C7] dark:text-sky-400'
-                      : 'text-slate-700 dark:text-slate-300'
+                      ? 'text-[var(--brand-primary)]'
+                      : 'text-[var(--text-secondary)]'
                   }`}
                 >
                   {label}
                 </span>
                 <span
-                  className={`shrink-0 rounded border px-1.5 py-0.5 text-[11px] font-semibold leading-none tracking-[0.04em] ${
+                  className={`shrink-0 rounded-full border px-2 py-0.5 text-[10px] font-semibold leading-none tracking-[0.04em] ${
                     isActive
-                      ? 'border-[#BAE6FD] bg-[#E0F2FE] text-[#0369A1] dark:border-sky-400/40 dark:bg-sky-500/20 dark:text-sky-300'
-                      : 'border-slate-200 bg-slate-100 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                      ? 'border-[var(--brand-primary)]/35 bg-[var(--brand-primary)]/15 text-[var(--brand-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-muted)]'
                   }`}
                 >
                   {region}
@@ -169,8 +169,8 @@ export function GlobalMarketIndexStrip({
               <div
                 className={`font-display mt-1 truncate text-base md:text-lg font-bold leading-6 tracking-tight tabular-nums ${
                   value !== null
-                    ? 'text-slate-900 dark:text-slate-50'
-                    : 'text-slate-400 dark:text-slate-500'
+                    ? 'text-[var(--text-primary)]'
+                    : 'text-[var(--text-muted)]'
                 }`}
               >
                 {formattedValue}

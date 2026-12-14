@@ -20,10 +20,34 @@ import {
   computeStockPositionMetrics,
   formatApproxLocalCost,
   formatThbAmount,
+  isClosedPosition,
+  isHoldingPosition,
 } from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge, SentimentBadge } from './Badges';
 
 const MAX_HIGHLIGHT_ROWS = 5;
+
+function PositionStatusBadge({ stock }) {
+  if (isClosedPosition(stock) || stock?.is_active === false) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-[var(--border-input)] bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+        Closed
+      </span>
+    );
+  }
+  if (isHoldingPosition(stock)) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--brand-primary)]">
+        Holding
+      </span>
+    );
+  }
+  return (
+    <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)]">
+      Watchlist
+    </span>
+  );
+}
 
 export function HighlightsSection({
   filteredStocks,
@@ -60,17 +84,17 @@ export function HighlightsSection({
   return (
     <section aria-label="ไฮไลท์ข่าวหุ้นและความเห็นนักวิเคราะห์" className="card-executive overflow-hidden">
       {/* Section Header */}
-      <div className="flex flex-col gap-3 border-b border-slate-200 px-5 py-4 dark:border-slate-800 sm:flex-row sm:items-center sm:justify-between sm:px-6">
+      <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] px-5 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-6">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <h2 className="font-display text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
+            <h2 className="font-display text-base md:text-lg font-bold tracking-tight text-[var(--text-primary)]">
               {isClosedTab
                 ? 'รายการหุ้นที่ปิดสถานะแล้ว (Closed)'
                 : viewMode === 'table'
-                  ? 'Highlight ข่าวหุ้น & ความเห็นนักวิเคราะห์'
+                  ? 'รายการหุ้น & Highlight ข่าววิเคราะห์'
                   : 'การ์ดสรุปข้อมูลหุ้นรายตัวทั้งหมด'}
             </h2>
-            <span className="rounded-full border border-slate-200 bg-slate-50 px-2.5 py-0.5 text-xs font-semibold text-slate-600 tabular-nums dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
+            <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-xs font-semibold text-[var(--text-muted)] tabular-nums">
               {isClosedTab
                 ? `${filteredStocks.length} รายการ`
                 : viewMode === 'table'
@@ -78,26 +102,26 @@ export function HighlightsSection({
                   : `${filteredStocks.length} รายการ`}
             </span>
           </div>
-          <p className="mt-1 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-xs md:text-sm text-[var(--text-muted)]">
             {isClosedTab
               ? 'กดปุ่มไอคอนดินสอ (แก้ไข) เพื่อเปลี่ยนสถานะกลับเป็น Watchlist หรือ Holding หรือลบหุ้นออกจากระบบ'
               : `คลิกที่รายการหุ้นเพื่อซิงก์เปลี่ยนกราฟราคา 120 วันด้านบน หรือกดปุ่มเพื่ออ่านบทวิเคราะห์ฉบับเต็ม (${briefingType === 'weekly' ? 'รายสัปดาห์' : 'รายวัน'})`}
           </p>
         </div>
 
-        {/* View Mode Switcher */}
+        {/* View Mode Switcher (Capsule Pill) */}
         <div
           role="group"
           aria-label="รูปแบบการแสดงผล"
-          className="inline-flex self-start rounded border border-slate-200 bg-slate-50 p-0.5 dark:border-slate-700 dark:bg-slate-800/80 sm:self-auto"
+          className="inline-flex self-start rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-0.5 sm:self-auto"
         >
           <button
             type="button"
             onClick={() => setViewMode('table')}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-xs md:text-sm font-semibold transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs md:text-sm font-semibold transition-colors ${
               viewMode === 'table'
-                ? 'bg-[#0284C7] text-white dark:bg-sky-500'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <List className="h-3.5 w-3.5" />
@@ -106,10 +130,10 @@ export function HighlightsSection({
           <button
             type="button"
             onClick={() => setViewMode('cards')}
-            className={`inline-flex cursor-pointer items-center gap-1.5 rounded px-3 py-1.5 text-xs md:text-sm font-semibold transition-colors ${
+            className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs md:text-sm font-semibold transition-colors ${
               viewMode === 'cards'
-                ? 'bg-[#0284C7] text-white dark:bg-sky-500'
-                : 'text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+                ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
             }`}
           >
             <LayoutGrid className="h-3.5 w-3.5" />
@@ -121,11 +145,11 @@ export function HighlightsSection({
       {/* Empty State */}
       {filteredStocks.length === 0 ? (
         <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-          <Inbox className="mb-3 h-9 w-9 text-slate-400 dark:text-slate-500" />
-          <p className="text-sm md:text-base font-semibold text-slate-700 dark:text-slate-200">
+          <Inbox className="mb-3 h-9 w-9 text-[var(--text-muted)]" />
+          <p className="text-sm md:text-base font-semibold text-[var(--text-primary)]">
             ไม่พบหุ้นที่ตรงกับเงื่อนไขตัวกรอง
           </p>
-          <p className="mt-1 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-xs md:text-sm text-[var(--text-muted)]">
             ลองเปลี่ยนตลาด ล้างคำค้นหา หรือปิดตัวเลือก “ซ่อนหุ้นที่ไม่มีข่าวสำคัญ”
           </p>
         </div>
@@ -134,7 +158,7 @@ export function HighlightsSection({
         <div className="overflow-x-auto">
           <table className="w-full min-w-[880px] border-collapse text-left">
             <thead>
-              <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-[0.04em] text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+              <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-[0.04em] text-[var(--text-muted)]">
                 <th className="px-5 py-3 sm:px-6">หุ้น / ตลาด</th>
                 <th className="px-4 py-3 text-right">ราคาล่าสุด / 1D</th>
                 <th className="px-4 py-3 text-right">ต้นทุน / เป้าหมาย</th>
@@ -143,7 +167,7 @@ export function HighlightsSection({
                 <th className="px-5 py-3 text-right sm:px-6">รายละเอียด</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 text-sm dark:divide-slate-800">
+            <tbody className="divide-y divide-[var(--border-hairline)] text-sm">
               {highlightRows.map((stock) => {
                 const isSelected = stock.id === selectedTickerId;
                 const headline = stock?.briefing?.headline_th?.trim() || 'ไม่มีข่าวสำคัญ';
@@ -164,34 +188,30 @@ export function HighlightsSection({
                     onClick={() => (onOpenDetail ? onOpenDetail(stock) : onSelectTicker(stock.id))}
                     className={`cursor-pointer transition-colors ${
                       isSelected
-                        ? 'bg-[#F0F9FF]/80 dark:bg-sky-500/15'
-                        : 'bg-white hover:bg-slate-50 dark:bg-[#111827] dark:hover:bg-slate-800/80'
+                        ? 'bg-[var(--brand-tint)]'
+                        : 'bg-[var(--bg-card)] hover:bg-[var(--bg-surface-soft)]'
                     }`}
                   >
-                    {/* Symbol / Market / Company */}
+                    {/* Symbol / Market / Status / Company */}
                     <td
                       className={`px-5 py-3.5 align-top sm:px-6 ${
                         isSelected
-                          ? 'border-l-2 border-l-[#0284C7] dark:border-l-sky-400'
+                          ? 'border-l-2 border-l-[var(--brand-primary)]'
                           : 'border-l-2 border-l-transparent'
                       }`}
                     >
-                      <div className="flex items-center gap-2">
-                        <span className="font-display text-base md:text-lg font-bold text-slate-900 dark:text-slate-50">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-display text-base md:text-lg font-bold text-[var(--text-primary)]">
                           {stock.symbol}
                         </span>
                         <MarketBadge market={stock.market} />
-                        {stock?.is_active === false && (
-                          <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            Closed
-                          </span>
-                        )}
+                        <PositionStatusBadge stock={stock} />
                       </div>
-                      <p className="mt-0.5 max-w-[210px] truncate text-xs md:text-sm text-slate-600 dark:text-slate-400">
+                      <p className="mt-0.5 max-w-[210px] truncate text-xs md:text-sm text-[var(--text-muted)]">
                         {stock.company_name ?? '—'}
                       </p>
                       {stock?.briefing?.briefing_date && (
-                        <p className="mt-1 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+                        <p className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
                           {formatDateTH(stock.briefing.briefing_date)}
                         </p>
                       )}
@@ -199,7 +219,7 @@ export function HighlightsSection({
 
                     {/* Latest Close & 1D % */}
                     <td className="px-4 py-3.5 text-right align-top tabular-nums">
-                      <div className="font-display text-lg md:text-xl font-bold text-slate-900 dark:text-slate-50">
+                      <div className="font-display text-lg md:text-xl font-bold text-[var(--text-primary)]">
                         {formatPrice(stock.latestClose, stock.currency)}
                       </div>
                       <div className="mt-1 flex justify-end">
@@ -209,9 +229,9 @@ export function HighlightsSection({
 
                     {/* Avg Cost / Target Upside & Downside */}
                     <td className="px-4 py-3.5 text-right align-top text-xs md:text-sm tabular-nums">
-                      <div className="text-slate-600 dark:text-slate-300">
-                        <span className="text-slate-500 dark:text-slate-400">ทุน: </span>
-                        <span className="font-semibold text-slate-900 dark:text-slate-50">
+                      <div className="text-[var(--text-secondary)]">
+                        <span className="text-[var(--text-muted)]">ทุน: </span>
+                        <span className="font-semibold text-[var(--text-primary)]">
                           {pos.avgCostThb !== null ? formatThbAmount(pos.avgCostThb) : '-'}
                         </span>
                         {pos.avgCostThb !== null &&
@@ -219,34 +239,34 @@ export function HighlightsSection({
                             <span
                               className={`ml-1 text-xs font-semibold ${
                                 pos.pnlPct >= 0
-                                  ? 'text-[#10B981] dark:text-emerald-400'
-                                  : 'text-[#F43F5E] dark:text-rose-400'
+                                  ? 'text-[var(--color-success)]'
+                                  : 'text-[var(--color-critical)]'
                               }`}
                             >
                               ({formatPercent(pos.pnlPct)})
                             </span>
                           ) : (
-                            <span className="ml-1 text-xs font-semibold text-slate-400 dark:text-slate-500">
+                            <span className="ml-1 text-xs font-semibold text-[var(--text-muted)]">
                               (-)
                             </span>
                           ))}
                       </div>
                       {approxLocalAvgCost && (
-                        <div className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                        <div className="mt-0.5 text-xs text-[var(--text-muted)]">
                           {approxLocalAvgCost}
                         </div>
                       )}
-                      <div className="mt-1 text-slate-600 dark:text-slate-300">
-                        <span className="text-slate-500 dark:text-slate-400">Upside: </span>
-                        <span className="font-semibold text-[#10B981] dark:text-emerald-400">
+                      <div className="mt-1 text-[var(--text-secondary)]">
+                        <span className="text-[var(--text-muted)]">Upside: </span>
+                        <span className="font-semibold text-[var(--color-success)]">
                           {targetUpside !== null
                             ? formatPrice(targetUpside, stock.currency)
                             : '—'}
                         </span>
                       </div>
-                      <div className="mt-1 text-slate-600 dark:text-slate-300">
-                        <span className="text-slate-500 dark:text-slate-400">Downside: </span>
-                        <span className="font-semibold text-[#F43F5E] dark:text-rose-400">
+                      <div className="mt-1 text-[var(--text-secondary)]">
+                        <span className="text-[var(--text-muted)]">Downside: </span>
+                        <span className="font-semibold text-[var(--color-critical)]">
                           {targetDownside !== null
                             ? formatPrice(targetDownside, stock.currency)
                             : '—'}
@@ -264,20 +284,20 @@ export function HighlightsSection({
                       <p
                         className={`text-sm md:text-base font-semibold leading-relaxed ${
                           stock.hasMaterialNews
-                            ? 'text-slate-900 dark:text-slate-50'
-                            : 'text-slate-600 dark:text-slate-400'
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)]'
                         }`}
                       >
                         {headline}
                       </p>
                       {analystView && (
-                        <p className="mt-1 line-clamp-2 text-sm md:text-base leading-relaxed text-slate-600 dark:text-slate-300">
+                        <p className="mt-1 line-clamp-2 text-sm md:text-base leading-relaxed text-[var(--text-secondary)]">
                           {analystView}
                         </p>
                       )}
                     </td>
 
-                    {/* Action Buttons -> Edit + Modal */}
+                    {/* Action Buttons -> Capsule Edit + Read */}
                     <td className="px-5 py-3.5 text-right align-top sm:px-6">
                       <div className="inline-flex items-center justify-end gap-1.5">
                         {onEditStock && (
@@ -289,7 +309,7 @@ export function HighlightsSection({
                             }}
                             title={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
                             aria-label={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
-                            className="inline-flex cursor-pointer items-center justify-center rounded border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                           </button>
@@ -301,7 +321,7 @@ export function HighlightsSection({
                             onSelectTicker(stock.id);
                             onOpenModal(stock);
                           }}
-                          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-1.5 text-xs md:text-sm font-semibold text-slate-900 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                          className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs md:text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                         >
                           <BookOpen className="h-3.5 w-3.5" />
                           <span>อ่านฉบับเต็ม</span>
@@ -316,7 +336,7 @@ export function HighlightsSection({
         </div>
       ) : (
         /* ALL STOCK BRIEFING CARDS GRID */
-        <div className="grid grid-cols-1 gap-4 bg-slate-50/70 p-5 dark:bg-[#090D16]/60 md:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 bg-[var(--bg-surface-soft)]/60 p-5 md:grid-cols-2 xl:grid-cols-3">
           {filteredStocks.map((stock) => {
             const isSelected = stock.id === selectedTickerId;
             const headline = stock?.briefing?.headline_th?.trim() || 'ไม่มีข่าวสำคัญ';
@@ -334,28 +354,22 @@ export function HighlightsSection({
               <article
                 key={stock.id}
                 onClick={() => (onOpenDetail ? onOpenDetail(stock) : onSelectTicker(stock.id))}
-                className={`card-executive flex cursor-pointer flex-col justify-between p-5 transition-all hover:border-slate-300 dark:hover:border-slate-700 ${
-                  isSelected
-                    ? 'ring-2 ring-[#0284C7]/35 border-[#0284C7] dark:border-sky-400 dark:ring-sky-400/30'
-                    : ''
+                className={`card-executive flex cursor-pointer flex-col justify-between p-5 transition-colors hover:border-[var(--border-input)] ${
+                  isSelected ? 'border-[var(--brand-primary)] ring-2 ring-[var(--brand-ring)]' : ''
                 }`}
               >
                 <div>
-                  {/* Card Header: Symbol + Market + Sentiment + Edit */}
+                  {/* Card Header: Symbol + Market + Status + Sentiment + Edit */}
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-display text-base md:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-50">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <h3 className="font-display text-base md:text-lg font-bold tracking-tight text-[var(--text-primary)]">
                           {stock.symbol}
                         </h3>
                         <MarketBadge market={stock.market} />
-                        {stock?.is_active === false && (
-                          <span className="inline-flex items-center rounded-full border border-slate-300 bg-slate-100 px-2 py-0.5 text-[11px] font-semibold text-slate-600 dark:border-slate-600 dark:bg-slate-800 dark:text-slate-300">
-                            Closed
-                          </span>
-                        )}
+                        <PositionStatusBadge stock={stock} />
                       </div>
-                      <p className="mt-0.5 truncate text-xs md:text-sm text-slate-600 dark:text-slate-400">
+                      <p className="mt-0.5 truncate text-xs md:text-sm text-[var(--text-muted)]">
                         {stock.company_name ?? '—'}
                       </p>
                     </div>
@@ -369,7 +383,7 @@ export function HighlightsSection({
                           }}
                           title={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
                           aria-label={`แก้ไขข้อมูลหุ้น ${stock.symbol}`}
-                          className="inline-flex cursor-pointer items-center justify-center rounded border border-slate-200 bg-white p-1.5 text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                          className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                         >
                           <Pencil className="h-3.5 w-3.5" />
                         </button>
@@ -379,12 +393,12 @@ export function HighlightsSection({
                   </div>
 
                   {/* Price + Avg Cost + Target Upside/Downside Strip */}
-                  <div className="mt-3.5 grid grid-cols-3 gap-2.5 rounded-lg border border-slate-200/80 bg-slate-50 p-3 tabular-nums dark:border-slate-700/80 dark:bg-slate-800/80">
+                  <div className="mt-3.5 grid grid-cols-3 gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-3 tabular-nums">
                     <div>
-                      <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      <span className="block text-xs font-semibold text-[var(--text-muted)]">
                         ราคาปิดล่าสุด
                       </span>
-                      <span className="font-display mt-0.5 block text-lg md:text-xl font-bold text-slate-900 dark:text-slate-50">
+                      <span className="font-display mt-0.5 block text-lg md:text-xl font-bold text-[var(--text-primary)]">
                         {formatPrice(stock.latestClose, stock.currency)}
                       </span>
                       <div className="mt-1">
@@ -392,14 +406,14 @@ export function HighlightsSection({
                       </div>
                     </div>
                     <div>
-                      <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      <span className="block text-xs font-semibold text-[var(--text-muted)]">
                         ต้นทุนเฉลี่ย
                       </span>
-                      <span className="mt-1 block text-xs md:text-sm font-semibold text-slate-900 dark:text-slate-50">
+                      <span className="mt-1 block text-xs md:text-sm font-semibold text-[var(--text-primary)]">
                         {pos.avgCostThb !== null ? formatThbAmount(pos.avgCostThb) : '-'}
                       </span>
                       {approxLocalAvgCost && (
-                        <span className="mt-0.5 block text-xs font-normal text-slate-500 dark:text-slate-400">
+                        <span className="mt-0.5 block text-xs font-normal text-[var(--text-muted)]">
                           {approxLocalAvgCost}
                         </span>
                       )}
@@ -408,28 +422,28 @@ export function HighlightsSection({
                           <span
                             className={`mt-0.5 block text-xs md:text-sm font-bold ${
                               pos.pnlPct >= 0
-                                ? 'text-[#10B981] dark:text-emerald-400'
-                                : 'text-[#F43F5E] dark:text-rose-400'
+                                ? 'text-[var(--color-success)]'
+                                : 'text-[var(--color-critical)]'
                             }`}
                           >
                             {formatPercent(pos.pnlPct)}
                           </span>
                         ) : (
-                          <span className="mt-0.5 block text-xs font-semibold text-slate-400 dark:text-slate-500">
+                          <span className="mt-0.5 block text-xs font-semibold text-[var(--text-muted)]">
                             -
                           </span>
                         ))}
                     </div>
                     <div>
-                      <span className="block text-xs font-semibold text-slate-600 dark:text-slate-400">
+                      <span className="block text-xs font-semibold text-[var(--text-muted)]">
                         เป้าหมาย
                       </span>
-                      <span className="mt-1 block text-xs md:text-sm font-semibold text-[#10B981] dark:text-emerald-400">
+                      <span className="mt-1 block text-xs md:text-sm font-semibold text-[var(--color-success)]">
                         {targetUpside !== null
                           ? formatPrice(targetUpside, stock.currency)
                           : '—'}
                       </span>
-                      <span className="mt-0.5 block text-xs md:text-sm font-semibold text-[#F43F5E] dark:text-rose-400">
+                      <span className="mt-0.5 block text-xs md:text-sm font-semibold text-[var(--color-critical)]">
                         {targetDownside !== null
                           ? formatPrice(targetDownside, stock.currency)
                           : '—'}
@@ -439,9 +453,9 @@ export function HighlightsSection({
 
                   {/* Headline */}
                   <div className="mt-4">
-                    <div className="flex items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-400">
-                        <FileText className="h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400" />
+                    <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
+                      <span className="inline-flex items-center gap-1 font-semibold uppercase tracking-wider text-[var(--text-muted)]">
+                        <FileText className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
                         พาดหัวสรุป
                       </span>
                       {stock?.briefing?.briefing_date && (
@@ -453,8 +467,8 @@ export function HighlightsSection({
                     <p
                       className={`mt-1.5 text-sm md:text-base font-semibold leading-relaxed ${
                         stock.hasMaterialNews
-                          ? 'text-slate-900 dark:text-slate-50'
-                          : 'text-slate-600 dark:text-slate-400'
+                          ? 'text-[var(--text-primary)]'
+                          : 'text-[var(--text-muted)]'
                       }`}
                     >
                       {headline}
@@ -463,15 +477,15 @@ export function HighlightsSection({
 
                   {/* Key Developments Bullet List */}
                   {developments.length > 0 && (
-                    <ul className="mt-3 space-y-1.5 border-t border-slate-100 pt-3 text-sm md:text-base leading-relaxed text-slate-700 dark:border-slate-800 dark:text-slate-300">
+                    <ul className="mt-3 space-y-1.5 border-t border-[var(--border-hairline)] pt-3 text-sm md:text-base leading-relaxed text-[var(--text-secondary)]">
                       {developments.slice(0, 3).map((point, idx) => (
                         <li key={idx} className="flex items-start gap-2">
-                          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[#0284C7] dark:bg-sky-400" />
+                          <span className="mt-2 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--brand-primary)]" />
                           <span>{point}</span>
                         </li>
                       ))}
                       {developments.length > 3 && (
-                        <li className="pl-3.5 text-xs md:text-sm font-medium text-[#0284C7] dark:text-sky-400">
+                        <li className="pl-3.5 text-xs md:text-sm font-medium text-[var(--brand-primary)]">
                           + อีก {developments.length - 3} ประเด็นในรายละเอียดฉบับเต็ม
                         </li>
                       )}
@@ -480,12 +494,12 @@ export function HighlightsSection({
 
                   {/* Analyst View */}
                   {analystView && (
-                    <div className="mt-3 rounded-lg border border-slate-200/80 bg-slate-50 p-3 dark:border-slate-700/80 dark:bg-slate-800/80">
-                      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-slate-600 dark:text-slate-300">
-                        <Sparkles className="h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400" />
+                    <div className="mt-3 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-3">
+                      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[var(--text-muted)]">
+                        <Sparkles className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
                         ความเห็นนักวิเคราะห์
                       </p>
-                      <p className="line-clamp-3 text-sm md:text-base leading-relaxed text-slate-700 dark:text-slate-200">
+                      <p className="line-clamp-3 text-sm md:text-base leading-relaxed text-[var(--text-secondary)]">
                         {analystView}
                       </p>
                     </div>
@@ -493,12 +507,12 @@ export function HighlightsSection({
 
                   {/* Portfolio Action Note */}
                   {actionNote && (
-                    <div className="mt-2.5 rounded-lg border border-sky-200 bg-sky-50/80 p-3 dark:border-sky-500/35 dark:bg-sky-500/15">
-                      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[#0369A1] dark:text-sky-300">
+                    <div className="mt-2.5 rounded-2xl border border-[var(--brand-primary)]/25 bg-[var(--brand-tint)] p-3">
+                      <p className="mb-1 flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-primary)]">
                         <Briefcase className="h-3.5 w-3.5" />
                         คำแนะนำสำหรับพอร์ต
                       </p>
-                      <p className="line-clamp-2 text-sm md:text-base leading-relaxed text-[#0C4A6E] dark:text-sky-100">
+                      <p className="line-clamp-2 text-sm md:text-base leading-relaxed text-[var(--text-primary)]">
                         {actionNote}
                       </p>
                     </div>
@@ -506,9 +520,9 @@ export function HighlightsSection({
                 </div>
 
                 {/* Card Footer Actions */}
-                <div className="mt-4 flex items-center justify-between gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                  <span className="inline-flex items-center gap-1.5 text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
-                    <LineChart className="h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400" />
+                <div className="mt-4 flex items-center justify-between gap-2 border-t border-[var(--border-hairline)] pt-3">
+                  <span className="inline-flex items-center gap-1.5 text-xs md:text-sm font-medium text-[var(--text-muted)]">
+                    <LineChart className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
                     {isSelected ? 'กำลังแสดงบนกราฟ' : 'คลิกเพื่อดูกราฟ'}
                   </span>
                   <button
@@ -518,7 +532,7 @@ export function HighlightsSection({
                       onSelectTicker(stock.id);
                       onOpenModal(stock);
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-slate-200 bg-white px-3 py-1.5 text-xs md:text-sm font-semibold text-slate-900 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                    className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3.5 py-1.5 text-xs md:text-sm font-semibold text-[var(--text-primary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                   >
                     <BookOpen className="h-3.5 w-3.5" />
                     <span>อ่านฉบับเต็ม</span>

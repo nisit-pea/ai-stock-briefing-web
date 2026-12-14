@@ -331,7 +331,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] transition-colors dark:bg-[#090D16] dark:text-slate-50">
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] transition-colors duration-200">
       <Header
         userEmail={session?.user?.email ?? ''}
         latestPipelineLog={latestPipelineLog}
@@ -340,36 +340,10 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         onSignOut={handleSignOut}
         isDark={isDark}
         onToggleTheme={onToggleTheme}
+        navTabs={MAIN_NAV_TABS}
+        activeTab={activeTab}
+        onSelectTab={handleNavigateTab}
       />
-
-      {/* Top Navigation Tab Bar */}
-      <nav
-        aria-label="เมนูหลัก"
-        className="border-b border-slate-200 bg-white/90 backdrop-blur-xs dark:border-slate-800 dark:bg-[#111827]/90"
-      >
-        <div className="mx-auto flex max-w-[1440px] items-center gap-1.5 overflow-x-auto px-4 py-2.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 lg:px-8">
-          {MAIN_NAV_TABS.map((tab) => {
-            const Icon = tab.icon;
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                aria-current={isActive ? 'page' : undefined}
-                onClick={() => handleNavigateTab(tab.id)}
-                className={`inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-lg px-3.5 py-2 text-xs md:text-sm font-semibold transition-colors ${
-                  isActive
-                    ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                    : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50'
-                }`}
-              >
-                <Icon className="h-4 w-4 shrink-0" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </nav>
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 sm:px-6 lg:px-8">
         {activeTab === 'total_wealth' ? (
@@ -385,37 +359,58 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         ) : (
           <div className="space-y-6">
             {/* Sub-tab Bar inside Stocks Tab */}
-            <div
-              role="tablist"
-              aria-label="มุมมองพอร์ตหุ้น"
-              className="inline-flex flex-wrap items-center gap-1 rounded-xl border border-slate-200 bg-white p-1 shadow-xs dark:border-slate-800 dark:bg-[#111827]"
-            >
-              {STOCK_SUB_TABS.map((sub) => {
-                const SubIcon = sub.icon;
-                const isSubActive = stockSubTab === sub.id;
-                return (
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div
+                role="tablist"
+                aria-label="มุมมองพอร์ตหุ้น"
+                className="inline-flex flex-wrap items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-1"
+              >
+                {STOCK_SUB_TABS.map((sub) => {
+                  const SubIcon = sub.icon;
+                  const isSubActive = stockSubTab === sub.id;
+                  return (
+                    <button
+                      key={sub.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isSubActive}
+                      onClick={() => {
+                        setStockSubTab(sub.id);
+                        if (sub.id !== 'overview') {
+                          setSelectedDetailTicker(null);
+                        }
+                      }}
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full px-4 py-1.5 text-xs md:text-sm font-semibold transition-colors duration-150 ${
+                        isSubActive
+                          ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                          : 'text-[var(--text-secondary)] hover:bg-[var(--bg-card)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      <SubIcon className="h-3.5 w-3.5 shrink-0" />
+                      <span>{sub.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {stockSubTab === 'overview' && !selectedDetailStock && (
+                <div className="flex flex-wrap items-center gap-2">
                   <button
-                    key={sub.id}
                     type="button"
-                    role="tab"
-                    aria-selected={isSubActive}
-                    onClick={() => {
-                      setStockSubTab(sub.id);
-                      if (sub.id !== 'overview') {
-                        setSelectedDetailTicker(null);
-                      }
-                    }}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3.5 py-2 text-xs md:text-sm font-semibold transition-colors ${
-                      isSubActive
-                        ? 'bg-[#0284C7] text-white shadow-xs dark:bg-sky-500'
-                        : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-slate-50'
-                    }`}
+                    onClick={() => handleOpenAddTransactionModal('transaction')}
+                    className="btn-pill-ink text-xs md:text-sm"
                   >
-                    <SubIcon className="h-3.5 w-3.5 shrink-0" />
-                    <span>{sub.label}</span>
+                    <span>+ บันทึก ซื้อ/ขาย</span>
                   </button>
-                );
-              })}
+                  <button
+                    type="button"
+                    onClick={() => setShowUpdateCash(true)}
+                    className="btn-pill-outline text-xs md:text-sm"
+                  >
+                    <span>จัดการเงินสดพอร์ต</span>
+                  </button>
+                </div>
+              )}
             </div>
 
             {stockSubTab === 'transactions' ? (
@@ -511,7 +506,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
               <DashboardSkeleton />
             ) : (
               <>
-                {/* Row 1: 4 Executive KPI Cards */}
+                {/* Row 1: Cobalt Minimal Hero Summary Card + Briefing KPIs */}
                 <KpiRow
                   stocks={stocks}
                   filteredStocks={filteredStocks}
@@ -519,6 +514,8 @@ function Dashboard({ session, isDark, onToggleTheme }) {
                   portfolioTotalsByCurrency={portfolioTotalsByCurrency}
                   portfolioSummary={portfolioSummary}
                   onOpenPortfolioDetail={() => setShowPortfolioDetail(true)}
+                  onOpenAddTransaction={() => handleOpenAddTransactionModal('transaction')}
+                  onOpenUpdateCash={() => setShowUpdateCash(true)}
                 />
 
                 {/* Upcoming XD / Dividends Carousel */}
@@ -635,15 +632,15 @@ function Dashboard({ session, isDark, onToggleTheme }) {
         <div
           role="status"
           aria-live="polite"
-          className="fixed bottom-4 right-4 z-[70] flex max-w-sm items-center gap-2.5 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs md:text-sm font-semibold text-[#047857] shadow-lg dark:border-emerald-500/40 dark:bg-slate-900 dark:text-emerald-400"
+          className="flyout-executive fixed bottom-4 right-4 z-[70] flex max-w-sm items-center gap-2.5 px-4 py-3 text-xs md:text-sm font-semibold text-[var(--color-success)]"
         >
-          <CheckCircle2 className="h-4 w-4 shrink-0 text-[#10B981] dark:text-emerald-400" />
-          <span className="flex-1">{symbolToast}</span>
+          <CheckCircle2 className="h-4 w-4 shrink-0 text-[var(--color-success)]" />
+          <span className="flex-1 text-[var(--text-primary)]">{symbolToast}</span>
           <button
             type="button"
             onClick={() => setSymbolToast(null)}
             aria-label="ปิดการแจ้งเตือน"
-            className="cursor-pointer rounded p-0.5 text-emerald-700/70 transition-colors hover:bg-emerald-200/50 hover:text-emerald-900 dark:text-emerald-400/70 dark:hover:bg-slate-800 dark:hover:text-emerald-300"
+            className="cursor-pointer rounded-full p-1 text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)]"
           >
             <X className="h-3.5 w-3.5" />
           </button>
@@ -697,9 +694,9 @@ export default function App() {
 
   if (authChecking) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-[#F8FAFC] dark:bg-[#090D16]">
-        <div className="flex items-center gap-2.5 text-sm font-medium text-[#64748B] dark:text-[#94A3B8]">
-          <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-[#38BDF8]" />
+      <div className="flex min-h-screen items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+        <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--text-muted)]">
+          <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
           <span>กำลังตรวจสอบสถานะการเข้าสู่ระบบ...</span>
         </div>
       </div>

@@ -2,35 +2,129 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Hanken Grotesk", "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
-  --font-sans: "IBM Plex Sans", "IBM Plex Sans Thai", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Optimistic VF", "Noto Sans Thai", "Helvetica", "Arial", sans-serif;
+  --font-sans: "Optimistic VF", "Noto Sans Thai", "Helvetica", "Arial", sans-serif;
 
-  --color-primary: #0284C7;
-  --color-primary-hover: #0369A1;
-  --color-primary-ring: #38BDF8;
-  --color-secondary: #0F172A;
-  --color-tertiary: #10B981;
-  --color-danger: #F43F5E;
-  --color-neutral-slate: #64748B;
-  --color-canvas: #F8FAFC;
+  --color-primary: #0064E0;
+  --color-primary-hover: #0457CB;
+  --color-primary-ring: #2E89FF;
+  --color-secondary: #0A1317;
+  --color-tertiary: #31A24C;
+  --color-danger: #E41E3F;
+  --color-neutral-slate: #5D6C7B;
+  --color-canvas: #FFFFFF;
   --color-surface: #FFFFFF;
-  --color-border-subtle: #E2E8F0;
-  --color-border-hairline: #F1F5F9;
-  --color-border-strong: #CBD5E1;
+  --color-border-subtle: #DEE3E9;
+  --color-border-hairline: #DEE3E9;
+  --color-border-strong: #CED0D4;
+}
+
+/* ============================================================================
+   Cobalt Minimal UI — Theme Tokens (Light Mode :root & Dark Mode .dark)
+   ============================================================================ */
+:root {
+  color-scheme: light;
+
+  /* Core Surfaces */
+  --bg-canvas: #FFFFFF;
+  --bg-surface-soft: #F1F4F7;
+  --bg-card: #FFFFFF;
+  --bg-elevated: #FFFFFF;
+
+  /* Typography */
+  --text-primary: #0A1317;
+  --text-secondary: #1C1E21;
+  --text-muted: #5D6C7B;
+
+  /* Borders */
+  --border-hairline: #DEE3E9;
+  --border-input: #CED0D4;
+
+  /* Brand & Action Buttons */
+  --brand-primary: #0064E0;
+  --brand-primary-deep: #0457CB;
+  --brand-primary-soft: #0091FF;
+  --brand-tint: rgba(0, 100, 224, 0.08);
+  --brand-ring: rgba(0, 100, 224, 0.22);
+  --btn-ink: #000000;
+  --btn-on-ink: #FFFFFF;
+  --btn-ink-hover: #1C1E21;
+
+  /* Semantic Status */
+  --color-success: #31A24C;
+  --color-warning: #F7B928;
+  --color-attention: #F2A918;
+  --color-critical: #E41E3F;
+
+  /* Hero & Overlays */
+  --hero-start: #0A1317;
+  --hero-end: #0064E0;
+  --overlay-backdrop: rgba(10, 19, 23, 0.45);
+  --shadow-floating: 0 8px 24px -6px rgba(10, 19, 23, 0.12), 0 2px 6px -2px rgba(10, 19, 23, 0.06);
+  --shadow-modal: 0 24px 48px -12px rgba(10, 19, 23, 0.20), 0 8px 16px -6px rgba(10, 19, 23, 0.08);
+
+  /* Geometry */
+  --radius-input: 8px;
+  --radius-card-sm: 16px;
+  --radius-card: 24px;
+  --radius-hero: 32px;
+  --radius-pill: 100px;
+}
+
+.dark {
+  color-scheme: dark;
+
+  /* Core Surfaces */
+  --bg-canvas: #0A1317;
+  --bg-surface-soft: #131D24;
+  --bg-card: #111B22;
+  --bg-elevated: #16222B;
+
+  /* Typography */
+  --text-primary: #F1F4F7;
+  --text-secondary: #CBD5E1;
+  --text-muted: #8595A4;
+
+  /* Borders */
+  --border-hairline: #23323D;
+  --border-input: #334654;
+
+  /* Brand & Action Buttons */
+  --brand-primary: #2E89FF;
+  --brand-primary-deep: #0064E0;
+  --brand-primary-soft: #5CA4FF;
+  --brand-tint: rgba(46, 137, 255, 0.16);
+  --brand-ring: rgba(46, 137, 255, 0.30);
+  --btn-ink: #F1F4F7;
+  --btn-on-ink: #0A1317;
+  --btn-ink-hover: #FFFFFF;
+
+  /* Semantic Status */
+  --color-success: #3FB950;
+  --color-warning: #F7B928;
+  --color-attention: #F2A918;
+  --color-critical: #F85149;
+
+  /* Hero & Overlays */
+  --hero-start: #0A1317;
+  --hero-end: #0064E0;
+  --overlay-backdrop: rgba(4, 9, 12, 0.72);
+  --shadow-floating: 0 12px 28px -6px rgba(0, 0, 0, 0.55), 0 4px 10px -2px rgba(0, 0, 0, 0.35);
+  --shadow-modal: 0 28px 56px -12px rgba(0, 0, 0, 0.70), 0 12px 24px -6px rgba(0, 0, 0, 0.45);
 }
 
 @layer base {
   html {
-    font-family: var(--font-sans);
-    background-color: #F8FAFC;
-    color: #0F172A;
-    color-scheme: light;
+    font-family: 'Optimistic VF', 'Noto Sans Thai', 'Helvetica', 'Arial', sans-serif;
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition: background-color 180ms ease, color 180ms ease;
   }
 
-  html.dark {
-    background-color: #090D16;
-    color: #F8FAFC;
-    color-scheme: dark;
+  body {
+    background-color: var(--bg-canvas);
+    color: var(--text-primary);
+    transition: background-color 180ms ease, color 180ms ease, border-color 180ms ease;
   }
 
   h1, h2, h3, .font-display {
@@ -38,81 +132,184 @@
   }
 }
 
+/* ============================================================================
+   Financial Numerals & Global Surface Utilities (Cobalt Minimal UI)
+   ============================================================================ */
 .tabular-nums {
   font-variant-numeric: tabular-nums slashed-zero;
   font-feature-settings: "tnum" 1, "zero" 1;
 }
 
 .card-executive {
-  background-color: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 0.5rem;
-  box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.04), 0 1px 3px 0 rgba(15, 23, 42, 0.02);
-}
-
-.dark .card-executive {
-  background-color: #111827;
-  border-color: #1E293B;
-  box-shadow: 0 1px 2px 0 rgba(0, 0, 0, 0.35), 0 1px 3px 0 rgba(0, 0, 0, 0.25);
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: none;
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
 }
 
 .flyout-executive {
-  background-color: #FFFFFF;
-  border: 1px solid #CBD5E1;
-  border-radius: 0.5rem;
-  box-shadow: 0 4px 6px -1px rgba(15, 23, 42, 0.06), 0 2px 4px -2px rgba(15, 23, 42, 0.04);
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card-sm);
+  box-shadow: var(--shadow-floating);
+  transition: background-color 180ms ease, border-color 180ms ease;
 }
 
-.dark .flyout-executive {
-  background-color: #1E293B;
-  border-color: #334155;
-  box-shadow: 0 8px 16px -4px rgba(0, 0, 0, 0.45), 0 4px 6px -2px rgba(0, 0, 0, 0.3);
+.modal-backdrop-global {
+  background-color: var(--overlay-backdrop);
+  backdrop-filter: blur(4px);
 }
 
-.modal-executive {
-  background-color: #FFFFFF;
-  border: 1px solid #E2E8F0;
-  border-radius: 0.5rem;
-  box-shadow: 0 20px 25px -5px rgba(15, 23, 42, 0.08), 0 8px 10px -6px rgba(15, 23, 42, 0.04);
-}
-
-.dark .modal-executive {
-  background-color: #111827;
-  border-color: #334155;
-  box-shadow: 0 24px 36px -6px rgba(0, 0, 0, 0.6), 0 10px 14px -6px rgba(0, 0, 0, 0.4);
+.modal-executive,
+.modal-container-global {
+  background-color: var(--bg-elevated);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-card);
+  color: var(--text-primary);
+  box-shadow: var(--shadow-modal);
+  transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease;
 }
 
 .input-executive {
-  background-color: #FFFFFF;
-  border: 1px solid #CBD5E1;
-  border-radius: 0.25rem;
-  color: #0F172A;
-  transition: border-color 150ms ease, box-shadow 150ms ease;
+  background-color: var(--bg-card);
+  border: 1px solid var(--border-input);
+  border-radius: var(--radius-input);
+  color: var(--text-primary);
+  transition: border-color 150ms ease, box-shadow 150ms ease, background-color 180ms ease, color 180ms ease;
 }
 
 .dark .input-executive {
-  background-color: #1E293B;
-  border-color: #334155;
-  color: #F1F5F9;
+  background-color: var(--bg-surface-soft);
 }
 
 .input-executive::placeholder {
-  color: #94A3B8;
-}
-
-.dark .input-executive::placeholder {
-  color: #94A3B8;
+  color: var(--text-muted);
 }
 
 .input-executive:focus {
   outline: none;
-  border-color: #0284C7;
-  box-shadow: 0 0 0 2px rgba(2, 132, 199, 0.15);
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-ring);
 }
 
-.dark .input-executive:focus {
-  border-color: #38BDF8;
-  box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.2);
+/* ============================================================================
+   Global Capsule Pill Buttons (3 Tiers — DESIGN.md)
+   ============================================================================ */
+.btn-pill-ink {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-color: var(--btn-ink);
+  color: var(--btn-on-ink);
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.5rem 1.125rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+.btn-pill-ink:hover:not(:disabled) {
+  background-color: var(--btn-ink-hover);
+}
+
+.btn-pill-ink:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+
+.btn-pill-ink:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.btn-pill-cobalt {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 1px solid transparent;
+  background-color: var(--brand-primary);
+  color: #FFFFFF;
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.5rem 1.125rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, opacity 160ms ease;
+}
+
+.btn-pill-cobalt:hover:not(:disabled) {
+  background-color: var(--brand-primary-deep);
+}
+
+.btn-pill-cobalt:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+
+.btn-pill-cobalt:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.btn-pill-outline {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  border-radius: 9999px;
+  border: 2px solid var(--border-hairline);
+  background-color: transparent;
+  color: var(--text-primary);
+  font-size: 0.875rem;
+  font-weight: 600;
+  padding: 0.4375rem 1.0625rem;
+  cursor: pointer;
+  transition: background-color 160ms ease, border-color 160ms ease, color 160ms ease, opacity 160ms ease;
+}
+
+.btn-pill-outline:hover:not(:disabled) {
+  background-color: var(--bg-surface-soft);
+  border-color: var(--border-input);
+}
+
+.btn-pill-outline:focus-visible {
+  outline: none;
+  box-shadow: 0 0 0 3px var(--brand-ring);
+}
+
+.btn-pill-outline:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+/* ============================================================================
+   Print / PDF Safety (PrintReportModal — Always Forced White & Dark Ink)
+   ============================================================================ */
+.print-report-sheet {
+  color-scheme: light !important;
+  --bg-canvas: #ffffff;
+  --bg-surface-soft: #f1f4f7;
+  --bg-card: #ffffff;
+  --bg-elevated: #ffffff;
+  --text-primary: #0a1317;
+  --text-secondary: #1c1e21;
+  --text-muted: #5d6c7b;
+  --border-hairline: #dee3e9;
+  --border-input: #ced0d4;
+  --brand-primary: #0064e0;
+  --brand-primary-deep: #0457cb;
+  --color-success: #31a24c;
+  --color-warning: #f7b928;
+  --color-attention: #f2a918;
+  --color-critical: #e41e3f;
+  background-color: #ffffff !important;
+  color: #0a1317 !important;
+  border-color: #dee3e9 !important;
 }
 
 @page {
@@ -124,8 +321,20 @@
   html,
   html.dark,
   body {
+    --bg-canvas: #ffffff !important;
+    --bg-surface-soft: #f1f4f7 !important;
+    --bg-card: #ffffff !important;
+    --bg-elevated: #ffffff !important;
+    --text-primary: #0a1317 !important;
+    --text-secondary: #1c1e21 !important;
+    --text-muted: #5d6c7b !important;
+    --border-hairline: #dee3e9 !important;
+    --border-input: #ced0d4 !important;
+    --brand-primary: #0064e0 !important;
+    --color-success: #31a24c !important;
+    --color-critical: #e41e3f !important;
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #0a1317 !important;
     color-scheme: light !important;
     margin: 0 !important;
     padding: 0 !important;
@@ -167,7 +376,7 @@
     border-radius: 0 !important;
     box-shadow: none !important;
     background: #ffffff !important;
-    color: #0f172a !important;
+    color: #0a1317 !important;
   }
 
   .print-avoid-break {

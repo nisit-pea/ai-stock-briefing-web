@@ -176,28 +176,28 @@ export function PvdLogModal({
       onClick={() => {
         if (!submitting) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+      className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-indigo-200 bg-indigo-50 text-indigo-600 dark:border-indigo-500/40 dark:bg-indigo-500/15 dark:text-indigo-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               {isEditMode ? <Pencil className="h-4 w-4" /> : <Landmark className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="pvd-log-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 {isEditMode
                   ? 'แก้ไขประวัติกองทุนสำรองเลี้ยงชีพ (PVD)'
                   : 'อัปเดตยอดกองทุนสำรองเลี้ยงชีพ (PVD)'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 บันทึกหรืออัปเดตตามวันที่รายงานลงตาราง pvd_logs
               </p>
             </div>
@@ -208,7 +208,7 @@ export function PvdLogModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -220,7 +220,7 @@ export function PvdLogModal({
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-3.5 py-2.5 text-xs text-[var(--color-critical)] md:text-sm"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formError}</span>
@@ -232,9 +232,9 @@ export function PvdLogModal({
               <div>
                 <label
                   htmlFor="pvd-date"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  วันที่รายงาน <span className="text-[#F43F5E]">*</span>
+                  วันที่รายงาน <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="pvd-date"
@@ -243,14 +243,14 @@ export function PvdLogModal({
                   disabled={submitting}
                   value={recordDate}
                   onChange={(e) => setRecordDate(e.target.value)}
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="pvd-plan"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   แผนการลงทุน
                 </label>
@@ -262,7 +262,7 @@ export function PvdLogModal({
                   value={investmentPlan}
                   onChange={(e) => setInvestmentPlan(e.target.value)}
                   placeholder="เช่น แผนสมดุล / แผนหุ้นต่างประเทศ"
-                  className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm md:text-base"
                 />
               </div>
             </div>
@@ -272,9 +272,9 @@ export function PvdLogModal({
               <div>
                 <label
                   htmlFor="pvd-emp-contrib"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  เงินสะสม (ฝั่งพนักงาน) (THB) <span className="text-[#F43F5E]">*</span>
+                  เงินสะสม (ฝั่งพนักงาน) (THB) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="pvd-emp-contrib"
@@ -286,16 +286,16 @@ export function PvdLogModal({
                   value={employeeContrib}
                   onChange={(e) => setEmployeeContrib(e.target.value)}
                   placeholder="เช่น 250000"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="pvd-er-contrib"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  เงินสมทบ (ฝั่งนายจ้าง) (THB) <span className="text-[#F43F5E]">*</span>
+                  เงินสมทบ (ฝั่งนายจ้าง) (THB) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="pvd-er-contrib"
@@ -307,7 +307,7 @@ export function PvdLogModal({
                   value={employerContrib}
                   onChange={(e) => setEmployerContrib(e.target.value)}
                   placeholder="เช่น 250000"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -317,7 +317,7 @@ export function PvdLogModal({
               <div>
                 <label
                   htmlFor="pvd-emp-benefit"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   ผลประโยชน์เงินสะสม (THB)
                 </label>
@@ -330,14 +330,14 @@ export function PvdLogModal({
                   value={employeeBenefit}
                   onChange={(e) => setEmployeeBenefit(e.target.value)}
                   placeholder="0"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="pvd-er-benefit"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   ผลประโยชน์เงินสมทบ (THB)
                 </label>
@@ -350,7 +350,7 @@ export function PvdLogModal({
                   value={employerBenefit}
                   onChange={(e) => setEmployerBenefit(e.target.value)}
                   placeholder="0"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -359,10 +359,10 @@ export function PvdLogModal({
             <div>
               <label
                 htmlFor="pvd-note"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
                 หมายเหตุ{' '}
-                <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                <span className="font-normal text-[var(--text-muted)]">(ไม่บังคับ)</span>
               </label>
               <input
                 id="pvd-note"
@@ -372,43 +372,43 @@ export function PvdLogModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="เช่น อัปเดตจาก Statement ประจำเดือน"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
 
             {/* Real-time Preview Box */}
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-700/80 dark:bg-slate-800/80">
-              <p className="text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-4">
+              <p className="text-xs font-semibold text-[var(--text-secondary)] md:text-sm">
                 สรุปยอด PVD โดยประมาณ
               </p>
-              <div className="mt-2.5 space-y-1.5 text-xs md:text-sm tabular-nums">
+              <div className="mt-2.5 space-y-1.5 text-xs tabular-nums md:text-sm">
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-slate-600 dark:text-slate-400">
+                  <span className="text-[var(--text-muted)]">
                     เงินต้นรวม (สะสม + สมทบ)
                   </span>
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-[var(--text-primary)]">
                     {formatThbAmount(preview.totalContrib)}
                   </span>
                 </div>
                 <div className="flex items-center justify-between gap-4">
-                  <span className="text-slate-600 dark:text-slate-400">ผลประโยชน์สะสมรวม</span>
+                  <span className="text-[var(--text-muted)]">ผลประโยชน์สะสมรวม</span>
                   <span
                     className={`font-semibold ${
                       preview.totalBenefit > 0
-                        ? 'text-[#10B981] dark:text-emerald-400'
+                        ? 'text-[var(--color-success)]'
                         : preview.totalBenefit < 0
-                          ? 'text-[#F43F5E] dark:text-rose-400'
-                          : 'text-slate-700 dark:text-slate-300'
+                          ? 'text-[var(--color-critical)]'
+                          : 'text-[var(--text-secondary)]'
                     }`}
                   >
                     {formatSignedThbAmount(preview.totalBenefit)}
                   </span>
                 </div>
-                <div className="flex items-center justify-between gap-4 border-t border-slate-200 pt-2 dark:border-slate-700">
-                  <span className="font-semibold text-slate-900 dark:text-slate-50">
+                <div className="flex items-center justify-between gap-4 border-t border-[var(--border-hairline)] pt-2">
+                  <span className="font-semibold text-[var(--text-primary)]">
                     มูลค่ารวมทั้งหมด (Total Value)
                   </span>
-                  <span className="font-display text-base md:text-lg font-bold text-[#0284C7] dark:text-sky-400">
+                  <span className="font-display text-base font-bold text-[var(--brand-primary)] md:text-lg">
                     {formatThbAmount(preview.totalValue)}
                   </span>
                 </div>
@@ -417,19 +417,19 @@ export function PvdLogModal({
           </div>
 
           {/* Sticky Footer */}
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs md:text-sm"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              className="btn-pill-cobalt text-xs md:text-sm"
             >
               {submitting ? (
                 <>

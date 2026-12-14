@@ -1,5 +1,15 @@
 import { useMemo } from 'react';
-import { Briefcase, Layers, Newspaper, TrendingDown, TrendingUp } from 'lucide-react';
+import {
+  ArrowUpRight,
+  Coins,
+  Layers,
+  Newspaper,
+  Plus,
+  ReceiptText,
+  TrendingDown,
+  TrendingUp,
+  Wallet,
+} from 'lucide-react';
 import {
   formatNumber,
   formatPercent,
@@ -29,6 +39,8 @@ export function KpiRow({
   portfolioTotalsByCurrency,
   portfolioSummary = null,
   onOpenPortfolioDetail,
+  onOpenAddTransaction,
+  onOpenUpdateCash,
 }) {
   const totalTracked = stocks.length;
   const uniqueMarkets = new Set(
@@ -59,190 +71,234 @@ export function KpiRow({
     : toFiniteNumber(portfolioAnalytics?.summary?.totalMarketValueThb);
   const summaryTotalCostThb = toFiniteNumber(portfolioSummary?.total_cost_thb);
   const summaryTotalCashThb = toFiniteNumber(portfolioSummary?.total_cash_thb);
+  const realizedDividendThb = toFiniteNumber(portfolioSummary?.realized_dividend_thb);
+  const taxRefundThb = toFiniteNumber(portfolioSummary?.tax_refund_thb);
+  const realizedCgThb = toFiniteNumber(portfolioSummary?.realized_cg_thb);
+  const totalRealizedThb = toFiniteNumber(portfolioSummary?.total_realized_thb);
   const unrealizedPnlThb = hasMissingFx
     ? null
     : toFiniteNumber(portfolioAnalytics?.summary?.totalUnrealizedPnlThb);
   const roiPct = hasMissingFx ? null : toFiniteNumber(portfolioAnalytics?.summary?.totalRoiPct);
-  const totalCostThb = toFiniteNumber(portfolioAnalytics?.summary?.totalCostThb);
+  const totalCostThb = summaryTotalCostThb ?? toFiniteNumber(portfolioAnalytics?.summary?.totalCostThb);
 
-  const pnlColorClass =
-    unrealizedPnlThb === null
-      ? 'text-slate-400 dark:text-slate-500'
-      : unrealizedPnlThb >= 0
-        ? 'text-[#10B981] dark:text-emerald-400'
-        : 'text-[#F43F5E] dark:text-rose-400';
+  const isPnlPositive = unrealizedPnlThb !== null && unrealizedPnlThb >= 0;
   const PnlIcon = unrealizedPnlThb !== null && unrealizedPnlThb < 0 ? TrendingDown : TrendingUp;
 
+  const heroSubMetrics = [
+    {
+      label: 'เงินสดพอร์ตหุ้น (Cash)',
+      value: summaryTotalCashThb !== null ? formatThb(summaryTotalCashThb) : '-',
+      icon: Wallet,
+      valueTone: 'text-white',
+    },
+    {
+      label: 'ปันผลสะสม (Dividends)',
+      value: realizedDividendThb !== null ? formatThb(realizedDividendThb) : '-',
+      icon: Coins,
+      valueTone: 'text-[#6EE7B7]',
+    },
+    {
+      label: 'เครดิต / คืนภาษี',
+      value: taxRefundThb !== null ? formatThb(taxRefundThb) : '-',
+      icon: ReceiptText,
+      valueTone: 'text-[#FDE68A]',
+    },
+    {
+      label: 'Realized P&L สะสม',
+      value:
+        totalRealizedThb !== null
+          ? formatSignedThb(totalRealizedThb)
+          : realizedCgThb !== null
+            ? formatSignedThb(realizedCgThb)
+            : '-',
+      icon: TrendingUp,
+      valueTone:
+        (totalRealizedThb ?? realizedCgThb ?? 0) >= 0 ? 'text-[#6EE7B7]' : 'text-[#FDA4AF]',
+    },
+  ];
+
   return (
-    <section aria-label="สรุปตัวชี้วัดหลัก" className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-      {/* KPI 1: จำนวนหุ้นที่ติดตาม */}
-      <div className="card-executive flex flex-col justify-between p-5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs md:text-sm font-semibold tracking-[0.02em] text-slate-600 dark:text-slate-400">
-            จำนวนหุ้นที่ติดตาม
-          </span>
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-[#0284C7] dark:border-slate-700 dark:bg-slate-800/80 dark:text-sky-400">
-            <Layers className="h-3.5 w-3.5" />
-          </span>
-        </div>
-        <div className="mt-3 flex items-baseline gap-2">
-          <span className="font-display text-xl md:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-            {totalTracked}
-          </span>
-          <span className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
-            หลักทรัพย์
-          </span>
-        </div>
-        <div className="mt-3 flex items-center justify-between border-t border-slate-100 pt-2.5 text-xs md:text-sm text-slate-600 tabular-nums dark:border-slate-800 dark:text-slate-400">
-          <span>ครอบคลุม {uniqueMarkets} ตลาด</span>
-          <span>กำลังแสดง {filteredStocks.length} ตัว</span>
-        </div>
-      </div>
-
-      {/* KPI 2: ข่าวสำคัญวันนี้ / สัปดาห์นี้ */}
-      <div className="card-executive flex flex-col justify-between p-5">
-        <div className="flex items-center justify-between gap-2">
-          <span className="text-xs md:text-sm font-semibold tracking-[0.02em] text-slate-600 dark:text-slate-400">
-            {briefingType === 'weekly' ? 'ข่าวสำคัญรายสัปดาห์' : 'ข่าวสำคัญวันนี้'}
-          </span>
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-[#0284C7] dark:border-slate-700 dark:bg-slate-800/80 dark:text-sky-400">
-            <Newspaper className="h-3.5 w-3.5" />
-          </span>
-        </div>
-        <div className="mt-3 flex items-baseline gap-2">
-          <span className="font-display text-xl md:text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
-            {materialNewsCount}
-          </span>
-          <span className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
-            หุ้นที่มีข่าวสำคัญ
-          </span>
-        </div>
-        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-100 pt-2.5 text-xs md:text-sm tabular-nums dark:border-slate-800">
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#A7F3D0] bg-[#ECFDF5] px-2.5 py-0.5 text-xs font-semibold text-[#047857] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400">
-            บวก {positiveCount}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-[#FECDD3] bg-[#FFF1F2] px-2.5 py-0.5 text-xs font-semibold text-[#BE123C] dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-400">
-            ลบ {negativeCount}
-          </span>
-          <span className="inline-flex items-center gap-1 rounded-full border border-slate-200 bg-slate-100 px-2.5 py-0.5 text-xs font-semibold text-slate-600 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-300">
-            กลาง {neutralCount}
-          </span>
-        </div>
-      </div>
-
-      {/* KPI 3: มูลค่าพอร์ตรวม */}
-      <button
-        type="button"
-        onClick={onOpenPortfolioDetail}
-        disabled={!onOpenPortfolioDetail}
-        className="card-executive group flex w-full cursor-pointer flex-col justify-between p-5 text-left transition-colors hover:border-[#0284C7] hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-default dark:hover:border-sky-400 dark:hover:bg-slate-800/80 dark:focus:ring-offset-[#090D16]"
+    <section aria-label="สรุปพอร์ตหุ้นและตัวชี้วัดหลัก" className="space-y-4">
+      {/* Cobalt Minimal Hero Summary Card */}
+      <div
+        className="relative overflow-hidden rounded-[32px] border border-white/15 p-6 text-white sm:p-8"
+        style={{
+          background: 'linear-gradient(135deg, #0A1317 0%, #072959 52%, #0064E0 100%)',
+        }}
       >
-        <div className="flex w-full items-center justify-between gap-2">
-          <span className="text-xs md:text-sm font-semibold tracking-[0.02em] text-slate-600 group-hover:text-[#0284C7] dark:text-slate-400 dark:group-hover:text-sky-400">
-            มูลค่าพอร์ตรวม
-          </span>
-          <div className="flex items-center gap-1.5">
-            {onOpenPortfolioDetail && (
-              <span className="inline-flex items-center rounded-full border border-[#BAE6FD] bg-[#E0F2FE] px-2 py-0.5 text-xs font-semibold text-[#0284C7] transition-colors group-hover:bg-[#0284C7] group-hover:text-white dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-300 dark:group-hover:bg-sky-500 dark:group-hover:text-white">
-                ดูรายละเอียดพอร์ต ↗
-              </span>
-            )}
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-[#0284C7] transition-colors group-hover:border-[#BAE6FD] group-hover:bg-[#E0F2FE] dark:border-slate-700 dark:bg-slate-800/80 dark:text-sky-400 dark:group-hover:border-sky-500/50 dark:group-hover:bg-sky-500/20">
-              <Briefcase className="h-3.5 w-3.5" />
-            </span>
-          </div>
-        </div>
-        <div className="mt-3 w-full">
-          <div
-            className={`font-display truncate text-xl md:text-2xl lg:text-3xl font-bold tracking-tight tabular-nums ${
-              totalMarketValueThb !== null
-                ? 'text-slate-900 dark:text-slate-50'
-                : 'text-slate-400 dark:text-slate-500'
-            }`}
-          >
-            {totalMarketValueThb !== null ? formatThb(totalMarketValueThb) : '-'}
-          </div>
-        </div>
-        <div className="mt-3 w-full space-y-1 border-t border-slate-100 pt-2.5 text-xs md:text-sm text-slate-600 tabular-nums dark:border-slate-800 dark:text-slate-400">
-          <div className="flex items-center justify-between gap-2">
-            <span>เงินลงทุน (Cost):</span>
-            <span
-              className={
-                summaryTotalCostThb !== null
-                  ? 'font-semibold text-slate-800 dark:text-slate-200'
-                  : 'font-medium text-slate-400 dark:text-slate-500'
-              }
-            >
-              {summaryTotalCostThb !== null ? formatThb(summaryTotalCostThb) : '-'}
-            </span>
-          </div>
-          <div className="flex items-center justify-between gap-2">
-            <span>เงินสด (Cash):</span>
-            <span
-              className={
-                summaryTotalCashThb !== null
-                  ? 'font-semibold text-slate-800 dark:text-slate-200'
-                  : 'font-medium text-slate-400 dark:text-slate-500'
-              }
-            >
-              {summaryTotalCashThb !== null ? formatThb(summaryTotalCashThb) : '-'}
-            </span>
-          </div>
-        </div>
-      </button>
+        <div className="relative z-10 flex flex-col gap-6">
+          {/* Top Row: Portfolio Headline + Dual-CTA Pill Buttons */}
+          <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-white/20 bg-white/10 px-3 py-1 text-xs font-semibold tracking-wide text-white/90">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#3FB950]" />
+                  <span>STOCK PORTFOLIO SUMMARY</span>
+                </span>
+                {Array.isArray(portfolioTotalsByCurrency) && portfolioTotalsByCurrency.length > 0 && (
+                  <span className="text-xs font-medium text-white/70 tabular-nums">
+                    {portfolioTotalsByCurrency.length} สกุลเงิน
+                  </span>
+                )}
+              </div>
 
-      {/* KPI 4: กำไร/ขาดทุนพอร์ต (Unrealized P&L) */}
-      <button
-        type="button"
-        onClick={onOpenPortfolioDetail}
-        disabled={!onOpenPortfolioDetail}
-        className="card-executive group flex w-full cursor-pointer flex-col justify-between p-5 text-left transition-colors hover:border-[#0284C7] hover:bg-slate-50 focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-default dark:hover:border-sky-400 dark:hover:bg-slate-800/80 dark:focus:ring-offset-[#090D16]"
-      >
-        <div className="flex w-full items-center justify-between gap-2">
-          <span className="text-xs md:text-sm font-semibold tracking-[0.02em] text-slate-600 group-hover:text-[#0284C7] dark:text-slate-400 dark:group-hover:text-sky-400">
-            กำไร/ขาดทุนพอร์ต (Unrealized P&amp;L)
-          </span>
-          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded border border-slate-200 bg-slate-50 text-[#0284C7] transition-colors group-hover:border-[#BAE6FD] group-hover:bg-[#E0F2FE] dark:border-slate-700 dark:bg-slate-800/80 dark:text-sky-400 dark:group-hover:border-sky-500/50 dark:group-hover:bg-sky-500/20">
-            <PnlIcon className="h-3.5 w-3.5" />
-          </span>
-        </div>
-        <div className="mt-3 w-full">
-          <div
-            className={`font-display truncate text-xl md:text-2xl lg:text-3xl font-bold tracking-tight tabular-nums ${pnlColorClass}`}
-          >
-            {unrealizedPnlThb !== null ? formatSignedThb(unrealizedPnlThb) : '-'}
-          </div>
-        </div>
-        <div className="mt-3 w-full border-t border-slate-100 pt-2.5 text-xs md:text-sm text-slate-600 tabular-nums dark:border-slate-800 dark:text-slate-400">
-          {roiPct !== null || totalCostThb !== null ? (
-            <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5">
-              <span>
-                ROI{' '}
-                <span
-                  className={
-                    roiPct === null
-                      ? 'font-semibold text-slate-400 dark:text-slate-500'
-                      : roiPct >= 0
-                        ? 'font-semibold text-[#10B981] dark:text-emerald-400'
-                        : 'font-semibold text-[#F43F5E] dark:text-rose-400'
-                  }
-                >
-                  {roiPct !== null ? formatPercent(roiPct) : '-'}
+              <div className="mt-3 flex flex-wrap items-baseline gap-x-4 gap-y-2">
+                <div className="font-display text-3xl font-bold tracking-tight text-white tabular-nums sm:text-4xl lg:text-5xl">
+                  {totalMarketValueThb !== null ? formatThb(totalMarketValueThb) : '-'}
+                </div>
+
+                {unrealizedPnlThb !== null && (
+                  <span
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs sm:text-sm font-semibold tabular-nums ${
+                      isPnlPositive
+                        ? 'border-[#3FB950]/45 bg-[#3FB950]/20 text-[#86EFAC]'
+                        : 'border-[#F85149]/45 bg-[#F85149]/20 text-[#FCA5A5]'
+                    }`}
+                  >
+                    <PnlIcon className="h-3.5 w-3.5 shrink-0" />
+                    <span>{formatSignedThb(unrealizedPnlThb)}</span>
+                    {roiPct !== null && (
+                      <span className="opacity-90">({formatPercent(roiPct)})</span>
+                    )}
+                  </span>
+                )}
+              </div>
+
+              <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs sm:text-sm text-white/75 tabular-nums">
+                <span>
+                  ต้นทุนพอร์ตหุ้นรวม:{' '}
+                  <strong className="font-semibold text-white">
+                    {totalCostThb !== null ? formatThb(totalCostThb) : '-'}
+                  </strong>
                 </span>
-              </span>
-              <span className="text-slate-300 dark:text-slate-600">•</span>
-              <span>
-                ทุน{' '}
-                <span className="font-semibold text-slate-800 dark:text-slate-200">
-                  {totalCostThb !== null ? formatThb(totalCostThb) : '-'}
-                </span>
-              </span>
+                {roiPct !== null && (
+                  <span>
+                    ผลตอบแทนรวม (ROI):{' '}
+                    <strong
+                      className={`font-semibold ${
+                        roiPct >= 0 ? 'text-[#86EFAC]' : 'text-[#FCA5A5]'
+                      }`}
+                    >
+                      {formatPercent(roiPct)}
+                    </strong>
+                  </span>
+                )}
+              </div>
             </div>
-          ) : (
-            <span>-</span>
-          )}
+
+            {/* Dual-CTA Pill Buttons (Cobalt + White) */}
+            <div className="flex flex-wrap items-center gap-2.5">
+              {onOpenAddTransaction && (
+                <button
+                  type="button"
+                  onClick={onOpenAddTransaction}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-[#0064E0] px-5 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-[#0457CB] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  <Plus className="h-4 w-4" />
+                  <span>บันทึก ซื้อ/ขาย</span>
+                </button>
+              )}
+
+              {onOpenPortfolioDetail && (
+                <button
+                  type="button"
+                  onClick={onOpenPortfolioDetail}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-white px-5 py-2.5 text-xs sm:text-sm font-semibold text-[#0A1317] transition-colors hover:bg-[#F1F4F7] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  <span>รายละเอียดพอร์ต</span>
+                  <ArrowUpRight className="h-4 w-4" />
+                </button>
+              )}
+
+              {onOpenUpdateCash && (
+                <button
+                  type="button"
+                  onClick={onOpenUpdateCash}
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-white/25 bg-white/10 px-4 py-2.5 text-xs sm:text-sm font-semibold text-white transition-colors hover:bg-white/20 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
+                >
+                  <Wallet className="h-3.5 w-3.5" />
+                  <span>เงินสดพอร์ต</span>
+                </button>
+              )}
+            </div>
+          </div>
+
+          {/* 4 Translucent Sub-Metric Glass Cards */}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+            {heroSubMetrics.map((metric) => {
+              const Icon = metric.icon;
+              return (
+                <div
+                  key={metric.label}
+                  className="rounded-2xl border border-white/15 bg-white/10 px-4 py-3 backdrop-blur-xs"
+                >
+                  <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-medium text-white/75">
+                    <span className="truncate">{metric.label}</span>
+                    <Icon className="h-3.5 w-3.5 shrink-0 text-white/70" />
+                  </div>
+                  <div
+                    className={`font-display mt-1.5 truncate text-base sm:text-lg font-bold tabular-nums ${metric.valueTone}`}
+                  >
+                    {metric.value}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
-      </button>
+      </div>
+
+      {/* Compact Flat Briefing & Coverage KPI Strip */}
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+        {/* Tracked Tickers */}
+        <div className="card-executive flex items-center justify-between gap-4 px-5 py-4">
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-[var(--text-muted)]">
+              จำนวนหุ้นที่ติดตาม
+            </span>
+            <div className="mt-1 flex items-baseline gap-2">
+              <span className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+                {totalTracked}
+              </span>
+              <span className="text-xs font-medium text-[var(--text-muted)]">หลักทรัพย์</span>
+            </div>
+            <div className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
+              ครอบคลุม {uniqueMarkets} ตลาด • กำลังแสดง {filteredStocks.length} ตัว
+            </div>
+          </div>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--brand-primary)]">
+            <Layers className="h-4 w-4" />
+          </span>
+        </div>
+
+        {/* Material News Briefing */}
+        <div className="card-executive flex items-center justify-between gap-4 px-5 py-4">
+          <div className="min-w-0">
+            <span className="text-xs font-semibold text-[var(--text-muted)]">
+              {briefingType === 'weekly' ? 'ข่าวสำคัญรายสัปดาห์' : 'ข่าวสำคัญวันนี้'}
+            </span>
+            <div className="mt-1 flex flex-wrap items-center gap-2">
+              <span className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums">
+                {materialNewsCount}
+              </span>
+              <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
+                <span className="inline-flex items-center rounded-full border border-[var(--color-success)]/30 bg-[var(--color-success)]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-success)]">
+                  บวก {positiveCount}
+                </span>
+                <span className="inline-flex items-center rounded-full border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/12 px-2.5 py-0.5 text-[11px] font-semibold text-[var(--color-critical)]">
+                  ลบ {negativeCount}
+                </span>
+                <span className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-muted)]">
+                  กลาง {neutralCount}
+                </span>
+              </div>
+            </div>
+          </div>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--brand-primary)]">
+            <Newspaper className="h-4 w-4" />
+          </span>
+        </div>
+      </div>
     </section>
   );
 }

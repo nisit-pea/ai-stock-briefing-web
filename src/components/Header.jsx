@@ -1,4 +1,4 @@
-import { Activity, BarChart3, Clock, LogOut, Moon, RefreshCw, Sun } from 'lucide-react';
+import { BarChart3, LogOut, Moon, RefreshCw, Sun } from 'lucide-react';
 import { formatDateTimeTH, getPipelineStatusMeta } from '../lib/formatters';
 
 export function Header({
@@ -9,113 +9,142 @@ export function Header({
   onSignOut,
   isDark = false,
   onToggleTheme,
+  navTabs = [],
+  activeTab = '',
+  onSelectTab,
 }) {
   const statusMeta = getPipelineStatusMeta(latestPipelineLog?.status);
-  const pipelineTimestamp = latestPipelineLog?.finished_at ?? latestPipelineLog?.started_at ?? null;
+  const pipelineTimestamp =
+    latestPipelineLog?.finished_at ?? latestPipelineLog?.started_at ?? null;
   const newsCount = latestPipelineLog?.news_fetched_count ?? null;
 
+  const pipelineTooltip = latestPipelineLog
+    ? [
+        `Pipeline: ${statusMeta.label}`,
+        pipelineTimestamp ? `อัปเดต ${formatDateTimeTH(pipelineTimestamp)}` : null,
+        newsCount !== null ? `ข่าว ${newsCount} รายการ` : null,
+        latestPipelineLog?.error_message
+          ? `Error: ${latestPipelineLog.error_message}`
+          : null,
+      ]
+        .filter(Boolean)
+        .join(' • ')
+    : 'รีเฟรชข้อมูล';
+
+  const renderPillTab = (tab) => {
+    const Icon = tab.icon;
+    const isActive = activeTab === tab.id;
+    return (
+      <button
+        key={tab.id}
+        type="button"
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => onSelectTab?.(tab.id)}
+        className={`inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-4 py-2 text-sm font-semibold transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] ${
+          isActive
+            ? 'border border-transparent bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+            : 'border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)]'
+        }`}
+      >
+        {Icon && <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />}
+        <span>{tab.label}</span>
+      </button>
+    );
+  };
+
   return (
-    <header className="sticky top-0 z-30 border-b border-[#E2E8F0] bg-white/95 backdrop-blur-sm transition-colors dark:border-slate-800 dark:bg-[#111827]/95">
-      <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6 lg:px-8">
-        {/* Brand */}
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-[#0284C7]/40 dark:bg-[#0284C7]/15 dark:text-[#38BDF8]">
-            <BarChart3 className="h-5 w-5" />
-          </div>
-          <div>
-            <h1 className="font-display text-base font-bold leading-tight tracking-tight text-[#0F172A] dark:text-[#F8FAFC] sm:text-lg">
-              Total Wealth Dashboard
-            </h1>
-            <p className="text-[11px] font-medium tracking-wide text-[#64748B] dark:text-[#94A3B8]">
-              Executive Financial Intelligence Dashboard
-            </p>
-          </div>
-        </div>
+    <header className="sticky top-0 z-40 border-b border-[var(--border-hairline)] bg-[var(--bg-canvas)] transition-colors duration-200">
+      {/* Primary 64px Sticky Bar */}
+      <div className="mx-auto flex h-16 max-w-[1440px] items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
+        {/* Left: Brand Logo + TOTAL WEALTH */}
+        <button
+          type="button"
+          onClick={() => onSelectTab?.('total_wealth')}
+          className="flex shrink-0 cursor-pointer items-center gap-2.5 rounded-full py-1 pr-2 text-left transition-opacity hover:opacity-85 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
+        >
+          <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-primary)] text-white">
+            <BarChart3 className="h-4 w-4" aria-hidden="true" />
+          </span>
+          <span className="font-display text-sm font-bold tracking-[0.06em] text-[var(--text-primary)] sm:text-base">
+            TOTAL WEALTH
+          </span>
+        </button>
 
-        {/* Pipeline Status + Controls */}
-        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-          {/* Pipeline Run Status Pill */}
-          <div
-            className="flex flex-wrap items-center gap-2 rounded-lg border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-1.5 text-xs dark:border-[#334155] dark:bg-[#1E293B]"
-            title={
-              latestPipelineLog?.error_message
-                ? `Error: ${latestPipelineLog.error_message}`
-                : latestPipelineLog?.job_name
-                  ? `Job: ${latestPipelineLog.job_name}${latestPipelineLog?.market_group ? ` (${latestPipelineLog.market_group})` : ''}`
-                  : 'Pipeline status'
-            }
+        {/* Center: Desktop Pill Tabs (>= 1280px) */}
+        {navTabs.length > 0 && (
+          <nav
+            aria-label="เมนูหลัก"
+            className="hidden min-w-0 flex-1 items-center justify-center gap-1.5 overflow-x-auto px-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden xl:flex"
           >
-            <Activity className="h-3.5 w-3.5 text-[#64748B] dark:text-[#94A3B8]" />
-            <span className="font-medium text-[#64748B] dark:text-[#94A3B8]">Pipeline:</span>
-            {latestPipelineLog ? (
-              <>
-                <span
-                  className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 text-[11px] font-semibold ${statusMeta.bg} ${statusMeta.text} ${statusMeta.border}`}
-                >
-                  <span className={`h-1.5 w-1.5 rounded-full ${statusMeta.dot}`} />
-                  <span>{statusMeta.label}</span>
-                </span>
-                <span className="hidden items-center gap-1 text-[11px] text-[#475569] tabular-nums dark:text-[#CBD5E1] sm:inline-flex">
-                  <Clock className="h-3 w-3 text-[#94A3B8]" />
-                  {formatDateTimeTH(pipelineTimestamp)}
-                </span>
-                {newsCount !== null && (
-                  <span className="hidden border-l border-[#E2E8F0] pl-2 text-[11px] text-[#64748B] tabular-nums dark:border-[#334155] dark:text-[#94A3B8] md:inline">
-                    ข่าวดึงเข้า {newsCount} รายการ
-                  </span>
-                )}
-              </>
-            ) : (
-              <span className="text-[11px] text-[#64748B] dark:text-[#94A3B8]">ยังไม่มีประวัติการรัน</span>
-            )}
-          </div>
+            {navTabs.map(renderPillTab)}
+          </nav>
+        )}
 
-          {/* Refresh Button */}
+        {/* Right: Refresh + Circular Theme Toggle (40x40) + Account / Sign Out */}
+        <div className="flex shrink-0 items-center gap-2">
+          {/* Refresh + Subtle Pipeline Status Indicator */}
           <button
             type="button"
             onClick={onRefresh}
             disabled={refreshing}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#0F172A] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F8FAFC] dark:hover:border-[#475569] dark:hover:bg-[#334155]/70 dark:focus:ring-offset-[#0F172A]"
+            title={pipelineTooltip}
+            aria-label={refreshing ? 'กำลังอัปเดตข้อมูล' : 'รีเฟรชข้อมูล'}
+            className="relative inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors duration-150 hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] disabled:cursor-not-allowed disabled:opacity-55"
           >
-            <RefreshCw className={`h-3.5 w-3.5 text-[#0284C7] dark:text-[#38BDF8] ${refreshing ? 'animate-spin' : ''}`} />
-            <span>{refreshing ? 'กำลังอัปเดต...' : 'รีเฟรช'}</span>
+            <RefreshCw
+              className={`h-4 w-4 text-[var(--brand-primary)] ${refreshing ? 'animate-spin' : ''}`}
+              aria-hidden="true"
+            />
+            {latestPipelineLog && (
+              <span
+                className={`absolute right-2 top-2 h-2 w-2 rounded-full ring-2 ring-[var(--bg-canvas)] ${statusMeta.dot}`}
+                aria-hidden="true"
+              />
+            )}
           </button>
 
-          {/* Theme Toggle Button (Light / Dark) */}
+          {/* Circular Light / Dark Theme Toggle (40px x 40px) */}
           {typeof onToggleTheme === 'function' && (
             <button
               type="button"
               onClick={onToggleTheme}
               aria-label={isDark ? 'สลับเป็น Light Mode' : 'สลับเป็น Dark Mode'}
               title={isDark ? 'สลับเป็น Light Mode' : 'สลับเป็น Dark Mode'}
-              className="inline-flex cursor-pointer items-center justify-center rounded border border-[#E2E8F0] bg-white px-2.5 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:border-[#CBD5E1] hover:bg-[#F8FAFC] hover:text-[#0F172A] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:border-slate-700 dark:bg-[#1E293B] dark:text-[#FBBF24] dark:hover:border-slate-600 dark:hover:bg-[#334155]/70 dark:focus:ring-offset-[#111827]"
+              className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-primary)] transition-colors duration-150 hover:border-[var(--border-input)] hover:bg-[var(--bg-card)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)]"
             >
               {isDark ? (
-                <Sun className="h-4 w-4" aria-hidden="true" />
+                <Sun className="h-[18px] w-[18px] text-[#F7B928]" aria-hidden="true" />
               ) : (
-                <Moon className="h-4 w-4 text-[#475569]" aria-hidden="true" />
+                <Moon className="h-[18px] w-[18px] text-[var(--text-primary)]" aria-hidden="true" />
               )}
             </button>
           )}
 
-          {/* User + Sign Out */}
-          <div className="flex items-center gap-2 border-l border-[#E2E8F0] pl-2 dark:border-[#334155] sm:pl-3">
-            {userEmail && (
-              <span className="hidden max-w-[180px] truncate text-xs text-[#64748B] dark:text-[#94A3B8] lg:inline">
-                {userEmail}
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={onSignOut}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#E2E8F0] bg-white px-3 py-1.5 text-xs font-semibold text-[#475569] transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#CBD5E1] dark:hover:border-[#F43F5E]/50 dark:hover:bg-[#F43F5E]/15 dark:hover:text-[#FB7185] dark:focus:ring-offset-[#0F172A]"
-            >
-              <LogOut className="h-3.5 w-3.5" />
-              <span>Sign Out</span>
-            </button>
-          </div>
+          {/* Account / Sign Out Capsule Button */}
+          <button
+            type="button"
+            onClick={onSignOut}
+            title={userEmail ? `ออกจากระบบ (${userEmail})` : 'ออกจากระบบ'}
+            aria-label="ออกจากระบบ"
+            className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] px-3 text-sm font-semibold text-[var(--text-secondary)] transition-colors duration-150 hover:border-[var(--color-critical)]/40 hover:bg-[var(--color-critical)]/10 hover:text-[var(--color-critical)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] sm:px-4"
+          >
+            <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span className="hidden sm:inline">Sign Out</span>
+          </button>
         </div>
       </div>
+
+      {/* Responsive Mobile & Tablet Horizontal Pill Tabs (< 1280px) */}
+      {navTabs.length > 0 && (
+        <nav
+          aria-label="เมนูหลักมือถือ"
+          className="border-t border-[var(--border-hairline)] bg-[var(--bg-canvas)] xl:hidden"
+        >
+          <div className="mx-auto flex max-w-[1440px] items-center gap-2 overflow-x-auto px-4 py-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:px-6 lg:px-8">
+            {navTabs.map(renderPillTab)}
+          </div>
+        </nav>
+      )}
     </header>
   );
 }

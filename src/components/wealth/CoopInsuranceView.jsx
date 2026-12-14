@@ -204,25 +204,25 @@ function CoopShareTxModal({
       onClick={() => {
         if (!submitting) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+      className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               {isEditMode ? <Pencil className="h-4 w-4" /> : <Building2 className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="coop-tx-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 {isEditMode ? 'แก้ไขรายการหุ้นสหกรณ์' : 'บันทึกซื้อ/ส่งค่าหุ้นสหกรณ์'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 บันทึกลงตาราง other_transactions (COOP_SHARES)
               </p>
             </div>
@@ -233,7 +233,7 @@ function CoopShareTxModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -244,7 +244,7 @@ function CoopShareTxModal({
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-3.5 py-2.5 text-xs text-[var(--color-critical)] md:text-sm"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formError}</span>
@@ -255,9 +255,9 @@ function CoopShareTxModal({
               <div>
                 <label
                   htmlFor="coop-tx-date"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  วันที่ทำรายการ <span className="text-[#F43F5E]">*</span>
+                  วันที่ทำรายการ <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="coop-tx-date"
@@ -266,13 +266,13 @@ function CoopShareTxModal({
                   disabled={submitting}
                   value={txDate}
                   onChange={(e) => setTxDate(e.target.value)}
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
-                <span className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300">
-                  ประเภท <span className="text-[#F43F5E]">*</span>
+                <span className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm">
+                  ประเภท <span className="text-[var(--color-critical)]">*</span>
                 </span>
                 <div className="grid grid-cols-2 gap-2">
                   {[
@@ -280,13 +280,13 @@ function CoopShareTxModal({
                       value: 'BUY',
                       label: 'ซื้อ / ส่งหุ้น (BUY)',
                       activeClass:
-                        'border-[#10B981] bg-[#10B981] text-white dark:border-emerald-500 dark:bg-emerald-500',
+                        'border-[var(--color-success)] bg-[var(--color-success)] text-white',
                     },
                     {
                       value: 'SELL',
                       label: 'ถอน / ขาย (SELL)',
                       activeClass:
-                        'border-[#F43F5E] bg-[#F43F5E] text-white dark:border-rose-500 dark:bg-rose-500',
+                        'border-[var(--color-critical)] bg-[var(--color-critical)] text-white',
                     },
                   ].map((opt) => (
                     <button
@@ -294,10 +294,10 @@ function CoopShareTxModal({
                       type="button"
                       disabled={submitting}
                       onClick={() => setTxType(opt.value)}
-                      className={`cursor-pointer rounded-md border px-2 py-2 text-xs font-bold transition-colors ${
+                      className={`cursor-pointer rounded-full border px-2 py-2 text-xs font-bold transition-colors ${
                         txType === opt.value
-                          ? `${opt.activeClass} shadow-xs`
-                          : 'border-slate-200 bg-slate-50 text-slate-600 hover:border-slate-300 hover:text-slate-900 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300'
+                          ? opt.activeClass
+                          : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] hover:border-[var(--border-input)] hover:text-[var(--text-primary)]'
                       }`}
                     >
                       {opt.label}
@@ -311,9 +311,9 @@ function CoopShareTxModal({
               <div>
                 <label
                   htmlFor="coop-tx-qty"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  จำนวนหุ้น <span className="text-[#F43F5E]">*</span>
+                  จำนวนหุ้น <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="coop-tx-qty"
@@ -328,16 +328,16 @@ function CoopShareTxModal({
                     setQuantity(e.target.value);
                   }}
                   placeholder="เช่น 500"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="coop-tx-price"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  ราคาต่อหุ้น (THB) <span className="text-[#F43F5E]">*</span>
+                  ราคาต่อหุ้น (THB) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="coop-tx-price"
@@ -352,7 +352,7 @@ function CoopShareTxModal({
                     setPricePerUnit(e.target.value);
                   }}
                   placeholder="10"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -361,9 +361,9 @@ function CoopShareTxModal({
               <div className="mb-1.5 flex items-center justify-between gap-2">
                 <label
                   htmlFor="coop-tx-total"
-                  className="block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  ยอดรวม (THB) <span className="text-[#F43F5E]">*</span>
+                  ยอดรวม (THB) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 {isTotalManual && (
                   <button
@@ -374,7 +374,7 @@ function CoopShareTxModal({
                         setTotalAmountThb(String(computedAutoTotal));
                       }
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[#0284C7] hover:underline dark:text-sky-400"
+                    className="inline-flex cursor-pointer items-center gap-1 text-[11px] font-semibold text-[var(--brand-primary)] hover:underline"
                   >
                     <RotateCcw className="h-3 w-3" />
                     <span>คำนวณอัตโนมัติ</span>
@@ -394,17 +394,17 @@ function CoopShareTxModal({
                   setTotalAmountThb(e.target.value);
                 }}
                 placeholder="คำนวณอัตโนมัติ (จำนวนหุ้น × ราคาต่อหุ้น)"
-                className="input-executive w-full px-3 py-2 text-sm font-semibold tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm font-semibold tabular-nums md:text-base"
               />
             </div>
 
             <div>
               <label
                 htmlFor="coop-tx-note"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
                 หมายเหตุ{' '}
-                <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                <span className="font-normal text-[var(--text-muted)]">(ไม่บังคับ)</span>
               </label>
               <input
                 id="coop-tx-note"
@@ -414,16 +414,16 @@ function CoopShareTxModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="เช่น ส่งค่าหุ้นรายเดือน / ซื้อหุ้นพิเศษ"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 dark:border-slate-700/80 dark:bg-slate-800/80">
-              <div className="flex items-center justify-between gap-4 text-xs md:text-sm tabular-nums">
-                <span className="font-semibold text-slate-700 dark:text-slate-300">
+            <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-4">
+              <div className="flex items-center justify-between gap-4 text-xs tabular-nums md:text-sm">
+                <span className="font-semibold text-[var(--text-secondary)]">
                   ยอดรวมที่จะบันทึก ({txType})
                 </span>
-                <span className="font-display text-base md:text-lg font-bold text-[#0284C7] dark:text-sky-400">
+                <span className="font-display text-base font-bold text-[var(--brand-primary)] md:text-lg">
                   {parseInputNum(totalAmountThb) !== null
                     ? formatThbAmount(parseInputNum(totalAmountThb))
                     : '—'}
@@ -432,19 +432,19 @@ function CoopShareTxModal({
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs md:text-sm"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              className="btn-pill-cobalt text-xs md:text-sm"
             >
               {submitting ? (
                 <>
@@ -598,25 +598,25 @@ function AddPolicyModal({
       onClick={() => {
         if (!submitting) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+      className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-pink-200 bg-pink-50 text-pink-600 dark:border-pink-500/40 dark:bg-pink-500/15 dark:text-pink-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               {isEditMode ? <Pencil className="h-4 w-4" /> : <Shield className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="add-policy-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 {isEditMode ? 'แก้ไขกรมธรรม์ประกันชีวิต' : 'เพิ่มกรมธรรม์ประกันชีวิต'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 บันทึกรายละเอียดกรมธรรม์ลงตาราง insurance_policies
               </p>
             </div>
@@ -627,7 +627,7 @@ function AddPolicyModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -638,7 +638,7 @@ function AddPolicyModal({
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-3.5 py-2.5 text-xs text-[var(--color-critical)] md:text-sm"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formError}</span>
@@ -648,9 +648,9 @@ function AddPolicyModal({
             <div>
               <label
                 htmlFor="policy-name"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
-                ชื่อแผนประกัน <span className="text-[#F43F5E]">*</span>
+                ชื่อแผนประกัน <span className="text-[var(--color-critical)]">*</span>
               </label>
               <input
                 id="policy-name"
@@ -661,7 +661,7 @@ function AddPolicyModal({
                 value={policyName}
                 onChange={(e) => setPolicyName(e.target.value)}
                 placeholder="เช่น สะสมทรัพย์ 10/5 / ประกันบำนาญ 85/55"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
 
@@ -669,7 +669,7 @@ function AddPolicyModal({
               <div>
                 <label
                   htmlFor="policy-insurer"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   บริษัทประกัน
                 </label>
@@ -681,14 +681,14 @@ function AddPolicyModal({
                   value={insurer}
                   onChange={(e) => setInsurer(e.target.value)}
                   placeholder="เช่น AIA / เมืองไทยประกันชีวิต"
-                  className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="policy-maturity-year"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   ปีที่ครบกำหนด (ค.ศ.)
                 </label>
@@ -702,7 +702,7 @@ function AddPolicyModal({
                   value={maturityYear}
                   onChange={(e) => setMaturityYear(e.target.value)}
                   placeholder="เช่น 2036"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -711,7 +711,7 @@ function AddPolicyModal({
               <div>
                 <label
                   htmlFor="policy-sum-assured"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   ทุนประกัน (THB)
                 </label>
@@ -724,14 +724,14 @@ function AddPolicyModal({
                   value={sumAssured}
                   onChange={(e) => setSumAssured(e.target.value)}
                   placeholder="เช่น 1000000"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="policy-annual-premium"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
                   เบี้ยรายปี (THB)
                 </label>
@@ -744,7 +744,7 @@ function AddPolicyModal({
                   value={annualPremium}
                   onChange={(e) => setAnnualPremium(e.target.value)}
                   placeholder="เช่น 50000"
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -752,10 +752,10 @@ function AddPolicyModal({
             <div>
               <label
                 htmlFor="policy-note"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
                 หมายเหตุ{' '}
-                <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                <span className="font-normal text-[var(--text-muted)]">(ไม่บังคับ)</span>
               </label>
               <input
                 id="policy-note"
@@ -765,24 +765,24 @@ function AddPolicyModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="เช่น เลขกรมธรรม์ / เงื่อนไขลดหย่อนภาษี"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs md:text-sm"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={submitting}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              className="btn-pill-cobalt text-xs md:text-sm"
             >
               {submitting ? (
                 <>
@@ -960,25 +960,25 @@ function AddPaymentModal({
       onClick={() => {
         if (!submitting) onClose?.();
       }}
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-2.5 backdrop-blur-xs sm:p-5"
+      className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-2.5 sm:p-5"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden rounded-xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+        className="modal-container-global flex max-h-[92vh] w-full max-w-lg flex-col overflow-hidden"
       >
-        <div className="flex items-center justify-between gap-3 border-b border-slate-200 px-4 py-4 dark:border-slate-800 sm:px-6">
+        <div className="flex items-center justify-between gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-2.5">
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-teal-200 bg-teal-50 text-teal-600 dark:border-teal-500/40 dark:bg-teal-500/15 dark:text-teal-400">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
               {isEditMode ? <Pencil className="h-4 w-4" /> : <ReceiptText className="h-4 w-4" />}
             </span>
             <div className="min-w-0">
               <h2
                 id="add-payment-modal-title"
-                className="font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-50 sm:text-lg"
+                className="font-display text-base font-bold tracking-tight text-[var(--text-primary)] sm:text-lg"
               >
                 {isEditMode ? 'แก้ไขประวัติจ่ายเบี้ยประกันชีวิต' : 'บันทึกจ่ายเบี้ยประกันชีวิต'}
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400">
+              <p className="text-xs text-[var(--text-muted)]">
                 บันทึกลงตาราง insurance_payments พร้อมระบุปีภาษีลดหย่อน
               </p>
             </div>
@@ -989,7 +989,7 @@ function AddPaymentModal({
             disabled={submitting}
             onClick={onClose}
             aria-label="ปิดหน้าต่าง"
-            className="cursor-pointer rounded p-1.5 text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 dark:text-slate-400 dark:hover:bg-slate-800 dark:hover:text-slate-50"
+            className="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full text-[var(--text-muted)] transition-colors hover:bg-[var(--bg-surface-soft)] hover:text-[var(--text-primary)] disabled:opacity-50"
           >
             <X className="h-5 w-5" />
           </button>
@@ -1000,7 +1000,7 @@ function AddPaymentModal({
             {formError && (
               <div
                 role="alert"
-                className="flex items-start gap-2.5 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-3.5 py-2.5 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+                className="flex items-start gap-2.5 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-3.5 py-2.5 text-xs text-[var(--color-critical)] md:text-sm"
               >
                 <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{formError}</span>
@@ -1010,9 +1010,9 @@ function AddPaymentModal({
             <div>
               <label
                 htmlFor="payment-policy-select"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
-                เลือกกรมธรรม์ <span className="text-[#F43F5E]">*</span>
+                เลือกกรมธรรม์ <span className="text-[var(--color-critical)]">*</span>
               </label>
               <select
                 id="payment-policy-select"
@@ -1020,7 +1020,7 @@ function AddPaymentModal({
                 disabled={submitting || policies.length === 0}
                 value={policyId}
                 onChange={(e) => handleSelectPolicy(e.target.value)}
-                className="input-executive w-full cursor-pointer px-3 py-2 text-sm font-medium md:text-base disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full cursor-pointer px-3 py-2 text-sm font-medium md:text-base disabled:cursor-not-allowed disabled:opacity-60"
               >
                 {policies.length === 0 ? (
                   <option value="">กรุณาเพิ่มกรมธรรม์ก่อนบันทึกการจ่ายเบี้ย</option>
@@ -1039,9 +1039,9 @@ function AddPaymentModal({
               <div>
                 <label
                   htmlFor="payment-date"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  วันที่จ่าย <span className="text-[#F43F5E]">*</span>
+                  วันที่จ่าย <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="payment-date"
@@ -1050,16 +1050,16 @@ function AddPaymentModal({
                   disabled={submitting}
                   value={paymentDate}
                   onChange={(e) => handleDateChange(e.target.value)}
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
 
               <div>
                 <label
                   htmlFor="payment-tax-year"
-                  className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  ปีภาษี (ค.ศ.) <span className="text-[#F43F5E]">*</span>
+                  ปีภาษี (ค.ศ.) <span className="text-[var(--color-critical)]">*</span>
                 </label>
                 <input
                   id="payment-tax-year"
@@ -1071,7 +1071,7 @@ function AddPaymentModal({
                   disabled={submitting}
                   value={taxYear}
                   onChange={(e) => setTaxYear(e.target.value)}
-                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
@@ -1079,9 +1079,9 @@ function AddPaymentModal({
             <div>
               <label
                 htmlFor="payment-amount"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
-                ยอดเบี้ยที่จ่าย (THB) <span className="text-[#F43F5E]">*</span>
+                ยอดเบี้ยที่จ่าย (THB) <span className="text-[var(--color-critical)]">*</span>
               </label>
               <input
                 id="payment-amount"
@@ -1093,21 +1093,21 @@ function AddPaymentModal({
                 value={amountThb}
                 onChange={(e) => setAmountThb(e.target.value)}
                 placeholder="เช่น 50000"
-                className="input-executive w-full px-3 py-2 text-sm font-semibold tabular-nums md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm font-semibold tabular-nums md:text-base"
               />
             </div>
 
-            <label className="flex cursor-pointer select-none items-start gap-2.5 rounded-lg border border-slate-200 bg-slate-50 px-3.5 py-2.5 text-xs md:text-sm text-slate-700 transition-colors hover:border-slate-300 dark:border-slate-700 dark:bg-slate-800/80 dark:text-slate-200 dark:hover:border-slate-600">
+            <label className="flex cursor-pointer select-none items-start gap-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-3.5 py-3 text-xs text-[var(--text-primary)] transition-colors hover:border-[var(--border-input)] md:text-sm">
               <input
                 type="checkbox"
                 checked={isTaxDeductible}
                 disabled={submitting}
                 onChange={(e) => setIsTaxDeductible(e.target.checked)}
-                className="mt-0.5 h-4 w-4 cursor-pointer rounded border-slate-300 accent-[#0284C7] dark:border-slate-600 dark:accent-sky-500"
+                className="mt-0.5 h-4 w-4 cursor-pointer rounded border-[var(--border-input)] accent-[var(--brand-primary)]"
               />
               <div>
                 <span className="font-semibold">นับเป็นยอดลดหย่อนภาษี</span>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                   ยอดนี้จะถูกรวมในการ์ดสรุปลดหย่อนภาษีรายปี (RMF + ประกันชีวิต) โดยอัตโนมัติ
                 </p>
               </div>
@@ -1116,10 +1116,10 @@ function AddPaymentModal({
             <div>
               <label
                 htmlFor="payment-note"
-                className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
               >
                 หมายเหตุ{' '}
-                <span className="font-normal text-slate-500 dark:text-slate-400">(ไม่บังคับ)</span>
+                <span className="font-normal text-[var(--text-muted)]">(ไม่บังคับ)</span>
               </label>
               <input
                 id="payment-note"
@@ -1129,24 +1129,24 @@ function AddPaymentModal({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="เช่น งวดปีที่ 3 / ชำระผ่านบัตรเครดิต"
-                className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-slate-200 bg-slate-50 px-4 py-3.5 dark:border-slate-800 dark:bg-slate-900/60 sm:px-6">
+          <div className="flex flex-wrap items-center justify-end gap-2.5 border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5 sm:px-6">
             <button
               type="button"
               disabled={submitting}
               onClick={onClose}
-              className="cursor-pointer rounded-md border border-slate-200 bg-white px-4 py-2 text-xs md:text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+              className="btn-pill-outline text-xs md:text-sm"
             >
               ยกเลิก
             </button>
             <button
               type="submit"
               disabled={submitting || policies.length === 0}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-md bg-[#0284C7] px-4 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 disabled:opacity-60 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#111827]"
+              className="btn-pill-cobalt text-xs md:text-sm"
             >
               {submitting ? (
                 <>
@@ -1331,13 +1331,15 @@ export function CoopInsuranceView() {
       {/* Page Header */}
       <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div>
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="h-5 w-5 text-pink-500 dark:text-pink-400" />
-            <h2 className="font-display text-xl md:text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-50">
+          <div className="flex items-center gap-2.5">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
+              <ShieldCheck className="h-4.5 w-4.5" />
+            </span>
+            <h2 className="font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] md:text-[28px]">
               สหกรณ์ &amp; ประกันชีวิต
             </h2>
           </div>
-          <p className="mt-0.5 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+          <p className="mt-1 text-xs text-[var(--text-muted)] md:text-sm">
             บันทึกการส่งค่าหุ้นสหกรณ์ออมทรัพย์, กรมธรรม์ประกันชีวิต และประวัติการจ่ายเบี้ยเพื่อลดหย่อนภาษี
           </p>
         </div>
@@ -1361,10 +1363,10 @@ export function CoopInsuranceView() {
             type="button"
             onClick={handleRefreshAll}
             disabled={isRefreshing}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-2 text-xs md:text-sm font-semibold text-slate-800 shadow-xs transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100 dark:hover:border-slate-600 dark:hover:bg-slate-700"
+            className="btn-pill-outline text-xs md:text-sm"
           >
             <RefreshCw
-              className={`h-3.5 w-3.5 text-[#0284C7] dark:text-sky-400 ${
+              className={`h-3.5 w-3.5 text-[var(--brand-primary)] ${
                 isRefreshing ? 'animate-spin' : ''
               }`}
             />
@@ -1377,17 +1379,17 @@ export function CoopInsuranceView() {
       {toastMsg && (
         <div
           role="status"
-          className="flex items-center justify-between gap-3 rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] px-4 py-3 text-xs md:text-sm text-[#047857] dark:border-emerald-500/40 dark:bg-emerald-500/15 dark:text-emerald-300"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_10%,transparent)] px-4 py-3 text-xs text-[var(--color-success)] md:text-sm"
         >
           <div className="flex items-center gap-2">
             <CheckCircle2 className="h-4 w-4 shrink-0" />
-            <span>{toastMsg}</span>
+            <span className="font-medium">{toastMsg}</span>
           </div>
           <button
             type="button"
             onClick={() => setToastMsg(null)}
             aria-label="ปิดการแจ้งเตือน"
-            className="cursor-pointer rounded p-0.5 hover:bg-emerald-500/15"
+            className="cursor-pointer rounded-full p-1 transition-colors hover:bg-[color-mix(in_srgb,var(--color-success)_16%,transparent)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -1398,16 +1400,16 @@ export function CoopInsuranceView() {
       {(coopError || insuranceError || actionError) && (
         <div
           role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-[#FECDD3] bg-[#FFF1F2] px-4 py-3 text-xs md:text-sm text-[#BE123C] dark:border-rose-500/40 dark:bg-rose-500/15 dark:text-rose-300"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] px-4 py-3 text-xs text-[var(--color-critical)] md:text-sm"
         >
           <div className="flex items-center gap-2">
             <AlertCircle className="h-4 w-4 shrink-0" />
-            <span>{actionError || coopError || insuranceError}</span>
+            <span className="font-medium">{actionError || coopError || insuranceError}</span>
           </div>
           <button
             type="button"
             onClick={handleRefreshAll}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#FECDD3] bg-white px-3 py-1 text-xs font-semibold text-[#BE123C] hover:bg-[#FFF1F2] dark:border-rose-500/50 dark:bg-slate-800 dark:text-rose-300"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] bg-[var(--bg-card)] px-3.5 py-1 text-xs font-semibold text-[var(--color-critical)] transition-colors hover:bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)]"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             <span>ลองใหม่</span>
@@ -1418,7 +1420,7 @@ export function CoopInsuranceView() {
       {/* ==================== SECTION 1: COOP SHARES ==================== */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+          <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
             ส่วนที่ 1 — หุ้นสหกรณ์ออมทรัพย์
           </h3>
           <button
@@ -1427,7 +1429,7 @@ export function CoopInsuranceView() {
               setEditingCoopTx(null);
               setShowCoopModal(true);
             }}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
+            className="btn-pill-ink text-xs md:text-sm"
           >
             <Plus className="h-4 w-4" />
             <span>บันทึกซื้อ/ส่งค่าหุ้นสหกรณ์</span>
@@ -1438,58 +1440,58 @@ export function CoopInsuranceView() {
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 จำนวนหุ้นสะสม
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-orange-200 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/15 dark:text-orange-400">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
                 <Building2 className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               {formatNumber(
                 coopMetrics.netShares,
                 Number.isInteger(coopMetrics.netShares) ? 0 : 2
               )}{' '}
-              <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">หุ้น</span>
+              <span className="text-sm font-semibold text-[var(--text-muted)]">หุ้น</span>
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
               รายการส่งหุ้นทั้งหมด {coopTransactions.length} ครั้ง
             </p>
           </div>
 
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 มูลค่ารวมปัจจุบัน (THB)
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
                 <Wallet className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               {formatThbAmount(coopMetrics.currentValueThb)}
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               คำนวณจากจำนวนหุ้นสะสม × ราคาพาร์
             </p>
           </div>
 
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 ราคาพาร์ (Par Value)
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]">
                 <Coins className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               ฿{formatNumber(coopMetrics.parPriceThb, 2)}
-              <span className="ml-1 text-sm font-semibold text-slate-500 dark:text-slate-400">
+              <span className="ml-1 text-sm font-semibold text-[var(--text-muted)]">
                 / หุ้น
               </span>
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               ราคาพาร์มาตรฐานสหกรณ์ออมทรัพย์ (10 บาท/หุ้น)
             </p>
           </div>
@@ -1497,29 +1499,29 @@ export function CoopInsuranceView() {
 
         {/* Coop Shares History Table */}
         <section className="card-executive overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h4 className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
+            <h4 className="font-display text-base font-bold text-[var(--text-primary)]">
               ประวัติการส่งค่าหุ้นสหกรณ์
             </h4>
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
               {coopTransactions.length} รายการ
             </span>
           </div>
 
           {loadingCoop && coopTransactions.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
-              <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
               <span>กำลังโหลดประวัติหุ้นสหกรณ์...</span>
             </div>
           ) : coopTransactions.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
               ยังไม่มีประวัติการส่งค่าหุ้นสหกรณ์ กดปุ่ม &quot;+ บันทึกซื้อ/ส่งค่าหุ้นสหกรณ์&quot; เพื่อเริ่มต้นบันทึก
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[760px] border-collapse text-left text-xs md:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                     <th className="px-5 py-3">วันที่</th>
                     <th className="px-4 py-3">ประเภท</th>
                     <th className="px-4 py-3 text-right">จำนวนหุ้น</th>
@@ -1529,38 +1531,38 @@ export function CoopInsuranceView() {
                     <th className="px-5 py-3 text-right">จัดการ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--border-hairline)]">
                   {coopTransactions.map((tx) => {
                     const isSell = tx.tx_type === 'SELL';
                     return (
                       <tr
                         key={tx.id ?? `${tx.tx_date}-${tx.quantity}`}
-                        className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                       >
-                        <td className="whitespace-nowrap px-5 py-3 text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="whitespace-nowrap px-5 py-3 text-[var(--text-secondary)] tabular-nums">
                           {formatDateTH(tx.tx_date)}
                         </td>
                         <td className="px-4 py-3">
                           <span
                             className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] font-bold ${
                               isSell
-                                ? 'border-[#FECDD3] bg-[#FFF1F2] text-[#BE123C] dark:border-rose-500/35 dark:bg-rose-500/15 dark:text-rose-400'
-                                : 'border-[#A7F3D0] bg-[#ECFDF5] text-[#047857] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400'
+                                ? 'border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)] text-[var(--color-critical)]'
+                                : 'border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]'
                             }`}
                           >
                             {tx.tx_type}
                           </span>
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatNumber(tx.quantity, Number.isInteger(tx.quantity) ? 0 : 2)}
                         </td>
-                        <td className="px-4 py-3 text-right text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="px-4 py-3 text-right text-[var(--text-secondary)] tabular-nums">
                           ฿{formatNumber(tx.price_per_unit, 2)}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatThbAmount(tx.total_amount_thb)}
                         </td>
-                        <td className="max-w-[220px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                        <td className="max-w-[220px] truncate px-4 py-3 text-xs text-[var(--text-muted)]">
                           {tx.note || '—'}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">
@@ -1572,7 +1574,7 @@ export function CoopInsuranceView() {
                                 setShowCoopModal(true);
                               }}
                               aria-label="แก้ไขรายการหุ้นสหกรณ์"
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                               <span>แก้ไข</span>
@@ -1580,7 +1582,7 @@ export function CoopInsuranceView() {
                             <button
                               type="button"
                               onClick={() => setConfirmDelete({ kind: 'coop', item: tx })}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] hover:text-[var(--color-critical)]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>ลบ</span>
@@ -1598,9 +1600,9 @@ export function CoopInsuranceView() {
       </div>
 
       {/* ==================== SECTION 2: LIFE INSURANCE ==================== */}
-      <div className="space-y-4 border-t border-slate-200 pt-6 dark:border-slate-800">
+      <div className="space-y-4 border-t border-[var(--border-hairline)] pt-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h3 className="font-display text-lg font-bold text-slate-900 dark:text-slate-50">
+          <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
             ส่วนที่ 2 — ประกันชีวิต
           </h3>
           <div className="flex flex-wrap items-center gap-2.5">
@@ -1610,9 +1612,9 @@ export function CoopInsuranceView() {
                 setEditingPolicy(null);
                 setShowPolicyModal(true);
               }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-pink-200 bg-pink-50 px-3.5 py-2 text-xs md:text-sm font-semibold text-pink-700 shadow-xs transition-colors hover:border-pink-500 hover:bg-pink-600 hover:text-white dark:border-pink-500/40 dark:bg-pink-500/15 dark:text-pink-300 dark:hover:bg-pink-500 dark:hover:text-white"
+              className="btn-pill-outline text-xs md:text-sm"
             >
-              <Plus className="h-4 w-4" />
+              <Plus className="h-4 w-4 text-[var(--brand-primary)]" />
               <span>เพิ่มกรมธรรม์</span>
             </button>
             <button
@@ -1621,7 +1623,7 @@ export function CoopInsuranceView() {
                 setEditingPayment(null);
                 setShowPaymentModal(true);
               }}
-              className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#0284C7] px-3.5 py-2 text-xs md:text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#0369A1] focus:outline-none focus:ring-2 focus:ring-[#38BDF8] focus:ring-offset-1 dark:bg-sky-500 dark:hover:bg-sky-400 dark:focus:ring-offset-[#090D16]"
+              className="btn-pill-cobalt text-xs md:text-sm"
             >
               <Plus className="h-4 w-4" />
               <span>บันทึกจ่ายเบี้ยประกัน</span>
@@ -1633,54 +1635,54 @@ export function CoopInsuranceView() {
         <section className="grid grid-cols-1 gap-4 sm:grid-cols-3">
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 จำนวนกรมธรรม์ที่ถืออยู่
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-pink-200 bg-pink-50 text-pink-600 dark:border-pink-500/40 dark:bg-pink-500/15 dark:text-pink-400">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
                 <FileCheck2 className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               {insuranceMetrics.activeCount}{' '}
-              <span className="text-sm font-semibold text-slate-500 dark:text-slate-400">
+              <span className="text-sm font-semibold text-[var(--text-muted)]">
                 กรมธรรม์
               </span>
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 tabular-nums dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)] tabular-nums">
               บันทึกจ่ายเบี้ยแล้ว {payments.length} งวด
             </p>
           </div>
 
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 ทุนประกันรวม (THB)
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#A7F3D0] bg-[#ECFDF5] text-[#10B981] dark:border-emerald-500/35 dark:bg-emerald-500/15 dark:text-emerald-400">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] text-[var(--color-success)]">
                 <ShieldCheck className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               {formatThbAmount(insuranceMetrics.totalSumAssuredThb)}
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               ความคุ้มครองรวมทุกกรมธรรม์ที่มีผลบังคับ
             </p>
           </div>
 
           <div className="card-executive flex flex-col justify-between p-5">
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs md:text-sm font-semibold text-slate-600 dark:text-slate-400">
+              <span className="text-xs font-semibold text-[var(--text-muted)] md:text-sm">
                 ยอดเบี้ยสะสมที่จ่ายไปแล้วรวม (THB)
               </span>
-              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-[#BAE6FD] bg-[#E0F2FE] text-[#0284C7] dark:border-sky-500/40 dark:bg-sky-500/15 dark:text-sky-400">
+              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
                 <Wallet className="h-4 w-4" />
               </span>
             </div>
-            <p className="mt-3 font-display text-2xl md:text-3xl font-bold tracking-tight text-slate-900 tabular-nums dark:text-slate-50">
+            <p className="mt-3 font-display text-2xl font-bold tracking-tight text-[var(--text-primary)] tabular-nums md:text-3xl">
               {formatThbAmount(totalPaidThb)}
             </p>
-            <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-1.5 text-xs text-[var(--text-muted)]">
               รวมทุกงวดที่ชำระในตาราง insurance_payments
             </p>
           </div>
@@ -1688,29 +1690,29 @@ export function CoopInsuranceView() {
 
         {/* Policies Summary Table */}
         <section className="card-executive overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h4 className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
+            <h4 className="font-display text-base font-bold text-[var(--text-primary)]">
               ตารางสรุปรายกรมธรรม์
             </h4>
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
               {policies.length} กรมธรรม์
             </span>
           </div>
 
           {loadingInsurance && policies.length === 0 ? (
-            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-slate-500 dark:text-slate-400">
-              <Loader2 className="h-4 w-4 animate-spin text-[#0284C7] dark:text-sky-400" />
+            <div className="flex items-center justify-center gap-2 px-5 py-10 text-sm text-[var(--text-muted)]">
+              <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
               <span>กำลังโหลดข้อมูลกรมธรรม์...</span>
             </div>
           ) : policies.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
               ยังไม่มีกรมธรรม์ในระบบ กดปุ่ม &quot;+ เพิ่มกรมธรรม์&quot; เพื่อเริ่มต้นบันทึก
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[880px] border-collapse text-left text-xs md:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                     <th className="px-5 py-3">ชื่อแผน</th>
                     <th className="px-4 py-3">บริษัท</th>
                     <th className="px-4 py-3 text-right">ทุนประกัน</th>
@@ -1720,35 +1722,35 @@ export function CoopInsuranceView() {
                     <th className="px-5 py-3 text-right">จัดการ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--border-hairline)]">
                   {policies.map((pol) => (
                     <tr
                       key={pol.id}
-                      className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                      className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                     >
                       <td className="px-5 py-3.5">
-                        <div className="font-display font-bold text-slate-900 dark:text-slate-50">
+                        <div className="font-display font-bold text-[var(--text-primary)]">
                           {pol.policy_name}
                         </div>
                         {pol.note && (
-                          <p className="mt-0.5 max-w-[260px] truncate text-xs text-slate-500 dark:text-slate-400">
+                          <p className="mt-0.5 max-w-[260px] truncate text-xs text-[var(--text-muted)]">
                             {pol.note}
                           </p>
                         )}
                       </td>
-                      <td className="px-4 py-3.5 text-slate-700 dark:text-slate-300">
+                      <td className="px-4 py-3.5 text-[var(--text-secondary)]">
                         {pol.insurer || '—'}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                      <td className="px-4 py-3.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                         {formatThbAmount(pol.sum_assured)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                      <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                         {formatThbAmount(pol.annual_premium)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-bold text-[#0284C7] tabular-nums dark:text-sky-400">
+                      <td className="px-4 py-3.5 text-right font-bold text-[var(--brand-primary)] tabular-nums">
                         {formatThbAmount(pol.paidTotalThb)}
                       </td>
-                      <td className="px-4 py-3.5 text-right font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                      <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
                         {pol.maturity_year !== null ? pol.maturity_year : '—'}
                       </td>
                       <td className="whitespace-nowrap px-5 py-3.5 text-right">
@@ -1760,7 +1762,7 @@ export function CoopInsuranceView() {
                               setShowPolicyModal(true);
                             }}
                             aria-label={`แก้ไขกรมธรรม์ ${pol.policy_name}`}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                           >
                             <Pencil className="h-3.5 w-3.5" />
                             <span>แก้ไข</span>
@@ -1768,7 +1770,7 @@ export function CoopInsuranceView() {
                           <button
                             type="button"
                             onClick={() => setConfirmDelete({ kind: 'policy', item: pol })}
-                            className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                            className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] hover:text-[var(--color-critical)]"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                             <span>ลบ</span>
@@ -1785,24 +1787,24 @@ export function CoopInsuranceView() {
 
         {/* Insurance Payments History Table */}
         <section className="card-executive overflow-hidden">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 px-5 py-4 dark:border-slate-800">
-            <h4 className="font-display text-base font-bold text-slate-900 dark:text-slate-50">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[var(--border-hairline)] px-5 py-4">
+            <h4 className="font-display text-base font-bold text-[var(--text-primary)]">
               ประวัติการจ่ายเบี้ยประกัน
             </h4>
-            <span className="text-xs font-medium text-slate-500 tabular-nums dark:text-slate-400">
+            <span className="rounded-full bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
               {payments.length} รายการ
             </span>
           </div>
 
           {payments.length === 0 ? (
-            <div className="px-5 py-10 text-center text-xs md:text-sm text-slate-500 dark:text-slate-400">
+            <div className="px-5 py-10 text-center text-xs text-[var(--text-muted)] md:text-sm">
               ยังไม่มีประวัติการจ่ายเบี้ยประกัน
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full min-w-[820px] border-collapse text-left text-xs md:text-sm">
                 <thead>
-                  <tr className="border-b border-slate-200 bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-600 dark:border-slate-800 dark:bg-slate-800/80 dark:text-slate-400">
+                  <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-wide text-[var(--text-muted)]">
                     <th className="px-5 py-3">วันที่</th>
                     <th className="px-4 py-3">กรมธรรม์</th>
                     <th className="px-4 py-3 text-right">ยอดจ่าย (THB)</th>
@@ -1811,41 +1813,41 @@ export function CoopInsuranceView() {
                     <th className="px-5 py-3 text-right">จัดการ</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
+                <tbody className="divide-y divide-[var(--border-hairline)]">
                   {payments.map((pay) => {
                     const taxYr =
                       pay.tax_year ?? getYearFromDateString(pay.payment_date);
                     return (
                       <tr
                         key={pay.id}
-                        className="transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+                        className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                       >
-                        <td className="whitespace-nowrap px-5 py-3 text-slate-700 tabular-nums dark:text-slate-300">
+                        <td className="whitespace-nowrap px-5 py-3 text-[var(--text-secondary)] tabular-nums">
                           {formatDateTH(pay.payment_date)}
                         </td>
                         <td className="px-4 py-3">
-                          <div className="font-display font-bold text-slate-900 dark:text-slate-50">
+                          <div className="font-display font-bold text-[var(--text-primary)]">
                             {pay.policy_name}
                           </div>
                           {pay.insurer && (
-                            <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                            <div className="text-[11px] text-[var(--text-muted)]">
                               {pay.insurer}
                             </div>
                           )}
                         </td>
-                        <td className="px-4 py-3 text-right font-semibold text-slate-900 tabular-nums dark:text-slate-50">
+                        <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatThbAmount(pay.amount_thb)}
                         </td>
                         <td className="px-4 py-3">
                           {pay.is_tax_deductible === true ? (
-                            <span className="inline-flex items-center rounded-full border border-teal-200 bg-teal-50 px-2.5 py-0.5 text-[11px] font-semibold text-teal-700 tabular-nums dark:border-teal-500/35 dark:bg-teal-500/15 dark:text-teal-300">
+                            <span className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--brand-primary)] tabular-nums">
                               ลดหย่อน {taxYr}
                             </span>
                           ) : (
-                            <span className="text-slate-400 dark:text-slate-500">—</span>
+                            <span className="text-[var(--text-muted)]">—</span>
                           )}
                         </td>
-                        <td className="max-w-[200px] truncate px-4 py-3 text-xs text-slate-600 dark:text-slate-400">
+                        <td className="max-w-[200px] truncate px-4 py-3 text-xs text-[var(--text-muted)]">
                           {pay.note || '—'}
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">
@@ -1857,7 +1859,7 @@ export function CoopInsuranceView() {
                                 setShowPaymentModal(true);
                               }}
                               aria-label={`แก้ไขประวัติจ่ายเบี้ย ${pay.policy_name}`}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-sky-400 dark:hover:bg-sky-500/20 dark:hover:text-sky-300"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
                             >
                               <Pencil className="h-3.5 w-3.5" />
                               <span>แก้ไข</span>
@@ -1865,7 +1867,7 @@ export function CoopInsuranceView() {
                             <button
                               type="button"
                               onClick={() => setConfirmDelete({ kind: 'payment', item: pay })}
-                              className="inline-flex cursor-pointer items-center gap-1 rounded border border-slate-200 bg-white px-2 py-1 text-xs font-semibold text-slate-600 transition-colors hover:border-[#FECDD3] hover:bg-[#FFF1F2] hover:text-[#BE123C] dark:border-slate-700 dark:bg-slate-800 dark:text-slate-300 dark:hover:border-rose-500/40 dark:hover:bg-rose-500/15 dark:hover:text-rose-400"
+                              className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-2.5 py-1 text-xs font-semibold text-[var(--text-secondary)] transition-colors hover:border-[color-mix(in_srgb,var(--color-critical)_40%,transparent)] hover:bg-[color-mix(in_srgb,var(--color-critical)_10%,transparent)] hover:text-[var(--color-critical)]"
                             >
                               <Trash2 className="h-3.5 w-3.5" />
                               <span>ลบ</span>
@@ -1926,15 +1928,15 @@ export function CoopInsuranceView() {
           onClick={() => {
             if (!deleting) setConfirmDelete(null);
           }}
-          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/60 p-4 backdrop-blur-xs"
+          className="modal-backdrop-global fixed inset-0 z-50 flex items-center justify-center p-4"
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-xl border border-slate-200 bg-white p-5 text-slate-900 shadow-2xl dark:border-slate-800 dark:bg-[#111827] dark:text-slate-50"
+            className="modal-container-global w-full max-w-md p-6"
           >
             <h3
               id="confirm-delete-coop-insurance-title"
-              className="font-display text-base font-bold text-slate-900 dark:text-slate-50"
+              className="font-display text-base font-bold text-[var(--text-primary)]"
             >
               {confirmDelete.kind === 'coop'
                 ? 'ยืนยันการลบรายการหุ้นสหกรณ์'
@@ -1942,15 +1944,15 @@ export function CoopInsuranceView() {
                   ? 'ยืนยันการลบกรมธรรม์'
                   : 'ยืนยันการลบประวัติจ่ายเบี้ยประกัน'}
             </h3>
-            <p className="mt-2 text-xs md:text-sm text-slate-600 dark:text-slate-400">
+            <p className="mt-2 text-xs text-[var(--text-secondary)] md:text-sm">
               {confirmDelete.kind === 'coop' ? (
                 <>
                   คุณต้องการลบรายการ{' '}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-[var(--text-primary)]">
                     {confirmDelete.item.tx_type} หุ้นสหกรณ์
                   </span>{' '}
                   จำนวน{' '}
-                  <span className="font-semibold tabular-nums">
+                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                     {formatNumber(confirmDelete.item.quantity, 0)} หุ้น
                   </span>{' '}
                   ({formatThbAmount(confirmDelete.item.total_amount_thb)}) วันที่{' '}
@@ -1959,7 +1961,7 @@ export function CoopInsuranceView() {
               ) : confirmDelete.kind === 'policy' ? (
                 <>
                   คุณต้องการลบกรมธรรม์{' '}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-[var(--text-primary)]">
                     {confirmDelete.item.policy_name}
                   </span>{' '}
                   ใช่หรือไม่? (ประวัติการจ่ายเบี้ยที่ผูกกับกรมธรรม์นี้จะถูกลบออกทั้งหมดด้วย)
@@ -1967,23 +1969,23 @@ export function CoopInsuranceView() {
               ) : (
                 <>
                   คุณต้องการลบประวัติจ่ายเบี้ย{' '}
-                  <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="font-semibold text-[var(--text-primary)]">
                     {confirmDelete.item.policy_name}
                   </span>{' '}
                   ยอด{' '}
-                  <span className="font-semibold tabular-nums">
+                  <span className="font-semibold tabular-nums text-[var(--text-primary)]">
                     {formatThbAmount(confirmDelete.item.amount_thb)}
                   </span>{' '}
                   วันที่ {formatDateTH(confirmDelete.item.payment_date)} ใช่หรือไม่?
                 </>
               )}
             </p>
-            <div className="mt-5 flex items-center justify-end gap-2">
+            <div className="mt-6 flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={deleting}
                 onClick={() => setConfirmDelete(null)}
-                className="cursor-pointer rounded-md border border-slate-200 bg-white px-3.5 py-2 text-xs md:text-sm font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50 dark:border-slate-700 dark:bg-slate-800 dark:text-slate-200 dark:hover:bg-slate-700"
+                className="btn-pill-outline text-xs md:text-sm"
               >
                 ยกเลิก
               </button>
@@ -1991,7 +1993,7 @@ export function CoopInsuranceView() {
                 type="button"
                 disabled={deleting}
                 onClick={handleConfirmDelete}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-md bg-[#F43F5E] px-3.5 py-2 text-xs md:text-sm font-semibold text-white hover:bg-[#E11D48] disabled:opacity-60 dark:bg-rose-500 dark:hover:bg-rose-400"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full bg-[var(--color-critical)] px-4 py-2 text-xs font-semibold text-white transition-opacity hover:opacity-90 disabled:opacity-60 md:text-sm"
               >
                 {deleting ? (
                   <>
