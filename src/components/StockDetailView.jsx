@@ -192,7 +192,7 @@ export function StockDetailView({ stock, portfolioSummary = null, isDark = false
         </div>
       </section>
 
-      {/* Row 1: Full-width 120-Day Price Chart with Target Upside & Downside Reference Lines */}
+      {/* Row 1: Full-width Price Chart with EMA 50/120/200 & Target Reference Lines */}
       <PriceChartSection
         stocks={singleStockList}
         selectedTickerId={stock.id}
@@ -201,6 +201,7 @@ export function StockDetailView({ stock, portfolioSummary = null, isDark = false
         portfolioSummary={portfolioSummary}
         isDark={isDark}
         hideTickerSelector
+        enableEmaIndicators
       />
 
       {/* Row 2: Financial Statistics & Portfolio Position Grid (2-4 Columns) */}

@@ -3,6 +3,8 @@ import {
   Area,
   AreaChart,
   CartesianGrid,
+  Line,
+  LineChart,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
@@ -25,16 +27,28 @@ import {
   formatThbAmount,
   isHoldingPosition,
 } from '../utils/portfolioCalculations';
+import { enrichWithEMAs, sliceSeriesByMonths } from '../utils/indicators';
 import { DeltaPill, MarketBadge } from './Badges';
 
 const MAX_CHART_TRADING_DAYS = 120;
+const EMA_QUERY_LIMIT = 600;
 const TIMEFRAME_OPTIONS = [
   { value: 30, label: '30D' },
   { value: 60, label: '60D' },
   { value: 120, label: '120D' },
 ];
+const EMA_TIMEFRAME_OPTIONS = [
+  { id: '3M', label: '3M', months: 3 },
+  { id: '6M', label: '6M', months: 6 },
+  { id: '1Y', label: '1Y', months: 12 },
+];
+const EMA_INDICATOR_SPECS = [
+  { key: 'ema50', label: 'EMA 50', lightColor: '#31A24C', darkColor: '#3FB950' },
+  { key: 'ema120', label: 'EMA 120', lightColor: '#F2A918', darkColor: '#F7B928' },
+  { key: 'ema200', label: 'EMA 200', lightColor: '#E41E3F', darkColor: '#F85149' },
+];
 
-function normalizePriceRows(rows) {
+function normalizePriceRows(rows, maxRows = MAX_CHART_TRADING_DAYS) {
   if (!Array.isArray(rows) || rows.length === 0) return [];
   const dedupedByDate = new Map();
 
@@ -57,10 +71,18 @@ function normalizePriceRows(rows) {
 
   return Array.from(dedupedByDate.values())
     .sort((a, b) => a.trade_date.localeCompare(b.trade_date))
-    .slice(-MAX_CHART_TRADING_DAYS);
+    .slice(-maxRows);
 }
 
-function ChartTooltip({ active, payload, currency, avgCostChartPrice = null }) {
+function ChartTooltip({
+  active,
+  payload,
+  currency,
+  avgCostChartPrice = null,
+  enableEmaIndicators = false,
+  emaVisibility = null,
+  isDark = false,
+}) {
   if (!active || !payload?.length) return null;
   const point = payload[0]?.payload;
   if (!point) return null;
@@ -73,20 +95,61 @@ function ChartTooltip({ active, payload, currency, avgCostChartPrice = null }) {
       ? ((point.close_price - avgCostChartPrice) / avgCostChartPrice) * 100
       : null;
 
+  const closeDotColor = isDark ? '#2E89FF' : '#0064E0';
+  const activeEmaSpecs = enableEmaIndicators
+    ? EMA_INDICATOR_SPECS.filter((spec) => Boolean(emaVisibility?.[spec.key]))
+    : [];
+
   return (
-    <div className="min-w-[200px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
+    <div className="min-w-[215px] rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] p-3.5 text-xs text-[var(--text-primary)] shadow-[var(--shadow-floating)] md:text-sm">
       <p className="mb-1.5 border-b border-[var(--border-hairline)] pb-1 font-semibold text-[var(--text-primary)]">
         {formatDateTH(point?.trade_date)}
       </p>
       <div className="space-y-1 tabular-nums">
         <div className="flex items-center justify-between gap-4">
-          <span className="text-[var(--text-muted)]">ราคาปิด</span>
+          <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+            {enableEmaIndicators && (
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: closeDotColor }}
+              />
+            )}
+            ราคาปิด
+          </span>
           <span className="font-semibold text-[var(--text-primary)]">
             {formatPrice(point?.close_price, currency)}
           </span>
         </div>
+        {activeEmaSpecs.length > 0 && (
+          <div className="space-y-1 border-t border-[var(--border-hairline)] pt-1">
+            {activeEmaSpecs.map((spec) => {
+              const rawVal = point?.[spec.key];
+              const validVal =
+                rawVal !== null && rawVal !== undefined && Number.isFinite(Number(rawVal))
+                  ? Number(rawVal)
+                  : null;
+              const dotColor = isDark ? spec.darkColor : spec.lightColor;
+              return (
+                <div key={spec.key} className="flex items-center justify-between gap-4">
+                  <span className="inline-flex items-center gap-1.5 text-[var(--text-muted)]">
+                    <span
+                      aria-hidden="true"
+                      className="h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: dotColor }}
+                    />
+                    {spec.label}
+                  </span>
+                  <span className="font-semibold text-[var(--text-secondary)]">
+                    {validVal !== null ? formatPrice(validVal, currency) : '-'}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {point?.open_price !== null && point?.open_price !== undefined && (
-          <div className="flex items-center justify-between gap-4">
+          <div className="flex items-center justify-between gap-4 border-t border-[var(--border-hairline)] pt-1">
             <span className="text-[var(--text-muted)]">เปิด</span>
             <span className="text-[var(--text-secondary)]">
               {formatPrice(point.open_price, currency)}
@@ -138,6 +201,7 @@ export function PriceChartSection({
   onSelectTicker,
   portfolioSummary = null,
   hideTickerSelector = false,
+  enableEmaIndicators = false,
   isDark = false,
 }) {
   const selectedStock = useMemo(
@@ -146,28 +210,38 @@ export function PriceChartSection({
   );
 
   const activeTickerId = selectedStock?.id ?? null;
+  const queryLimit = enableEmaIndicators ? EMA_QUERY_LIMIT : MAX_CHART_TRADING_DAYS;
 
   const [timeframeDays, setTimeframeDays] = useState(MAX_CHART_TRADING_DAYS);
+  const [emaRangeId, setEmaRangeId] = useState('6M');
+  const [emaVisibility, setEmaVisibility] = useState({
+    ema50: true,
+    ema120: true,
+    ema200: true,
+  });
 
   const [priceQueryState, setPriceQueryState] = useState({
     tickerId: null,
+    limit: null,
     rows: [],
     loading: false,
     error: null,
   });
 
   // Lazy-load stock_prices for the selected ticker_id only:
-  // query latest 120 trading days (descending) and reverse/sort chronologically (oldest -> newest).
+  // Overview mode loads latest 120 trading days; Stock Detail EMA mode loads up to 600 trading days (~2+ years)
+  // in descending order, then reverses/sorts chronologically (ASC) so EMA 50/120/200 warm up on full history.
   useEffect(() => {
     if (!activeTickerId || !supabase) {
-      setPriceQueryState({ tickerId: null, rows: [], loading: false, error: null });
+      setPriceQueryState({ tickerId: null, limit: null, rows: [], loading: false, error: null });
       return undefined;
     }
 
     let cancelled = false;
     setPriceQueryState((prev) => ({
       tickerId: activeTickerId,
-      rows: prev.tickerId === activeTickerId ? prev.rows : [],
+      limit: queryLimit,
+      rows: prev.tickerId === activeTickerId && prev.limit === queryLimit ? prev.rows : [],
       loading: true,
       error: null,
     }));
@@ -181,16 +255,17 @@ export function PriceChartSection({
           )
           .eq('ticker_id', activeTickerId)
           .order('trade_date', { ascending: false })
-          .limit(MAX_CHART_TRADING_DAYS);
+          .limit(queryLimit);
 
         if (error) throw error;
         if (cancelled) return;
 
         // Reverse descending result and normalize chronologically (oldest -> newest)
         const reversed = Array.isArray(data) ? [...data].reverse() : [];
-        const sortedAsc = normalizePriceRows(reversed);
+        const sortedAsc = normalizePriceRows(reversed, queryLimit);
         setPriceQueryState({
           tickerId: activeTickerId,
+          limit: queryLimit,
           rows: sortedAsc,
           loading: false,
           error: null,
@@ -200,6 +275,7 @@ export function PriceChartSection({
         console.error('Failed to query stock_prices for chart:', err);
         setPriceQueryState({
           tickerId: activeTickerId,
+          limit: queryLimit,
           rows: [],
           loading: false,
           error: err?.message ?? 'ไม่สามารถโหลดข้อมูลราคาย้อนหลังได้',
@@ -210,39 +286,67 @@ export function PriceChartSection({
     return () => {
       cancelled = true;
     };
-  }, [activeTickerId]);
+  }, [activeTickerId, queryLimit]);
 
   const fallbackHistory = useMemo(
-    () => normalizePriceRows(selectedStock?.priceHistory ?? []),
-    [selectedStock]
+    () => normalizePriceRows(selectedStock?.priceHistory ?? [], queryLimit),
+    [selectedStock, queryLimit]
   );
 
   const isLoadingHistory =
     Boolean(activeTickerId && supabase) &&
-    (priceQueryState.tickerId !== activeTickerId || priceQueryState.loading);
+    (priceQueryState.tickerId !== activeTickerId ||
+      priceQueryState.limit !== queryLimit ||
+      priceQueryState.loading);
 
-  // Full 120-trading-day series held in memory (switching 30D/60D/120D slices this without re-querying)
+  // Full chronologically sorted (ASC) history held in memory (switching timeframes slices without re-querying)
   const fullHistory = useMemo(() => {
     if (!activeTickerId) return [];
-    if (priceQueryState.tickerId === activeTickerId && !priceQueryState.loading) {
+    if (
+      priceQueryState.tickerId === activeTickerId &&
+      priceQueryState.limit === queryLimit &&
+      !priceQueryState.loading
+    ) {
       if (!priceQueryState.error) {
         return priceQueryState.rows;
       }
       return fallbackHistory;
     }
     return [];
-  }, [activeTickerId, priceQueryState, fallbackHistory]);
+  }, [activeTickerId, queryLimit, priceQueryState, fallbackHistory]);
 
-  const visibleHistory = useMemo(
-    () => fullHistory.slice(-timeframeDays),
-    [fullHistory, timeframeDays]
+  // Compute EMA 50 / EMA 120 / EMA 200 on the FULL 2-year (ASC) series BEFORE slicing to 3M / 6M / 1Y
+  const enrichedFullHistory = useMemo(
+    () => (enableEmaIndicators ? enrichWithEMAs(fullHistory, 'close_price') : fullHistory),
+    [enableEmaIndicators, fullHistory]
   );
+
+  const selectedEmaRange = useMemo(
+    () => EMA_TIMEFRAME_OPTIONS.find((opt) => opt.id === emaRangeId) ?? EMA_TIMEFRAME_OPTIONS[1],
+    [emaRangeId]
+  );
+
+  const visibleHistory = useMemo(() => {
+    if (enableEmaIndicators) {
+      return sliceSeriesByMonths(enrichedFullHistory, selectedEmaRange.months);
+    }
+    return enrichedFullHistory.slice(-timeframeDays);
+  }, [enableEmaIndicators, enrichedFullHistory, selectedEmaRange.months, timeframeDays]);
+
+  const toggleEmaLine = (key) => {
+    setEmaVisibility((prev) => ({
+      ...prev,
+      [key]: !prev[key],
+    }));
+  };
 
   const hasEnoughHistory = visibleHistory.length >= 2;
   const isTopMover = Boolean(selectedStock && topMoverId && selectedStock.id === topMoverId);
 
-  const latestPoint = fullHistory.length > 0 ? fullHistory[fullHistory.length - 1] : null;
-  const prevPoint = fullHistory.length > 1 ? fullHistory[fullHistory.length - 2] : null;
+  const latestPoint =
+    enrichedFullHistory.length > 0 ? enrichedFullHistory[enrichedFullHistory.length - 1] : null;
+  const prevPoint =
+    enrichedFullHistory.length > 1 ? enrichedFullHistory[enrichedFullHistory.length - 2] : null;
 
   const displayLatestClose =
     latestPoint?.close_price ?? toFiniteNumber(selectedStock?.latestClose);
@@ -264,9 +368,10 @@ export function PriceChartSection({
     return ((last - first) / first) * 100;
   }, [visibleHistory]);
 
-  // 120-day High / Low from the full loaded dataset (prefers intraday high/low when present, else close)
+  // High / Low from the active range (visibleHistory in EMA mode, full 120D dataset in overview mode)
+  const rangeSourceRows = enableEmaIndicators ? visibleHistory : fullHistory;
   const range120d = useMemo(() => {
-    if (fullHistory.length === 0) {
+    if (rangeSourceRows.length === 0) {
       return { high: null, highDate: null, low: null, lowDate: null };
     }
 
@@ -275,7 +380,7 @@ export function PriceChartSection({
     let low = null;
     let lowDate = null;
 
-    for (const point of fullHistory) {
+    for (const point of rangeSourceRows) {
       const hiCandidate =
         point?.high_price !== null && point?.high_price > 0
           ? point.high_price
@@ -300,7 +405,7 @@ export function PriceChartSection({
     }
 
     return { high, highDate, low, lowDate };
-  }, [fullHistory]);
+  }, [rangeSourceRows]);
 
   // Determine stroke color per DESIGN.md Cobalt Minimal palette
   const trendPctForStroke = periodChangePct ?? displayChange1dPct;
@@ -367,11 +472,24 @@ export function PriceChartSection({
     return ((targetDownside - close) / close) * 100;
   }, [displayLatestClose, targetDownside]);
 
-  // Auto-scale Y-axis domain to encompass visible price history, avgCostChartPrice, target_upside, and target_downside
+  // Auto-scale Y-axis domain to encompass visible price history, active EMA lines, avgCostChartPrice, target_upside, and target_downside
   const yAxisDomain = useMemo(() => {
-    const values = visibleHistory
-      .map((point) => point?.close_price)
-      .filter((val) => val !== null && Number.isFinite(val));
+    const values = [];
+
+    for (const point of visibleHistory) {
+      if (point?.close_price !== null && Number.isFinite(point?.close_price)) {
+        values.push(point.close_price);
+      }
+      if (enableEmaIndicators) {
+        for (const spec of EMA_INDICATOR_SPECS) {
+          if (!emaVisibility[spec.key]) continue;
+          const emaVal = point?.[spec.key];
+          if (emaVal !== null && emaVal !== undefined && Number.isFinite(emaVal)) {
+            values.push(emaVal);
+          }
+        }
+      }
+    }
 
     if (avgCostChartPrice !== null) values.push(avgCostChartPrice);
     if (targetUpside !== null) values.push(targetUpside);
@@ -392,8 +510,16 @@ export function PriceChartSection({
     const domainMax = maxVal + pad;
 
     return [domainMin, domainMax];
-  }, [visibleHistory, avgCostChartPrice, targetUpside, targetDownside]);
+  }, [
+    visibleHistory,
+    enableEmaIndicators,
+    emaVisibility,
+    avgCostChartPrice,
+    targetUpside,
+    targetDownside,
+  ]);
 
+  const closeLineStroke = isDark ? '#2E89FF' : '#0064E0';
   const gridStroke = 'var(--border-hairline)';
   const axisStroke = 'var(--border-hairline)';
   const tickFill = 'var(--text-muted)';
@@ -408,13 +534,22 @@ export function PriceChartSection({
   const gradientId = `priceAreaGradient-${activeTickerId ?? 'default'}`;
 
   return (
-    <section aria-label="กราฟราคาปิดย้อนหลัง 120 วัน" className="card-executive p-5 sm:p-6">
+    <section
+      aria-label={
+        enableEmaIndicators
+          ? 'กราฟราคาปิดและเส้นค่าเฉลี่ยเคลื่อนที่ EMA'
+          : 'กราฟราคาปิดย้อนหลัง 120 วัน'
+      }
+      className="card-executive p-5 sm:p-6"
+    >
       {/* Top Bar: Stock Header + Dropdown */}
       <div className="flex flex-col gap-4 border-b border-[var(--border-hairline)] pb-4 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-xs md:text-sm font-semibold tracking-[0.02em] text-[var(--text-muted)]">
-              กราฟราคาปิดย้อนหลัง 120 วันทำการ
+              {enableEmaIndicators
+                ? 'กราฟราคาปิดและเส้นค่าเฉลี่ยเคลื่อนที่ (EMA)'
+                : 'กราฟราคาปิดย้อนหลัง 120 วันทำการ'}
             </span>
             {isTopMover && (
               <span className="inline-flex items-center gap-1 rounded-full border border-[var(--brand-primary)]/30 bg-[var(--brand-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-primary)]">
@@ -444,36 +579,63 @@ export function PriceChartSection({
           )}
         </div>
 
-        {/* Right Controls: Timeframe Switcher (30D / 60D / 120D) + Optional Ticker Selector */}
+        {/* Right Controls: Timeframe Switcher + Optional Ticker Selector */}
         <div className="flex flex-col items-start gap-3 sm:flex-row sm:items-end lg:items-end">
           <div className="flex flex-col gap-1">
             <span className="text-xs md:text-sm font-medium text-[var(--text-muted)]">
               ช่วงเวลากราฟ
             </span>
-            <div
-              role="group"
-              aria-label="เลือกช่วงเวลาแสดงกราฟราคา"
-              className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-0.5"
-            >
-              {TIMEFRAME_OPTIONS.map((opt) => {
-                const isActive = timeframeDays === opt.value;
-                return (
-                  <button
-                    key={opt.value}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => setTimeframeDays(opt.value)}
-                    className={`cursor-pointer rounded-full px-3.5 py-1 text-xs md:text-sm font-semibold tabular-nums transition-colors ${
-                      isActive
-                        ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
-                        : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
-            </div>
+            {enableEmaIndicators ? (
+              <div
+                role="group"
+                aria-label="เลือกช่วงเวลาแสดงกราฟราคา"
+                className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-0.5"
+              >
+                {EMA_TIMEFRAME_OPTIONS.map((opt) => {
+                  const isActive = emaRangeId === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setEmaRangeId(opt.id)}
+                      className={`cursor-pointer rounded-full px-3.5 py-1 text-xs md:text-sm font-semibold tabular-nums transition-colors ${
+                        isActive
+                          ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div
+                role="group"
+                aria-label="เลือกช่วงเวลาแสดงกราฟราคา"
+                className="inline-flex items-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-0.5"
+              >
+                {TIMEFRAME_OPTIONS.map((opt) => {
+                  const isActive = timeframeDays === opt.value;
+                  return (
+                    <button
+                      key={opt.value}
+                      type="button"
+                      aria-pressed={isActive}
+                      onClick={() => setTimeframeDays(opt.value)}
+                      className={`cursor-pointer rounded-full px-3.5 py-1 text-xs md:text-sm font-semibold tabular-nums transition-colors ${
+                        isActive
+                          ? 'bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                      }`}
+                    >
+                      {opt.label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {!hideTickerSelector && (
@@ -536,7 +698,8 @@ export function PriceChartSection({
           {periodChangePct !== null && (
             <div className="border-l border-slate-200 pl-5 dark:border-slate-800">
               <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
-                เปลี่ยนแปลง ({timeframeDays}D • {visibleHistory.length} วันทำการ)
+                เปลี่ยนแปลง ({enableEmaIndicators ? selectedEmaRange.label : `${timeframeDays}D`} •{' '}
+                {visibleHistory.length} วันทำการ)
               </p>
               <p
                 className={`mt-1 text-base md:text-lg font-bold tabular-nums ${
@@ -555,7 +718,7 @@ export function PriceChartSection({
           {range120d.high !== null && range120d.low !== null && (
             <div className="border-l border-slate-200 pl-5 dark:border-slate-800">
               <p className="text-xs md:text-sm font-medium text-slate-600 dark:text-slate-400">
-                สูงสุด / ต่ำสุด (120D)
+                สูงสุด / ต่ำสุด ({enableEmaIndicators ? selectedEmaRange.label : '120D'})
               </p>
               <div className="mt-1 flex flex-wrap items-baseline gap-1.5 text-base md:text-lg font-semibold tabular-nums">
                 <span className="text-[#10B981] dark:text-emerald-400">
@@ -668,131 +831,338 @@ export function PriceChartSection({
         </div>
       )}
 
-      {/* Recharts Area/Line Chart */}
+      {/* EMA Toggle Pill Chips (Stock Detail Mode only) */}
+      {enableEmaIndicators && selectedStock && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2.5 border-t border-[var(--border-hairline)] pt-3.5">
+          <div
+            role="group"
+            aria-label="เปิด-ปิดเส้นตัวชี้วัด EMA"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] tabular-nums">
+              <span
+                aria-hidden="true"
+                className="h-2.5 w-2.5 shrink-0 rounded-full"
+                style={{ backgroundColor: closeLineStroke }}
+              />
+              <span>ราคาปิด</span>
+            </span>
+
+            {EMA_INDICATOR_SPECS.map((spec) => {
+              const isOn = Boolean(emaVisibility[spec.key]);
+              const lineColor = isDark ? spec.darkColor : spec.lightColor;
+              const latestEmaVal = latestPoint?.[spec.key];
+              const hasValidLatest =
+                latestEmaVal !== null &&
+                latestEmaVal !== undefined &&
+                Number.isFinite(Number(latestEmaVal));
+
+              return (
+                <button
+                  key={spec.key}
+                  type="button"
+                  aria-pressed={isOn}
+                  onClick={() => toggleEmaLine(spec.key)}
+                  className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold tabular-nums transition-all ${
+                    isOn
+                      ? 'border-[var(--border-input)] bg-[var(--bg-card)] text-[var(--text-primary)] hover:border-[var(--brand-primary)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-muted)] opacity-60 hover:opacity-90'
+                  }`}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="h-2.5 w-2.5 shrink-0 rounded-full transition-opacity"
+                    style={{
+                      backgroundColor: lineColor,
+                      opacity: isOn ? 1 : 0.4,
+                    }}
+                  />
+                  <span className={isOn ? '' : 'line-through'}>{spec.label}</span>
+                  {isOn && (
+                    <span className="text-[11px] font-medium text-[var(--text-muted)]">
+                      {hasValidLatest
+                        ? formatPrice(Number(latestEmaVal), selectedStock?.currency)
+                        : '-'}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {!isLoadingHistory && enrichedFullHistory.length > 0 && (
+            <span className="text-[11px] font-medium text-[var(--text-muted)] tabular-nums">
+              ฐานคำนวณ EMA: {enrichedFullHistory.length} วันทำการ
+              {enrichedFullHistory.length < 200 ? ' (ข้อมูล < 200 วัน)' : ''}
+            </span>
+          )}
+        </div>
+      )}
+
+      {/* Recharts Price / EMA Chart */}
       <div className="mt-5 h-72 w-full min-w-0 sm:h-80">
         {isLoadingHistory ? (
           <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 text-center">
             <Loader2 className="mb-2 h-6 w-6 animate-spin text-[var(--brand-primary)]" />
             <p className="text-xs font-medium text-[var(--text-muted)] md:text-sm">
-              กำลังโหลดข้อมูลราคาปิดย้อนหลัง 120 วันทำการ...
+              {enableEmaIndicators
+                ? 'กำลังโหลดข้อมูลราคาปิดย้อนหลัง 2 ปีเพื่อคำนวณ EMA...'
+                : 'กำลังโหลดข้อมูลราคาปิดย้อนหลัง 120 วันทำการ...'}
             </p>
           </div>
         ) : hasEnoughHistory ? (
           <ResponsiveContainer width="100%" height="100%">
-            <AreaChart data={visibleHistory} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
-              <defs>
-                <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor={strokeColor} stopOpacity={isDark ? 0.24 : 0.18} />
-                  <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-              <XAxis
-                dataKey="trade_date"
-                tickFormatter={formatShortChartDate}
-                tick={{
-                  fill: tickFill,
-                  fontSize: 12,
-                  style: { fontVariantNumeric: 'tabular-nums' },
-                }}
-                axisLine={{ stroke: axisStroke }}
-                tickLine={false}
-                minTickGap={36}
-              />
-              <YAxis
-                domain={yAxisDomain}
-                padding={{ top: 12, bottom: 12 }}
-                orientation="right"
-                tickFormatter={(val) =>
-                  selectedStock?.currency?.toUpperCase() === 'JPY'
-                    ? Math.round(val).toLocaleString('en-US')
-                    : Number(val).toLocaleString('en-US', {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })
-                }
-                tick={{
-                  fill: tickFill,
-                  fontSize: 12,
-                  style: { fontVariantNumeric: 'tabular-nums' },
-                }}
-                axisLine={false}
-                tickLine={false}
-                width={68}
-              />
-              <Tooltip
-                content={
-                  <ChartTooltip
-                    currency={selectedStock?.currency}
-                    avgCostChartPrice={avgCostChartPrice}
+            {enableEmaIndicators ? (
+              <LineChart data={visibleHistory} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis
+                  dataKey="trade_date"
+                  tickFormatter={formatShortChartDate}
+                  tick={{
+                    fill: tickFill,
+                    fontSize: 12,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
+                  axisLine={{ stroke: axisStroke }}
+                  tickLine={false}
+                  minTickGap={36}
+                />
+                <YAxis
+                  domain={yAxisDomain}
+                  padding={{ top: 12, bottom: 12 }}
+                  orientation="right"
+                  tickFormatter={(val) =>
+                    selectedStock?.currency?.toUpperCase() === 'JPY'
+                      ? Math.round(val).toLocaleString('en-US')
+                      : Number(val).toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })
+                  }
+                  tick={{
+                    fill: tickFill,
+                    fontSize: 12,
+                    style: { fontVariantNumeric: 'tabular-nums' },
+                  }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={68}
+                />
+                <Tooltip
+                  content={
+                    <ChartTooltip
+                      currency={selectedStock?.currency}
+                      avgCostChartPrice={avgCostChartPrice}
+                      enableEmaIndicators
+                      emaVisibility={emaVisibility}
+                      isDark={isDark}
+                    />
+                  }
+                  cursor={{ stroke: cursorStroke, strokeWidth: 1, strokeDasharray: '3 3' }}
+                />
+                {avgCostChartPrice !== null && (
+                  <ReferenceLine
+                    y={avgCostChartPrice}
+                    stroke={avgCostLineStroke}
+                    strokeDasharray="4 4"
+                    strokeWidth={1.5}
+                    ifOverflow="extendDomain"
+                    label={{
+                      value: `ทุนเฉลี่ย ${formatPrice(avgCostChartPrice, selectedStock?.currency)}`,
+                      position: 'insideTopRight',
+                      fill: avgCostLabelFill,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
                   />
-                }
-                cursor={{ stroke: cursorStroke, strokeWidth: 1, strokeDasharray: '3 3' }}
-              />
-              {avgCostChartPrice !== null && (
-                <ReferenceLine
-                  y={avgCostChartPrice}
-                  stroke={avgCostLineStroke}
-                  strokeDasharray="4 4"
-                  strokeWidth={1.5}
-                  ifOverflow="extendDomain"
-                  label={{
-                    value: `ทุนเฉลี่ย ${formatPrice(avgCostChartPrice, selectedStock?.currency)}`,
-                    position: 'insideTopRight',
-                    fill: avgCostLabelFill,
-                    fontSize: 12,
-                    fontWeight: 600,
+                )}
+                {targetUpside !== null && (
+                  <ReferenceLine
+                    y={targetUpside}
+                    stroke={upsideLineStroke}
+                    strokeDasharray="5 4"
+                    strokeWidth={1.5}
+                    ifOverflow="extendDomain"
+                    label={{
+                      value: `Target Upside ${formatPrice(targetUpside, selectedStock?.currency)}`,
+                      position: 'insideTopLeft',
+                      fill: upsideLabelFill,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  />
+                )}
+                {targetDownside !== null && (
+                  <ReferenceLine
+                    y={targetDownside}
+                    stroke={downsideLineStroke}
+                    strokeDasharray="5 4"
+                    strokeWidth={1.5}
+                    ifOverflow="extendDomain"
+                    label={{
+                      value: `Target Downside ${formatPrice(targetDownside, selectedStock?.currency)}`,
+                      position: 'insideBottomLeft',
+                      fill: downsideLabelFill,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  />
+                )}
+                <Line
+                  type="monotone"
+                  dataKey="close_price"
+                  name="ราคาปิด"
+                  stroke={closeLineStroke}
+                  strokeWidth={2}
+                  dot={false}
+                  activeDot={{
+                    r: 4,
+                    fill: closeLineStroke,
+                    stroke: dotStroke,
+                    strokeWidth: 2,
                   }}
+                  isAnimationActive={false}
                 />
-              )}
-              {targetUpside !== null && (
-                <ReferenceLine
-                  y={targetUpside}
-                  stroke={upsideLineStroke}
-                  strokeDasharray="5 4"
-                  strokeWidth={1.5}
-                  ifOverflow="extendDomain"
-                  label={{
-                    value: `Target Upside ${formatPrice(targetUpside, selectedStock?.currency)}`,
-                    position: 'insideTopLeft',
-                    fill: upsideLabelFill,
+                {EMA_INDICATOR_SPECS.map((spec) => {
+                  if (!emaVisibility[spec.key]) return null;
+                  const lineColor = isDark ? spec.darkColor : spec.lightColor;
+                  return (
+                    <Line
+                      key={spec.key}
+                      type="monotone"
+                      dataKey={spec.key}
+                      name={spec.label}
+                      stroke={lineColor}
+                      strokeWidth={1.5}
+                      dot={false}
+                      connectNulls={false}
+                      activeDot={{
+                        r: 3,
+                        fill: lineColor,
+                        stroke: dotStroke,
+                        strokeWidth: 1.5,
+                      }}
+                      isAnimationActive={false}
+                    />
+                  );
+                })}
+              </LineChart>
+            ) : (
+              <AreaChart data={visibleHistory} margin={{ top: 10, right: 12, left: 4, bottom: 4 }}>
+                <defs>
+                  <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor={strokeColor} stopOpacity={isDark ? 0.24 : 0.18} />
+                    <stop offset="100%" stopColor={strokeColor} stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                <XAxis
+                  dataKey="trade_date"
+                  tickFormatter={formatShortChartDate}
+                  tick={{
+                    fill: tickFill,
                     fontSize: 12,
-                    fontWeight: 600,
+                    style: { fontVariantNumeric: 'tabular-nums' },
                   }}
+                  axisLine={{ stroke: axisStroke }}
+                  tickLine={false}
+                  minTickGap={36}
                 />
-              )}
-              {targetDownside !== null && (
-                <ReferenceLine
-                  y={targetDownside}
-                  stroke={downsideLineStroke}
-                  strokeDasharray="5 4"
-                  strokeWidth={1.5}
-                  ifOverflow="extendDomain"
-                  label={{
-                    value: `Target Downside ${formatPrice(targetDownside, selectedStock?.currency)}`,
-                    position: 'insideBottomLeft',
-                    fill: downsideLabelFill,
+                <YAxis
+                  domain={yAxisDomain}
+                  padding={{ top: 12, bottom: 12 }}
+                  orientation="right"
+                  tickFormatter={(val) =>
+                    selectedStock?.currency?.toUpperCase() === 'JPY'
+                      ? Math.round(val).toLocaleString('en-US')
+                      : Number(val).toLocaleString('en-US', {
+                          minimumFractionDigits: 2,
+                          maximumFractionDigits: 2,
+                        })
+                  }
+                  tick={{
+                    fill: tickFill,
                     fontSize: 12,
-                    fontWeight: 600,
+                    style: { fontVariantNumeric: 'tabular-nums' },
                   }}
+                  axisLine={false}
+                  tickLine={false}
+                  width={68}
                 />
-              )}
-              <Area
-                type="monotone"
-                dataKey="close_price"
-                stroke={strokeColor}
-                strokeWidth={2}
-                fill={`url(#${gradientId})`}
-                dot={false}
-                activeDot={{
-                  r: 4,
-                  fill: strokeColor,
-                  stroke: dotStroke,
-                  strokeWidth: 2,
-                }}
-                isAnimationActive={false}
-              />
-            </AreaChart>
+                <Tooltip
+                  content={
+                    <ChartTooltip
+                      currency={selectedStock?.currency}
+                      avgCostChartPrice={avgCostChartPrice}
+                    />
+                  }
+                  cursor={{ stroke: cursorStroke, strokeWidth: 1, strokeDasharray: '3 3' }}
+                />
+                {avgCostChartPrice !== null && (
+                  <ReferenceLine
+                    y={avgCostChartPrice}
+                    stroke={avgCostLineStroke}
+                    strokeDasharray="4 4"
+                    strokeWidth={1.5}
+                    ifOverflow="extendDomain"
+                    label={{
+                      value: `ทุนเฉลี่ย ${formatPrice(avgCostChartPrice, selectedStock?.currency)}`,
+                      position: 'insideTopRight',
+                      fill: avgCostLabelFill,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  />
+                )}
+                {targetUpside !== null && (
+                  <ReferenceLine
+                    y={targetUpside}
+                    stroke={upsideLineStroke}
+                    strokeDasharray="5 4"
+                    strokeWidth={1.5}
+                    ifOverflow="extendDomain"
+                    label={{
+                      value: `Target Upside ${formatPrice(targetUpside, selectedStock?.currency)}`,
+                      position: 'insideTopLeft',
+                      fill: upsideLabelFill,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  />
+                )}
+                {targetDownside !== null && (
+                  <ReferenceLine
+                    y={targetDownside}
+                    stroke={downsideLineStroke}
+                    strokeDasharray="5 4"
+                    strokeWidth={1.5}
+                    ifOverflow="extendDomain"
+                    label={{
+                      value: `Target Downside ${formatPrice(targetDownside, selectedStock?.currency)}`,
+                      position: 'insideBottomLeft',
+                      fill: downsideLabelFill,
+                      fontSize: 12,
+                      fontWeight: 600,
+                    }}
+                  />
+                )}
+                <Area
+                  type="monotone"
+                  dataKey="close_price"
+                  stroke={strokeColor}
+                  strokeWidth={2}
+                  fill={`url(#${gradientId})`}
+                  dot={false}
+                  activeDot={{
+                    r: 4,
+                    fill: strokeColor,
+                    stroke: dotStroke,
+                    strokeWidth: 2,
+                  }}
+                  isAnimationActive={false}
+                />
+              </AreaChart>
+            )}
           </ResponsiveContainer>
         ) : (
           <div className="flex h-full flex-col items-center justify-center rounded-2xl border border-dashed border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 text-center">
