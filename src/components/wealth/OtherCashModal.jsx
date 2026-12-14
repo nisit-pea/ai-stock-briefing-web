@@ -2,7 +2,20 @@ import { useEffect, useMemo, useState } from 'react';
 import { AlertCircle, Loader2, Pencil, Plus, Save, Wallet, X } from 'lucide-react';
 import { formatThbAmount } from '../../utils/portfolioCalculations';
 
-const DEFAULT_USDT_RATE = '34.00';
+const DEFAULT_FX_RATE = '34.00';
+
+const CASH_CURRENCY_OPTIONS = [
+  { value: 'THB', label: 'THB (฿)' },
+  { value: 'USD', label: 'USD ($)' },
+  { value: 'USDT', label: 'USDT' },
+];
+
+function normalizeCashCurrency(raw) {
+  const cur = String(raw ?? 'THB').trim().toUpperCase();
+  if (cur === 'USD') return 'USD';
+  if (cur === 'USDT') return 'USDT';
+  return 'THB';
+}
 
 function parseInputNum(raw) {
   if (raw === null || raw === undefined) return null;
@@ -14,7 +27,7 @@ function parseInputNum(raw) {
 
 function formatDefaultFxRate(value) {
   const num = parseInputNum(value);
-  if (num === null || num <= 0) return DEFAULT_USDT_RATE;
+  if (num === null || num <= 0) return DEFAULT_FX_RATE;
   return Number(num.toFixed(4)).toString();
 }
 
@@ -23,6 +36,7 @@ export function OtherCashModal({
   onClose,
   initialData = null,
   defaultUsdtRate = null,
+  defaultUsdThbRate = null,
   onSubmit,
   submitting = false,
 }) {
@@ -30,7 +44,7 @@ export function OtherCashModal({
 
   const [accountName, setAccountName] = useState('');
   const [assetGroup, setAssetGroup] = useState('CRYPTO'); // 'CRYPTO' | 'GOLD_TH'
-  const [currency, setCurrency] = useState('THB'); // 'THB' | 'USDT'
+  const [currency, setCurrency] = useState('THB'); // 'THB' | 'USD' | 'USDT'
   const [balance, setBalance] = useState('');
   const [fxRateThb, setFxRateThb] = useState(() => formatDefaultFxRate(defaultUsdtRate));
   const [note, setNote] = useState('');
@@ -41,7 +55,7 @@ export function OtherCashModal({
     setFormError(null);
 
     if (initialData?.id) {
-      const cur = String(initialData?.currency ?? 'THB').trim().toUpperCase() === 'USDT' ? 'USDT' : 'THB';
+      const cur = normalizeCashCurrency(initialData?.currency);
       const grp = String(initialData?.asset_group ?? 'CRYPTO').trim().toUpperCase() === 'GOLD_TH' ? 'GOLD_TH' : 'CRYPTO';
       setAccountName(String(initialData?.account_name ?? '').trim());
       setAssetGroup(grp);
@@ -51,21 +65,23 @@ export function OtherCashModal({
           ? String(initialData.balance)
           : ''
       );
-      setFxRateThb(
-        cur === 'USDT'
-          ? formatDefaultFxRate(initialData?.fx_rate_thb ?? defaultUsdtRate)
-          : '1'
-      );
+      if (cur === 'USD') {
+        setFxRateThb(formatDefaultFxRate(initialData?.fx_rate_thb ?? defaultUsdThbRate));
+      } else if (cur === 'USDT') {
+        setFxRateThb(formatDefaultFxRate(initialData?.fx_rate_thb ?? defaultUsdtRate));
+      } else {
+        setFxRateThb('1');
+      }
       setNote(String(initialData?.note ?? '').trim());
     } else {
       setAccountName('');
       setAssetGroup('CRYPTO');
       setCurrency('THB');
       setBalance('');
-      setFxRateThb(formatDefaultFxRate(defaultUsdtRate));
+      setFxRateThb('1');
       setNote('');
     }
-  }, [isOpen, initialData, defaultUsdtRate]);
+  }, [isOpen, initialData, defaultUsdtRate, defaultUsdThbRate]);
 
   useEffect(() => {
     if (!isOpen) return undefined;
@@ -83,27 +99,37 @@ export function OtherCashModal({
     };
   }, [isOpen, submitting, onClose]);
 
+  const isUsd = currency === 'USD';
   const isUsdt = currency === 'USDT';
+  const isForeignCurrency = isUsd || isUsdt;
 
   const previewThb = useMemo(() => {
     const balNum = parseInputNum(balance);
     if (balNum === null || balNum < 0) return null;
-    const fxNum = isUsdt ? parseInputNum(fxRateThb) : 1;
+    const fxNum = isForeignCurrency ? parseInputNum(fxRateThb) : 1;
     if (fxNum === null || fxNum <= 0) return null;
     return Number((balNum * fxNum).toFixed(2));
-  }, [balance, isUsdt, fxRateThb]);
+  }, [balance, isForeignCurrency, fxRateThb]);
 
   if (!isOpen) return null;
 
   const handleCurrencyChange = (nextCurrency) => {
-    setCurrency(nextCurrency);
-    if (nextCurrency === 'THB') {
+    const normalized = normalizeCashCurrency(nextCurrency);
+    setCurrency(normalized);
+    if (normalized === 'THB') {
       setFxRateThb('1');
+    } else if (normalized === 'USD') {
+      const existingUsdFx =
+        isEditMode && normalizeCashCurrency(initialData?.currency) === 'USD'
+          ? initialData?.fx_rate_thb
+          : null;
+      setFxRateThb(formatDefaultFxRate(existingUsdFx ?? defaultUsdThbRate));
     } else {
-      const currentFx = parseInputNum(fxRateThb);
-      if (currentFx === null || currentFx <= 1) {
-        setFxRateThb(formatDefaultFxRate(defaultUsdtRate));
-      }
+      const existingUsdtFx =
+        isEditMode && normalizeCashCurrency(initialData?.currency) === 'USDT'
+          ? initialData?.fx_rate_thb
+          : null;
+      setFxRateThb(formatDefaultFxRate(existingUsdtFx ?? defaultUsdtRate));
     }
   };
 
@@ -113,7 +139,7 @@ export function OtherCashModal({
 
     const trimmedName = accountName.trim();
     const balNum = parseInputNum(balance);
-    const fxNum = isUsdt ? parseInputNum(fxRateThb) : 1;
+    const fxNum = isForeignCurrency ? parseInputNum(fxRateThb) : 1;
 
     if (!trimmedName) {
       setFormError('กรุณากรอกชื่อบัญชีเงินสด');
@@ -123,8 +149,12 @@ export function OtherCashModal({
       setFormError('กรุณากรอกยอดคงเหลือเป็นตัวเลขที่ไม่ติดลบ');
       return;
     }
-    if (isUsdt && (fxNum === null || fxNum <= 0)) {
-      setFormError('กรุณากรอกเรท THB/USDT ให้มากกว่า 0');
+    if (isForeignCurrency && (fxNum === null || fxNum <= 0)) {
+      setFormError(
+        isUsd
+          ? 'กรุณากรอกอัตราแลกเปลี่ยน USD/THB ให้มากกว่า 0'
+          : 'กรุณากรอกเรท THB/USDT ให้มากกว่า 0'
+      );
       return;
     }
 
@@ -134,7 +164,7 @@ export function OtherCashModal({
       asset_group: assetGroup,
       currency,
       balance: balNum,
-      fx_rate_thb: isUsdt ? fxNum : 1,
+      fx_rate_thb: isForeignCurrency ? fxNum : 1,
       note: note.trim() || null,
     };
 
@@ -219,7 +249,7 @@ export function OtherCashModal({
                 disabled={submitting}
                 value={accountName}
                 onChange={(e) => setAccountName(e.target.value)}
-                placeholder="เช่น Bitkub THB / Binance USDT / บัญชีออมทอง"
+                placeholder="เช่น Global Savings (USD) / Bitkub THB / Binance USDT"
                 className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
@@ -266,19 +296,18 @@ export function OtherCashModal({
                 <span className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm">
                   สกุลเงิน <span className="text-[var(--color-critical)]">*</span>
                 </span>
-                <div className="grid grid-cols-2 gap-2">
-                  {[
-                    { value: 'THB', label: 'THB (฿)' },
-                    { value: 'USDT', label: 'USDT' },
-                  ].map((opt) => (
+                <div className="grid grid-cols-3 gap-1.5">
+                  {CASH_CURRENCY_OPTIONS.map((opt) => (
                     <button
                       key={opt.value}
                       type="button"
                       disabled={submitting}
                       onClick={() => handleCurrencyChange(opt.value)}
-                      className={`cursor-pointer rounded-full border px-2.5 py-2 text-xs font-bold transition-colors md:text-sm ${
+                      className={`cursor-pointer rounded-full border px-2 py-2 text-xs font-bold transition-colors ${
                         currency === opt.value
-                          ? 'border-[var(--btn-ink)] bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                          ? opt.value === 'USD'
+                            ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                            : 'border-[var(--btn-ink)] bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
                           : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)] hover:border-[var(--border-input)] hover:text-[var(--text-primary)]'
                       }`}
                     >
@@ -290,7 +319,7 @@ export function OtherCashModal({
             </div>
 
             {/* Balance + Optional FX Rate */}
-            <div className={`grid grid-cols-1 gap-4 ${isUsdt ? 'sm:grid-cols-2' : ''}`}>
+            <div className={`grid grid-cols-1 gap-4 ${isForeignCurrency ? 'sm:grid-cols-2' : ''}`}>
               <div>
                 <label
                   htmlFor="other-cash-balance"
@@ -307,18 +336,19 @@ export function OtherCashModal({
                   disabled={submitting}
                   value={balance}
                   onChange={(e) => setBalance(e.target.value)}
-                  placeholder={isUsdt ? 'เช่น 1500.00' : 'เช่น 50000.00'}
+                  placeholder={isForeignCurrency ? 'เช่น 1500.00' : 'เช่น 50000.00'}
                   className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums md:text-base"
                 />
               </div>
 
-              {isUsdt && (
+              {isForeignCurrency && (
                 <div>
                   <label
                     htmlFor="other-cash-fx"
                     className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                   >
-                    เรท THB/USDT <span className="text-[var(--color-critical)]">*</span>
+                    {isUsd ? 'อัตราแลกเปลี่ยน USD/THB' : 'เรท THB/USDT'}{' '}
+                    <span className="text-[var(--color-critical)]">*</span>
                   </label>
                   <input
                     id="other-cash-fx"
@@ -329,9 +359,18 @@ export function OtherCashModal({
                     disabled={submitting}
                     value={fxRateThb}
                     onChange={(e) => setFxRateThb(e.target.value)}
-                    placeholder="เช่น 34.00"
+                    placeholder={
+                      isUsd
+                        ? `เช่น ${formatDefaultFxRate(defaultUsdThbRate)}`
+                        : `เช่น ${formatDefaultFxRate(defaultUsdtRate)}`
+                    }
                     className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums md:text-base"
                   />
+                  {isUsd && (
+                    <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                      ค่าเริ่มต้นจากอัตรา USD/THB ล่าสุดของพอร์ต (แก้ไขเองได้)
+                    </p>
+                  )}
                 </div>
               )}
             </div>
@@ -352,7 +391,7 @@ export function OtherCashModal({
                 disabled={submitting}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="เช่น เงินรอช้อน BTC / เงินสำรองซื้อทอง"
+                placeholder="เช่น บัญชี Global Savings เป๋าตัง / เงินรอช้อน BTC"
                 className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
@@ -367,6 +406,11 @@ export function OtherCashModal({
                   {previewThb !== null ? formatThbAmount(previewThb) : '—'}
                 </span>
               </div>
+              {isUsd && (
+                <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
+                  คำนวณจากยอด ${balance || '0'} USD × เรท {fxRateThb || '0'} THB/USD
+                </p>
+              )}
               {isUsdt && (
                 <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
                   คำนวณจากยอด {balance || '0'} USDT × เรท {fxRateThb || '0'} THB/USDT

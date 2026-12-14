@@ -4,6 +4,11 @@ import requests
 from dotenv import load_dotenv
 from supabase import create_client, Client
 
+try:
+    import yfinance as yf
+except ImportError:
+    yf = None
+
 load_dotenv()
 
 TH_TZ = timezone(timedelta(hours=7))
@@ -99,6 +104,132 @@ def _extract_yahoo_chart_close(symbol: str):
     return closes[-1] if closes else None
 
 
+def _extract_yfinance_last_price(symbol: str):
+    """Extract latest valid price from yfinance for a ticker symbol."""
+    if yf is None:
+        return None
+
+    ticker = yf.Ticker(symbol)
+
+    # 1) Prefer fast_info for quick latest quote
+    try:
+        fast_info = getattr(ticker, "fast_info", None)
+        if fast_info is not None:
+            for key in (
+                "lastPrice",
+                "last_price",
+                "regularMarketPrice",
+                "previousClose",
+                "previous_close",
+            ):
+                val = None
+                try:
+                    val = (
+                        fast_info.get(key)
+                        if hasattr(fast_info, "get")
+                        else getattr(fast_info, key, None)
+                    )
+                except Exception:
+                    val = None
+                if val is not None:
+                    fval = float(val)
+                    if fval > 0:
+                        return fval
+    except Exception:
+        pass
+
+    # 2) Fallback to 5-day daily close history
+    try:
+        hist = ticker.history(period="5d", interval="1d")
+        if hist is not None and not hist.empty and "Close" in hist.columns:
+            closes = [
+                float(v) for v in hist["Close"].dropna().tolist() if float(v) > 0
+            ]
+            if closes:
+                return closes[-1]
+    except Exception:
+        pass
+
+    return None
+
+
+def fetch_world_gold_9999_usd_oz():
+    """Fetch world 99.99% gold price (USD/oz) via yfinance: GC=F with fallback to XAUUSD=X."""
+    for yahoo_sym in ("GC=F", "XAUUSD=X"):
+        try:
+            price_usd = _extract_yfinance_last_price(yahoo_sym)
+            if price_usd is None:
+                price_usd = _extract_yahoo_chart_close(yahoo_sym)
+
+            if price_usd is not None and 1000 < price_usd < 15000:
+                return round(float(price_usd), 4), yahoo_sym
+
+            print(
+                f"[GOLD_9999_OZ] ราคาจาก {yahoo_sym} ไม่อยู่ในช่วงสมเหตุสมผล "
+                f"(1000 < price < 15000): {price_usd}"
+            )
+        except Exception as e:
+            print(f"[GOLD_9999_OZ] ดึงราคา {yahoo_sym} ไม่สำเร็จ: {e}")
+
+    return None, None
+
+
+def get_fallback_fx_usd_thb_from_supabase():
+    """Read-only fallback for fx_usd_thb from portfolio_summary if live FX providers fail."""
+    try:
+        res = (
+            supabase.table("portfolio_summary")
+            .select("fx_usd_thb")
+            .eq("id", "main")
+            .limit(1)
+            .execute()
+        )
+        rows = res.data or []
+        if rows and rows[0].get("fx_usd_thb") is not None:
+            val = float(rows[0]["fx_usd_thb"])
+            if val > 0:
+                return val
+    except Exception as e:
+        print(f"[FX] อ่านค่าสำรอง fx_usd_thb จาก portfolio_summary ไม่สำเร็จ: {e}")
+    return None
+
+
+def upsert_world_gold_9999_price(fx_usd_thb):
+    """Fetch world 99.99% gold (USD/oz), convert to THB/oz, and upsert GOLD_9999_OZ."""
+    try:
+        effective_fx = (
+            float(fx_usd_thb)
+            if fx_usd_thb is not None and float(fx_usd_thb) > 0
+            else get_fallback_fx_usd_thb_from_supabase()
+        )
+        if not effective_fx or effective_fx <= 0:
+            print("[GOLD_9999_OZ] ข้ามการอัปเดต เนื่องจากไม่มีค่า fx_usd_thb ที่ถูกต้อง")
+            return
+
+        gold_usd_oz, yahoo_sym = fetch_world_gold_9999_usd_oz()
+        if gold_usd_oz is None:
+            print("[GOLD_9999_OZ] ไม่สามารถดึงราคาทองโลก 99.99% ได้ในรอบนี้ — ข้ามการอัปเดต")
+            return
+
+        gold_9999_thb_per_oz = round(gold_usd_oz * effective_fx, 4)
+        row = {
+            "symbol": "GOLD_9999_OZ",
+            "price_date": TODAY_TH.isoformat(),
+            "price_thb": gold_9999_thb_per_oz,
+            "source": "YFINANCE",
+        }
+        supabase.table("other_asset_prices").upsert(
+            row, on_conflict="symbol,price_date"
+        ).execute()
+        print(
+            f"[GOLD_9999_OZ] อัปเดตสำเร็จ ({yahoo_sym}): "
+            f"${gold_usd_oz:,.4f} USD/oz × {effective_fx:.4f} = "
+            f"{gold_9999_thb_per_oz:,.4f} THB/oz @ {row['price_date']}"
+        )
+    except Exception as e:
+        print(f"[GOLD_9999_OZ] อัปเดตราคาทองโลก 99.99% ไม่สำเร็จ: {e}")
+
+
 def fetch_fx_rates():
     """Fetch latest USD/THB and HKD/THB rates with multi-provider fallback."""
     # Provider 1: ExchangeRate-API Open Access (free, no key)
@@ -182,7 +313,23 @@ def update_fx_in_supabase(fx_usd_thb, fx_hkd_thb, fx_source, usdt_thb: float = 0
     else:
         print("[FX] ข้ามการอัปเดต portfolio_summary และ stock_cash_balances (ไม่มีค่า FX ที่ถูกต้อง)")
 
-    # 3) Update other_cash_balances (USDT) — prefer live Bitkub THB_USDT, fallback to fx_usd_thb
+    # 3) Update other_cash_balances (USD) — never send generated column balance_thb
+    if fx_usd_thb and fx_usd_thb > 0:
+        try:
+            supabase.table("other_cash_balances").update({
+                "fx_rate_thb": fx_usd_thb,
+                "updated_at": now_iso,
+            }).eq("currency", "USD").execute()
+            print(
+                f"[FX] อัปเดต other_cash_balances (USD) "
+                f"fx_rate_thb = {fx_usd_thb:.4f} ({fx_source or 'FX_USD_THB'}) สำเร็จ"
+            )
+        except Exception as e:
+            print(f"[FX] อัปเดต other_cash_balances (USD) ไม่สำเร็จ: {e}")
+    else:
+        print("[FX] ข้ามการอัปเดต other_cash_balances (USD) เนื่องจากไม่มีค่า fx_usd_thb ที่ถูกต้อง")
+
+    # 4) Update other_cash_balances (USDT) — prefer live Bitkub THB_USDT, fallback to fx_usd_thb
     usdt_rate = round(float(usdt_thb), 4) if usdt_thb and usdt_thb > 0 else fx_usd_thb
     usdt_source = "BITKUB_THB_USDT" if (usdt_thb and usdt_thb > 0) else (fx_source or "FX_USD_THB")
     if usdt_rate and usdt_rate > 0:
@@ -211,6 +358,9 @@ def recalculate_stock_portfolio():
 
 
 def main():
+    # Step 1: Fetch latest FX (USD/THB, HKD/THB) first so GOLD_9999_OZ and cash balances use fresh rates
+    fx_usd_thb, fx_hkd_thb, fx_source = fetch_fx_rates()
+
     res = (
         supabase.table("other_assets_master")
         .select("symbol, asset_class, amc_or_exchange")
@@ -224,10 +374,15 @@ def main():
         print("ไม่พบสินทรัพย์ที่ is_active = true ใน other_assets_master")
     else:
         classes_needed = {a["asset_class"] for a in assets}
+        needs_thai_gold_965 = any(
+            a["asset_class"].strip().upper() == "GOLD_TH"
+            and a["symbol"].strip().upper() != "GOLD_9999_OZ"
+            for a in assets
+        )
         bitkub_prices = fetch_bitkub_tickers() if "CRYPTO" in classes_needed else {}
         binance_prices = fetch_binance_tickers() if "CRYPTO" in classes_needed else {}
         usdt_thb = bitkub_prices.get("THB_USDT", 0.0)
-        gold_result = fetch_thai_gold_bar_buy() if "GOLD_TH" in classes_needed else None
+        gold_result = fetch_thai_gold_bar_buy() if needs_thai_gold_965 else None
 
         rows_to_upsert = []
 
@@ -237,6 +392,9 @@ def main():
             exchange = (asset.get("amc_or_exchange") or "").strip().lower()
 
             if asset_class == "GOLD_TH":
+                # GOLD_9999_OZ uses world gold price via yfinance (handled separately below)
+                if symbol.upper() == "GOLD_9999_OZ":
+                    continue
                 if gold_result:
                     price_thb, price_date = gold_result
                     rows_to_upsert.append({
@@ -308,9 +466,11 @@ def main():
         else:
             print("ไม่มีรายการราคาที่อัปเดตได้")
 
-    # Fetch latest FX (USD/THB, HKD/THB), update Supabase tables, then recalculate stock portfolio
-    # so subsequent snapshot step (record_total_wealth_snapshot) sees up-to-date stocks_thb & cash_thb.
-    fx_usd_thb, fx_hkd_thb, fx_source = fetch_fx_rates()
+    # Step 2: Fetch & upsert world gold 99.99% (GOLD_9999_OZ) in THB/oz via yfinance
+    upsert_world_gold_9999_price(fx_usd_thb)
+
+    # Step 3: Update FX rates across portfolio_summary, stock_cash_balances, and other_cash_balances (USD & USDT)
+    # then recalculate stock portfolio so subsequent snapshot step (record_total_wealth_snapshot) sees fresh values.
     update_fx_in_supabase(fx_usd_thb, fx_hkd_thb, fx_source, usdt_thb=usdt_thb)
     recalculate_stock_portfolio()
 

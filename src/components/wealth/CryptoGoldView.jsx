@@ -276,6 +276,18 @@ export function CryptoGoldView() {
     return cashAccounts.filter((acc) => acc.asset_group === assetFilter);
   }, [cashAccounts, assetFilter]);
 
+  const usdCashSummary = useMemo(() => {
+    let totalUsd = 0;
+    let totalThb = 0;
+    for (const acc of filteredCashAccounts) {
+      if (String(acc?.currency ?? '').trim().toUpperCase() === 'USD') {
+        totalUsd += toFiniteNumber(acc?.balance) ?? 0;
+        totalThb += toFiniteNumber(acc?.balance_thb) ?? 0;
+      }
+    }
+    return { totalUsd, totalThb };
+  }, [filteredCashAccounts]);
+
   const handleRefreshAll = () => {
     setActionError(null);
     refetch();
@@ -601,6 +613,12 @@ export function CryptoGoldView() {
               <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_30%,transparent)] bg-[var(--brand-tint)] px-3 py-0.5 text-xs font-bold text-[var(--brand-primary)] tabular-nums">
                 รวม {formatThbAmount(totalCashThb)}
               </span>
+              {usdCashSummary.totalUsd > 0 && (
+                <span className="rounded-full border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-3 py-0.5 text-xs font-semibold text-[var(--text-secondary)] tabular-nums">
+                  USD: ${formatNumber(usdCashSummary.totalUsd, 2)} (≈{' '}
+                  {formatThbAmount(usdCashSummary.totalThb)})
+                </span>
+              )}
             </div>
             <p className="mt-0.5 text-xs text-[var(--text-muted)] tabular-nums">
               Crypto: {formatThbAmount(cryptoCashThb)} • ทองคำไทย: {formatThbAmount(goldCashThb)}
@@ -645,8 +663,15 @@ export function CryptoGoldView() {
               <tbody className="divide-y divide-[var(--border-hairline)]">
                 {filteredCashAccounts.map((acc) => {
                   const groupBadge = getAssetClassBadge(acc.asset_group);
-                  const isUsdtAcc = acc.currency === 'USDT';
-                  const fxLabel = isUsdtAcc ? formatFxRate(acc.fx_rate_thb) : null;
+                  const accCurrency = String(acc?.currency ?? 'THB').trim().toUpperCase();
+                  const isUsdAcc = accCurrency === 'USD';
+                  const isUsdtAcc = accCurrency === 'USDT';
+                  const fxLabel = isUsdAcc || isUsdtAcc ? formatFxRate(acc.fx_rate_thb) : null;
+                  const currencyBadgeClass = isUsdAcc
+                    ? 'border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] text-[var(--brand-primary)]'
+                    : isUsdtAcc
+                      ? 'border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] text-[var(--color-attention)] dark:text-[var(--color-warning)]'
+                      : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]';
 
                   return (
                     <tr
@@ -654,8 +679,15 @@ export function CryptoGoldView() {
                       className="transition-colors hover:bg-[var(--bg-surface-soft)]"
                     >
                       <td className="px-5 py-3.5">
-                        <div className="font-display font-bold text-[var(--text-primary)]">
-                          {acc.account_name}
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className="font-display font-bold text-[var(--text-primary)]">
+                            {acc.account_name}
+                          </span>
+                          <span
+                            className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${currencyBadgeClass}`}
+                          >
+                            {accCurrency}
+                          </span>
                         </div>
                         {acc.updated_at && (
                           <div className="text-[11px] text-[var(--text-muted)] tabular-nums">
@@ -672,13 +704,15 @@ export function CryptoGoldView() {
                       </td>
                       <td className="px-4 py-3.5 text-right tabular-nums">
                         <div className="font-semibold text-[var(--text-primary)]">
-                          {isUsdtAcc
-                            ? `${formatNumber(acc.balance, 2)} USDT`
-                            : formatThbAmount(acc.balance)}
+                          {isUsdAcc
+                            ? `$${formatNumber(acc.balance, 2)} USD`
+                            : isUsdtAcc
+                              ? `${formatNumber(acc.balance, 2)} USDT`
+                              : formatThbAmount(acc.balance)}
                         </div>
                         {fxLabel && (
                           <div className="text-[11px] text-[var(--text-muted)]">
-                            เรท {fxLabel} THB/USDT
+                            เรท {fxLabel} {isUsdAcc ? 'THB/USD' : 'THB/USDT'}
                           </div>
                         )}
                       </td>
@@ -1039,6 +1073,7 @@ export function CryptoGoldView() {
         }}
         initialData={editingCash}
         defaultUsdtRate={defaultUsdtRate}
+        defaultUsdThbRate={fxUsdThb}
         onSubmit={handleSaveCashAccount}
         submitting={submittingCash}
       />
