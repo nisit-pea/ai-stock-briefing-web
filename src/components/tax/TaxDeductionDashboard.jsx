@@ -228,6 +228,7 @@ export function TaxDeductionDashboard() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [syncingMyLedger, setSyncingMyLedger] = useState(false);
   const [togglingIds, setTogglingIds] = useState({});
+  const [togglingWht, setTogglingWht] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [toastMsg, setToastMsg] = useState(null);
   const [actionError, setActionError] = useState(null);
@@ -241,6 +242,7 @@ export function TaxDeductionDashboard() {
     hasSavedProfile,
     autoData,
     externalDeductions,
+    externalWithholdingTax,
     lastExternalSyncedAt,
     loading,
     error,
@@ -249,6 +251,7 @@ export function TaxDeductionDashboard() {
     saveTaxRule,
     syncMyLedger,
     toggleExternalDeduction,
+    toggleExternalWithholdingTax,
   } = useTaxDeduction(selectedTaxYear);
 
   const [draft, setDraft] = useState(() =>
@@ -284,8 +287,9 @@ export function TaxDeductionDashboard() {
         profile: numericDraftProfile,
         autoData,
         externalDeductions,
+        externalWithholdingTax,
       }),
-    [activeRule, numericDraftProfile, autoData, externalDeductions]
+    [activeRule, numericDraftProfile, autoData, externalDeductions, externalWithholdingTax]
   );
 
   const { active, rules, withDiv, withoutDiv, dividendInclusionAdvantageThb } = taxCalc;
@@ -328,10 +332,11 @@ export function TaxDeductionDashboard() {
     try {
       const result = await syncMyLedger();
       const count = result?.synced_count ?? 0;
+      const hasWht = Boolean(result?.withholding_tax);
       setToastMsg(
-        count > 0
-          ? `ซิงก์ยอดลดหย่อนจาก My Ledger ปี ${selectedTaxYear + 543} สำเร็จ (${count} หมวด)`
-          : `ซิงก์ยอดจาก My Ledger ปี ${selectedTaxYear + 543} เรียบร้อยแล้ว (ไม่พบรายการใหม่)`
+        count > 0 || hasWht
+          ? `ซิงก์ข้อมูลจาก My Ledger ปี ${selectedTaxYear + 543} สำเร็จ (${count} หมวดลดหย่อน${hasWht ? ' + ข้อมูลหัก ณ ที่จ่าย' : ''})`
+          : `ซิงก์ข้อมูลจาก My Ledger ปี ${selectedTaxYear + 543} เรียบร้อยแล้ว (ไม่พบรายการใหม่)`
       );
     } catch (err) {
       setActionError(err?.message ?? 'ไม่สามารถซิงก์ข้อมูลจาก My Ledger ได้');
@@ -355,6 +360,22 @@ export function TaxDeductionDashboard() {
         delete next[row.id];
         return next;
       });
+    }
+  };
+
+  const handleToggleExternalWithholding = async () => {
+    if (!externalWithholdingTax?.id || togglingWht) return;
+    setActionError(null);
+    setTogglingWht(true);
+    try {
+      await toggleExternalWithholdingTax(
+        externalWithholdingTax.id,
+        !externalWithholdingTax.is_enabled
+      );
+    } catch (err) {
+      setActionError(err?.message ?? 'ไม่สามารถบันทึกสถานะเปิด/ปิดรายได้หัก ณ ที่จ่ายได้');
+    } finally {
+      setTogglingWht(false);
     }
   };
 
@@ -626,7 +647,12 @@ export function TaxDeductionDashboard() {
               : formatThbAmount(Math.max(0, active.netTaxPayableOrRefund))}
           </p>
           <div className="mt-2 space-y-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-            <div>หัก ณ ที่จ่ายเงินเดือน: {formatThbAmount(active.withholdingPaid)}</div>
+            <div>
+              หัก ณ ที่จ่ายรวม: {formatThbAmount(active.totalWithholdingPaid)}
+              {active.externalWhtAmountThb > 0
+                ? ` (My Ledger ${formatThbAmount(active.externalWhtAmountThb)})`
+                : ''}
+            </div>
             <div>
               {active.includeDividend
                 ? `รวมเครดิต+WHT ปันผล: ${formatThbAmount(active.dividendCreditsApplied)}`
@@ -636,9 +662,9 @@ export function TaxDeductionDashboard() {
         </div>
       </section>
 
-      {/* External Tax Deductions from My Ledger */}
+      {/* External Tax Deductions & Withholding Tax from My Ledger */}
       <section
-        aria-label="ยอดลดหย่อนจาก My Ledger"
+        aria-label="ข้อมูลจาก My Ledger"
         className="card-executive overflow-hidden"
       >
         <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
@@ -649,16 +675,21 @@ export function TaxDeductionDashboard() {
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
-                  ยอดลดหย่อนจาก My Ledger (ปีภาษี {selectedTaxYear + 543})
+                  ข้อมูลจาก My Ledger (ปีภาษี {selectedTaxYear + 543})
                 </h3>
                 {active.externalTotalEnabledThb > 0 && (
                   <span className="rounded-full border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-success)] tabular-nums">
-                    นำมาคำนวณ {formatThbAmount(active.externalTotalEnabledThb)}
+                    ลดหย่อน {formatThbAmount(active.externalTotalEnabledThb)}
+                  </span>
+                )}
+                {active.externalWhtAmountThb > 0 && (
+                  <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_35%,transparent)] bg-[var(--brand-tint)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--brand-primary)] tabular-nums">
+                    WHT {formatThbAmount(active.externalWhtAmountThb)}
                   </span>
                 )}
               </div>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                ซิงก์สรุปรายการลดหย่อนจาก My Ledger ผ่าน Server API — เลือกเปิด/ปิดรายหมวดเพื่อป้องกันการนับซ้ำ
+                ซิงก์สรุปรายได้หัก ณ ที่จ่ายและยอดลดหย่อนจาก My Ledger ผ่าน Server API — เลือกเปิด/ปิดรายหมวดเพื่อป้องกันการนับซ้ำ
                 {lastExternalSyncedAt && (
                   <span className="ml-1.5 font-medium text-[var(--text-secondary)] tabular-nums">
                     • ซิงก์ล่าสุด {formatDateTimeTH(lastExternalSyncedAt)}
@@ -688,16 +719,98 @@ export function TaxDeductionDashboard() {
           </button>
         </div>
 
-        {externalDeductions.length === 0 ? (
+        {externalDeductions.length === 0 && !externalWithholdingTax ? (
           <div className="px-4 py-6 text-center text-xs text-[var(--text-muted)] md:text-sm sm:px-5">
             ยังไม่มีข้อมูลที่ซิงก์จาก My Ledger สำหรับปีภาษี {selectedTaxYear + 543} ({selectedTaxYear}) — กดปุ่ม{' '}
             <strong className="font-semibold text-[var(--text-primary)]">
               &quot;ซิงก์ยอดจาก My Ledger&quot;
             </strong>{' '}
-            ด้านบนเพื่อดึงยอดลดหย่อนอัตโนมัติ
+            ด้านบนเพื่อดึงข้อมูลอัตโนมัติ
           </div>
         ) : (
           <div className="divide-y divide-[var(--border-hairline)]">
+            {/* Gross Income & Withholding Tax Row (from external_withholding_tax) */}
+            {externalWithholdingTax && (
+              <div
+                className={`flex flex-col gap-3 px-4 py-3.5 transition-colors sm:flex-row sm:items-center sm:justify-between sm:px-5 ${
+                  externalWithholdingTax.is_enabled
+                    ? 'bg-[color-mix(in_srgb,var(--brand-tint)_45%,var(--bg-card))]'
+                    : 'bg-[var(--bg-surface-soft)] opacity-75'
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-bold text-[var(--text-primary)] md:text-sm">
+                      รายได้ที่มีการหัก ณ ที่จ่าย (จาก My Ledger)
+                    </span>
+                    <span className="rounded-full bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
+                      {formatNumber(externalWithholdingTax.item_count, 0)} รายการ
+                    </span>
+                    <span className="rounded-full border border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-attention)] dark:text-[var(--color-warning)]">
+                      ระวังนับซ้ำหากกรอกเองแล้ว
+                    </span>
+                  </div>
+                  <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
+                    เมื่อเปิดใช้งาน จะนำยอดรายได้ก่อนหักภาษี (Gross) ไปรวมในรายได้พึงประเมิน และนำ WHT ไปหักลดภาษีที่ต้องชำระเพิ่ม / ขอคืนภาษี
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between gap-4 sm:justify-end">
+                  <div className="flex flex-wrap items-center gap-4 text-right tabular-nums">
+                    <div>
+                      <div className="text-[10px] font-medium text-[var(--text-muted)]">
+                        รายได้ก่อนหักภาษี (Gross)
+                      </div>
+                      <div
+                        className={`font-display text-sm font-bold md:text-base ${
+                          externalWithholdingTax.is_enabled
+                            ? 'text-[var(--text-primary)]'
+                            : 'text-[var(--text-muted)] line-through'
+                        }`}
+                      >
+                        {formatThbAmount(externalWithholdingTax.gross_income)}
+                      </div>
+                    </div>
+
+                    <div>
+                      <div className="text-[10px] font-medium text-[var(--text-muted)]">
+                        ภาษีหัก ณ ที่จ่าย (WHT)
+                      </div>
+                      <div
+                        className={`font-display text-sm font-bold md:text-base ${
+                          externalWithholdingTax.is_enabled
+                            ? 'text-[var(--brand-primary)]'
+                            : 'text-[var(--text-muted)] line-through'
+                        }`}
+                      >
+                        {formatThbAmount(externalWithholdingTax.wht_amount)}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    role="switch"
+                    aria-checked={externalWithholdingTax.is_enabled}
+                    aria-label="เปิดหรือปิดการนำรายได้ที่มีการหัก ณ ที่จ่ายจาก My Ledger ไปคำนวณภาษี"
+                    disabled={togglingWht}
+                    onClick={handleToggleExternalWithholding}
+                    className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:ring-offset-[#111827] ${
+                      externalWithholdingTax.is_enabled
+                        ? 'bg-[var(--brand-primary)]'
+                        : 'bg-slate-300 dark:bg-slate-700'
+                    }`}
+                  >
+                    <span
+                      className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                        externalWithholdingTax.is_enabled ? 'translate-x-5.5' : 'translate-x-1'
+                      }`}
+                    />
+                  </button>
+                </div>
+              </div>
+            )}
+
             {externalDeductions.map((row) => {
               const meta = EXTERNAL_CATEGORY_META_MAP.get(row.tax_category) ?? {
                 key: row.tax_category,

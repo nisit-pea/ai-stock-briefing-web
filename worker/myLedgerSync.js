@@ -159,6 +159,40 @@ function extractMyLedgerCategories(payload) {
   return aggregated;
 }
 
+function extractMyLedgerWithholdingTax(payload) {
+  if (!payload || typeof payload !== 'object' || Array.isArray(payload)) {
+    return null;
+  }
+
+  const rawWht =
+    payload.withholding_tax ??
+    payload.withholdingTax ??
+    payload.data?.withholding_tax ??
+    payload.data?.withholdingTax ??
+    null;
+
+  if (!rawWht || typeof rawWht !== 'object' || Array.isArray(rawWht)) {
+    return null;
+  }
+
+  const grossIncome = Number(
+    toSafeNumber(rawWht.gross_income ?? rawWht.grossIncome ?? 0, 0).toFixed(2)
+  );
+  const whtAmount = Number(
+    toSafeNumber(rawWht.wht_amount ?? rawWht.whtAmount ?? 0, 0).toFixed(2)
+  );
+  const itemCount = Math.max(
+    0,
+    Math.floor(toSafeNumber(rawWht.item_count ?? rawWht.itemCount ?? rawWht.count ?? 0, 0))
+  );
+
+  return {
+    gross_income: grossIncome,
+    wht_amount: whtAmount,
+    item_count: itemCount,
+  };
+}
+
 export async function handleSyncMyLedger(request, env) {
   const supabaseUrl = String(env?.SUPABASE_URL ?? env?.VITE_SUPABASE_URL ?? '')
     .trim()
@@ -242,6 +276,7 @@ export async function handleSyncMyLedger(request, env) {
 
   // 5. Fetch tax summary from My Ledger Integration API (server-to-server)
   let externalCategories;
+  let incomingWithholdingTax = null;
   try {
     const upstreamUrl = `${myLedgerApiUrl}/api/integration/tax-summary?year=${encodeURIComponent(
       String(taxYear)
@@ -274,6 +309,7 @@ export async function handleSyncMyLedger(request, env) {
     }
 
     externalCategories = extractMyLedgerCategories(parsedJson);
+    incomingWithholdingTax = extractMyLedgerWithholdingTax(parsedJson);
   } catch (err) {
     console.error('My Ledger fetch error:', err);
     return jsonResponse(
@@ -290,18 +326,26 @@ export async function handleSyncMyLedger(request, env) {
   };
 
   let existingByCategory = new Map();
+  let existingWhtRow = null;
   try {
-    const queryUrl =
+    const dedQueryUrl =
       `${supabaseUrl}/rest/v1/external_tax_deductions` +
       `?select=id,tax_category,is_enabled` +
       `&user_id=eq.${encodeURIComponent(userId)}` +
       `&source=eq.${encodeURIComponent(SOURCE_NAME)}` +
       `&tax_year=eq.${encodeURIComponent(String(taxYear))}`;
 
-    const existingRes = await fetch(queryUrl, {
-      method: 'GET',
-      headers: restHeaders,
-    });
+    const whtQueryUrl =
+      `${supabaseUrl}/rest/v1/external_withholding_tax` +
+      `?select=id,is_enabled` +
+      `&user_id=eq.${encodeURIComponent(userId)}` +
+      `&source=eq.${encodeURIComponent(SOURCE_NAME)}` +
+      `&tax_year=eq.${encodeURIComponent(String(taxYear))}`;
+
+    const [existingRes, existingWhtRes] = await Promise.all([
+      fetch(dedQueryUrl, { method: 'GET', headers: restHeaders }),
+      fetch(whtQueryUrl, { method: 'GET', headers: restHeaders }),
+    ]);
 
     if (!existingRes.ok) {
       const errBody = await existingRes.text();
@@ -314,6 +358,17 @@ export async function handleSyncMyLedger(request, env) {
       );
     }
 
+    if (!existingWhtRes.ok) {
+      const errBody = await existingWhtRes.text();
+      return jsonResponse(
+        {
+          ok: false,
+          error: `ไม่สามารถอ่านข้อมูลเดิมจาก external_withholding_tax ได้: ${errBody || existingWhtRes.status}`,
+        },
+        502
+      );
+    }
+
     const existingRows = await existingRes.json().catch(() => []);
     if (Array.isArray(existingRows)) {
       for (const row of existingRows) {
@@ -321,6 +376,11 @@ export async function handleSyncMyLedger(request, env) {
           existingByCategory.set(row.tax_category, row);
         }
       }
+    }
+
+    const existingWhtRows = await existingWhtRes.json().catch(() => []);
+    if (Array.isArray(existingWhtRows) && existingWhtRows.length > 0) {
+      existingWhtRow = existingWhtRows[0];
     }
   } catch (err) {
     console.error('Supabase existing rows query error:', err);
@@ -398,6 +458,66 @@ export async function handleSyncMyLedger(request, env) {
     }
   }
 
+  // 9. UPSERT into external_withholding_tax (update gross_income, wht_amount, item_count, synced_at while preserving is_enabled)
+  let savedWithholdingTax = null;
+  if (incomingWithholdingTax || existingWhtRow) {
+    const whtData = incomingWithholdingTax ?? {
+      gross_income: 0,
+      wht_amount: 0,
+      item_count: 0,
+    };
+    const preservedWhtEnabled =
+      existingWhtRow !== null ? Boolean(existingWhtRow.is_enabled) : true;
+
+    const whtPayload = {
+      user_id: userId,
+      source: SOURCE_NAME,
+      tax_year: taxYear,
+      gross_income: whtData.gross_income,
+      wht_amount: whtData.wht_amount,
+      item_count: whtData.item_count,
+      is_enabled: preservedWhtEnabled,
+      synced_at: nowIso,
+    };
+
+    try {
+      const whtUpsertUrl =
+        `${supabaseUrl}/rest/v1/external_withholding_tax` +
+        `?on_conflict=user_id,source,tax_year`;
+
+      const whtUpsertRes = await fetch(whtUpsertUrl, {
+        method: 'POST',
+        headers: {
+          ...restHeaders,
+          Prefer: 'resolution=merge-duplicates,return=representation',
+        },
+        body: JSON.stringify([whtPayload]),
+      });
+
+      if (!whtUpsertRes.ok) {
+        const errBody = await whtUpsertRes.text();
+        return jsonResponse(
+          {
+            ok: false,
+            error: `ไม่สามารถบันทึกยอดหัก ณ ที่จ่ายลง Supabase ได้: ${errBody || whtUpsertRes.status}`,
+          },
+          502
+        );
+      }
+
+      const whtResultRows = await whtUpsertRes.json().catch(() => [whtPayload]);
+      savedWithholdingTax = Array.isArray(whtResultRows)
+        ? whtResultRows[0] ?? whtPayload
+        : whtPayload;
+    } catch (err) {
+      console.error('Supabase withholding_tax upsert error:', err);
+      return jsonResponse(
+        { ok: false, error: 'เกิดข้อผิดพลาดระหว่างบันทึกยอดหัก ณ ที่จ่ายลง Supabase' },
+        502
+      );
+    }
+  }
+
   return jsonResponse(
     {
       ok: true,
@@ -405,6 +525,7 @@ export async function handleSyncMyLedger(request, env) {
       synced_at: nowIso,
       synced_count: savedRows.length,
       rows: savedRows,
+      withholding_tax: savedWithholdingTax,
     },
     200
   );

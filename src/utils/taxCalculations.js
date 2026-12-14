@@ -258,10 +258,34 @@ function summarizeEnabledExternalDeductions(externalDeductions = []) {
   };
 }
 
-function evaluateScenario({ rules, profile, autoData, externalTotals, includeDividend }) {
+function summarizeEnabledExternalWithholding(externalWithholdingTax = null) {
+  if (!externalWithholdingTax || externalWithholdingTax.is_enabled !== true) {
+    return {
+      externalGrossIncomeThb: 0,
+      externalWhtAmountThb: 0,
+    };
+  }
+  return {
+    externalGrossIncomeThb: Math.max(0, num(externalWithholdingTax.gross_income, 0)),
+    externalWhtAmountThb: Math.max(0, num(externalWithholdingTax.wht_amount, 0)),
+  };
+}
+
+function evaluateScenario({
+  rules,
+  profile,
+  autoData,
+  externalTotals,
+  externalWhtTotals,
+  includeDividend,
+}) {
   const annualSalary = Math.max(0, num(profile.annual_salary_thb, 0));
   const otherIncome = Math.max(0, num(profile.other_income_thb, 0));
   const withholdingPaid = Math.max(0, num(profile.withholding_tax_paid_thb, 0));
+
+  const externalGrossIncomeThb = Math.max(0, num(externalWhtTotals?.externalGrossIncomeThb, 0));
+  const externalWhtAmountThb = Math.max(0, num(externalWhtTotals?.externalWhtAmountThb, 0));
+  const totalWithholdingPaid = withholdingPaid + externalWhtAmountThb;
 
   const autoRmfThb = Math.max(0, num(autoData?.rmfThb, 0));
   const autoThaiEsgThb = Math.max(0, num(autoData?.thaiEsgThb, 0));
@@ -281,7 +305,7 @@ function evaluateScenario({ rules, profile, autoData, externalTotals, includeDiv
   const combinedLifeInsThb = autoLifeInsThb + extInsuranceThb;
   const combinedRmfThb = autoRmfThb + extInvestmentFundThb;
 
-  const baseAssessableIncome = annualSalary + otherIncome;
+  const baseAssessableIncome = annualSalary + otherIncome + externalGrossIncomeThb;
   const dividendTaxableAddition = includeDividend ? divGrossThb + divTaxCreditThb : 0;
   const assessableIncome = baseAssessableIncome + dividendTaxableAddition;
 
@@ -398,7 +422,7 @@ function evaluateScenario({ rules, profile, autoData, externalTotals, includeDiv
 
   // Net Tax Payable (+) or Refund (-) on PND 90/91 filing
   const dividendCreditsApplied = includeDividend ? divWhtThb + divTaxCreditThb : 0;
-  const totalTaxCredits = withholdingPaid + dividendCreditsApplied;
+  const totalTaxCredits = totalWithholdingPaid + dividendCreditsApplied;
   const netTaxPayableOrRefund = taxResult.totalTax - totalTaxCredits;
 
   const effectiveTaxRatePct =
@@ -407,6 +431,9 @@ function evaluateScenario({ rules, profile, autoData, externalTotals, includeDiv
   return {
     includeDividend,
     baseAssessableIncome,
+    externalGrossIncomeThb,
+    externalWhtAmountThb,
+    totalWithholdingPaid,
     dividendTaxableAddition,
     assessableIncome,
     expenseDeduction,
@@ -494,16 +521,19 @@ export function calculateThaiPersonalTax({
   profile,
   autoData,
   externalDeductions = [],
+  externalWithholdingTax = null,
 }) {
   const safeRules = normalizeTaxRule(rules, profile?.tax_year ?? 2026);
   const safeProfile = normalizeUserProfile(profile, safeRules.tax_year);
   const externalTotals = summarizeEnabledExternalDeductions(externalDeductions);
+  const externalWhtTotals = summarizeEnabledExternalWithholding(externalWithholdingTax);
 
   const withoutDiv = evaluateScenario({
     rules: safeRules,
     profile: safeProfile,
     autoData,
     externalTotals,
+    externalWhtTotals,
     includeDividend: false,
   });
 
@@ -512,6 +542,7 @@ export function calculateThaiPersonalTax({
     profile: safeProfile,
     autoData,
     externalTotals,
+    externalWhtTotals,
     includeDividend: true,
   });
 
@@ -525,6 +556,7 @@ export function calculateThaiPersonalTax({
     rules: safeRules,
     profile: safeProfile,
     externalTotals,
+    externalWhtTotals,
     active,
     withDiv,
     withoutDiv,

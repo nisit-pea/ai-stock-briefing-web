@@ -28,6 +28,21 @@ function normalizeExternalRow(row) {
   };
 }
 
+function normalizeExternalWithholdingRow(row) {
+  if (!row || typeof row !== 'object') return null;
+  return {
+    id: row?.id,
+    user_id: row?.user_id,
+    source: row?.source ?? 'my-ledger',
+    tax_year: Number(row?.tax_year) || 2026,
+    gross_income: toFiniteNumber(row?.gross_income) ?? 0,
+    wht_amount: toFiniteNumber(row?.wht_amount) ?? 0,
+    item_count: Math.max(0, Math.floor(toFiniteNumber(row?.item_count) ?? 0)),
+    is_enabled: Boolean(row?.is_enabled),
+    synced_at: row?.synced_at ?? null,
+  };
+}
+
 function resolveRecordYear(explicitYear, dateStr) {
   const yr = Number(explicitYear);
   if (Number.isFinite(yr) && yr >= 1900 && yr <= 2200) return yr;
@@ -55,6 +70,7 @@ export function useTaxDeduction(selectedTaxYear) {
     dividendCount: 0,
   });
   const [externalDeductions, setExternalDeductions] = useState([]);
+  const [externalWithholdingTax, setExternalWithholdingTax] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -71,32 +87,43 @@ export function useTaxDeduction(selectedTaxYear) {
     try {
       const targetYear = Number(selectedTaxYear) || 2026;
 
-      const [rulesRes, profileRes, otherTxRes, insPayRes, stockDivRes, extDedRes] = await Promise.all([
-        supabase
-          .from('tax_rules_config')
-          .select('*')
-          .order('tax_year', { ascending: false }),
-        supabase
-          .from('tax_user_profiles')
-          .select('*')
-          .eq('tax_year', targetYear)
-          .maybeSingle(),
-        supabase
-          .from('other_transactions')
-          .select('id, tx_date, asset_class, tx_type, total_amount_thb, tax_year, is_tax_deductible')
-          .in('asset_class', ['RMF', 'THAI_ESG', 'THAI_ESGX']),
-        supabase
-          .from('insurance_payments')
-          .select('id, payment_date, amount_thb, tax_year, is_tax_deductible'),
-        supabase
-          .from('stock_dividends')
-          .select('id, payment_date, gross_dividend_thb, wht_thb, tax_credit_thb, tax_year'),
-        supabase
-          .from('external_tax_deductions')
-          .select('id, user_id, source, tax_year, tax_category, net_amount, item_count, is_enabled, synced_at')
-          .eq('source', 'my-ledger')
-          .eq('tax_year', targetYear),
-      ]);
+      const [rulesRes, profileRes, otherTxRes, insPayRes, stockDivRes, extDedRes, extWhtRes] =
+        await Promise.all([
+          supabase
+            .from('tax_rules_config')
+            .select('*')
+            .order('tax_year', { ascending: false }),
+          supabase
+            .from('tax_user_profiles')
+            .select('*')
+            .eq('tax_year', targetYear)
+            .maybeSingle(),
+          supabase
+            .from('other_transactions')
+            .select('id, tx_date, asset_class, tx_type, total_amount_thb, tax_year, is_tax_deductible')
+            .in('asset_class', ['RMF', 'THAI_ESG', 'THAI_ESGX']),
+          supabase
+            .from('insurance_payments')
+            .select('id, payment_date, amount_thb, tax_year, is_tax_deductible'),
+          supabase
+            .from('stock_dividends')
+            .select('id, payment_date, gross_dividend_thb, wht_thb, tax_credit_thb, tax_year'),
+          supabase
+            .from('external_tax_deductions')
+            .select(
+              'id, user_id, source, tax_year, tax_category, net_amount, item_count, is_enabled, synced_at'
+            )
+            .eq('source', 'my-ledger')
+            .eq('tax_year', targetYear),
+          supabase
+            .from('external_withholding_tax')
+            .select(
+              'id, user_id, source, tax_year, gross_income, wht_amount, item_count, is_enabled, synced_at'
+            )
+            .eq('source', 'my-ledger')
+            .eq('tax_year', targetYear)
+            .maybeSingle(),
+        ]);
 
       if (rulesRes.error) throw rulesRes.error;
       if (profileRes.error) throw profileRes.error;
@@ -105,6 +132,9 @@ export function useTaxDeduction(selectedTaxYear) {
       if (stockDivRes.error) throw stockDivRes.error;
       if (extDedRes.error) {
         console.warn('Failed to fetch external_tax_deductions:', extDedRes.error);
+      }
+      if (extWhtRes.error) {
+        console.warn('Failed to fetch external_withholding_tax:', extWhtRes.error);
       }
 
       // 1. Rules config map + available years list
@@ -213,6 +243,7 @@ export function useTaxDeduction(selectedTaxYear) {
             (EXTERNAL_CATEGORY_ORDER.get(b.tax_category) ?? 99)
         );
       setExternalDeductions(normalizedExt);
+      setExternalWithholdingTax(normalizeExternalWithholdingRow(extWhtRes?.data ?? null));
     } catch (err) {
       setError(err?.message ?? 'ไม่สามารถโหลดข้อมูลการวางแผนลดหย่อนภาษีได้');
     } finally {
@@ -366,10 +397,34 @@ export function useTaxDeduction(selectedTaxYear) {
     }
   }, []);
 
-  const lastExternalSyncedAt = externalDeductions.reduce((latest, row) => {
-    if (!row?.synced_at) return latest;
-    if (!latest) return row.synced_at;
-    return new Date(row.synced_at) > new Date(latest) ? row.synced_at : latest;
+  const toggleExternalWithholdingTax = useCallback(async (rowId, nextEnabled) => {
+    if (!supabase) throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+    if (!rowId) return;
+
+    setExternalWithholdingTax((prev) =>
+      prev && prev.id === rowId ? { ...prev, is_enabled: Boolean(nextEnabled) } : prev
+    );
+
+    const { error: updateErr } = await supabase
+      .from('external_withholding_tax')
+      .update({ is_enabled: Boolean(nextEnabled) })
+      .eq('id', rowId);
+
+    if (updateErr) {
+      setExternalWithholdingTax((prev) =>
+        prev && prev.id === rowId ? { ...prev, is_enabled: !nextEnabled } : prev
+      );
+      throw updateErr;
+    }
+  }, []);
+
+  const lastExternalSyncedAt = [
+    ...externalDeductions.map((r) => r?.synced_at),
+    externalWithholdingTax?.synced_at,
+  ].reduce((latest, ts) => {
+    if (!ts) return latest;
+    if (!latest) return ts;
+    return new Date(ts) > new Date(latest) ? ts : latest;
   }, null);
 
   return {
@@ -381,6 +436,7 @@ export function useTaxDeduction(selectedTaxYear) {
     hasSavedProfile,
     autoData,
     externalDeductions,
+    externalWithholdingTax,
     lastExternalSyncedAt,
     loading,
     error,
@@ -389,5 +445,6 @@ export function useTaxDeduction(selectedTaxYear) {
     saveTaxRule,
     syncMyLedger,
     toggleExternalDeduction,
+    toggleExternalWithholdingTax,
   };
 }
