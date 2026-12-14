@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -14,6 +14,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import { useOtherAssets } from '../../hooks/useOtherAssets';
 import { useOtherCash } from '../../hooks/useOtherCash';
 import { formatDateTH, formatDateTimeTH, formatNumber, formatPercent, toFiniteNumber } from '../../lib/formatters';
@@ -99,11 +100,35 @@ function getExchangeBadge(exchange) {
         'border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] text-[var(--color-attention)] dark:text-[var(--color-warning)]',
     };
   }
+  if (lower.includes('gold wallet')) {
+    return {
+      label,
+      className:
+        'border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] text-[var(--brand-primary)]',
+    };
+  }
   return {
     label,
     className:
       'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]',
   };
+}
+
+function getGoldDisplayUnit(symbol, fallbackUnit = '') {
+  const sym = String(symbol ?? '').trim().toUpperCase();
+  if (sym === 'GOLD_BAR_965') return { full: 'บาททอง (BG)', short: 'BG' };
+  if (sym === 'GOLD_9999_OZ') return { full: 'ออนซ์ (OZ)', short: 'OZ' };
+  return { full: fallbackUnit || '', short: fallbackUnit || '' };
+}
+
+function formatUsdPriceAmount(value) {
+  const num = toFiniteNumber(value);
+  if (num === null) return '—';
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 4,
+  }).format(num);
+  return `$${formatted} USD`;
 }
 
 function formatUsdtAmount(value) {
@@ -163,6 +188,30 @@ export function CryptoGoldView() {
   const [deleting, setDeleting] = useState(false);
   const [toastMsg, setToastMsg] = useState(null);
   const [actionError, setActionError] = useState(null);
+  const [fxUsdThb, setFxUsdThb] = useState(null);
+
+  const fetchFxUsdThb = useCallback(async () => {
+    if (!supabase) return;
+    try {
+      const { data, error: fxError } = await supabase
+        .from('portfolio_summary')
+        .select('fx_usd_thb')
+        .eq('id', 'main')
+        .maybeSingle();
+      if (!fxError) {
+        const parsed = toFiniteNumber(data?.fx_usd_thb);
+        if (parsed !== null && parsed > 0) {
+          setFxUsdThb(parsed);
+        }
+      }
+    } catch {
+      // Non-fatal fallback: modal will use default FX rate
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchFxUsdThb();
+  }, [fetchFxUsdThb]);
 
   const assetNameBySymbol = useMemo(() => {
     const map = new Map();
@@ -231,6 +280,7 @@ export function CryptoGoldView() {
     setActionError(null);
     refetch();
     refetchCash();
+    fetchFxUsdThb();
   };
 
   const handleSaveTransaction = async (payload, editId = null) => {
@@ -745,7 +795,9 @@ export function CryptoGoldView() {
                       <td className="px-4 py-3.5 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                         <div>{formatAssetQuantity(item.netQuantity, item.asset_class)}</div>
                         <div className="text-[11px] font-normal text-[var(--text-muted)]">
-                          {item.unit}
+                          {item.asset_class === 'GOLD_TH'
+                            ? getGoldDisplayUnit(item.symbol, item.unit).full
+                            : item.unit}
                         </div>
                       </td>
                       <td className="px-4 py-3.5 text-right font-medium text-[var(--text-secondary)] tabular-nums">
@@ -830,9 +882,14 @@ export function CryptoGoldView() {
                   const typeBadge = getTxTypeBadge(tx.tx_type);
                   const exchangeBadge = getExchangeBadge(tx.exchange);
                   const assetMeta = assetNameBySymbol.get(tx.symbol);
-                  const isUsdtTx =
-                    String(tx?.tx_currency ?? '').trim().toUpperCase() === 'USDT';
-                  const fxRateLabel = isUsdtTx ? formatFxRate(tx.fx_rate_thb) : null;
+                  const txCurrencyNorm = String(tx?.tx_currency ?? 'THB').trim().toUpperCase();
+                  const isUsdtTx = txCurrencyNorm === 'USDT';
+                  const isUsdTx = txCurrencyNorm === 'USD';
+                  const isGoldTx = tx.asset_class === 'GOLD_TH';
+                  const goldUnit = isGoldTx
+                    ? getGoldDisplayUnit(tx.symbol, assetMeta?.unit)
+                    : null;
+                  const fxRateLabel = isUsdtTx || isUsdTx ? formatFxRate(tx.fx_rate_thb) : null;
                   return (
                     <tr
                       key={tx.id ?? `${tx.tx_date}-${tx.symbol}-${tx.quantity}`}
@@ -853,6 +910,17 @@ export function CryptoGoldView() {
                           <span className="font-display font-bold text-[var(--text-primary)]">
                             {tx.symbol}
                           </span>
+                          {(isGoldTx || isUsdTx || isUsdtTx) && (
+                            <span
+                              className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-bold ${
+                                isUsdTx
+                                  ? 'border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] text-[var(--brand-primary)]'
+                                  : 'border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-[var(--text-secondary)]'
+                              }`}
+                            >
+                              {txCurrencyNorm}
+                            </span>
+                          )}
                           {exchangeBadge && (
                             <span
                               className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-semibold ${exchangeBadge.className}`}
@@ -868,10 +936,26 @@ export function CryptoGoldView() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right font-medium text-[var(--text-primary)] tabular-nums">
-                        {formatAssetQuantity(tx.quantity, tx.asset_class)}
+                        <span>{formatAssetQuantity(tx.quantity, tx.asset_class)}</span>
+                        {goldUnit?.short && (
+                          <span className="ml-1 text-[11px] font-semibold text-[var(--text-muted)]">
+                            {goldUnit.short}
+                          </span>
+                        )}
                       </td>
                       <td className="px-4 py-3 text-right text-[var(--text-secondary)] tabular-nums">
-                        {isUsdtTx ? (
+                        {isUsdTx ? (
+                          <>
+                            <div className="font-medium text-[var(--text-primary)]">
+                              {formatUsdPriceAmount(tx.price_per_unit)}
+                            </div>
+                            {fxRateLabel && (
+                              <div className="text-[11px] text-[var(--text-muted)]">
+                                เรท {fxRateLabel} THB/USD
+                              </div>
+                            )}
+                          </>
+                        ) : isUsdtTx ? (
                           <>
                             <div className="font-medium text-[var(--text-primary)]">
                               {formatUsdtAmount(tx.price_per_unit)}
@@ -887,7 +971,9 @@ export function CryptoGoldView() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-right text-[var(--text-muted)] tabular-nums">
-                        {formatThbAmount(tx.fee)}
+                        {isUsdTx && tx.fee > 0
+                          ? formatUsdPriceAmount(tx.fee)
+                          : formatThbAmount(tx.fee)}
                       </td>
                       <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                         {formatThbAmount(tx.total_amount_thb)}
@@ -938,6 +1024,7 @@ export function CryptoGoldView() {
         }}
         assets={assets}
         defaultUsdtRate={defaultUsdtRate}
+        defaultUsdThbRate={fxUsdThb}
         initialData={editingTx}
         onSubmit={handleSaveTransaction}
         submitting={submitting}

@@ -22,6 +22,54 @@ function getTodayBangkokDate() {
 const CRYPTO_EXCHANGES = ['Bitkub', 'Binance'];
 const DEFAULT_USDT_RATE = '34.00';
 
+const GOLD_OTHER_EXCHANGE = 'ร้านทองทั่วไป / อื่นๆ';
+const GOLD_EXCHANGE_PRESETS = [
+  'Gold Wallet - MTS Gold (แม่ทองสุก)',
+  'Gold Wallet - YLG',
+  'Gold Wallet - Aurora (ARR)',
+  GOLD_OTHER_EXCHANGE,
+];
+
+const GOLD_SYMBOL_SPECS = {
+  GOLD_BAR_965: {
+    symbol: 'GOLD_BAR_965',
+    asset_class: 'GOLD_TH',
+    asset_name: 'ทองคำแท่ง 96.5%',
+    unit: 'บาททอง (BG)',
+    unitShort: 'BG',
+    minWalletQty: 0.05,
+  },
+  GOLD_9999_OZ: {
+    symbol: 'GOLD_9999_OZ',
+    asset_class: 'GOLD_TH',
+    asset_name: 'ทองคำแท่ง 99.99% (Gold Wallet)',
+    unit: 'ออนซ์ (OZ)',
+    unitShort: 'OZ',
+    minWalletQty: 0.05,
+  },
+};
+
+function isGoldWalletExchangeName(name) {
+  return String(name ?? '').trim().toLowerCase().startsWith('gold wallet');
+}
+
+function resolveDefaultGoldCurrency(sym, type, exchangeName) {
+  const normSym = String(sym ?? '').trim().toUpperCase();
+  if (normSym === 'GOLD_9999_OZ') return 'USD';
+  if (type === 'SELL' && isGoldWalletExchangeName(exchangeName)) return 'USD';
+  return 'THB';
+}
+
+function formatUsdAmount(value) {
+  const num = parseInputNum(value);
+  if (num === null) return '—';
+  const formatted = new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  }).format(num);
+  return `$${formatted} USD`;
+}
+
 function parseInputNum(raw) {
   if (raw === null || raw === undefined) return null;
   const trimmed = String(raw).trim().replace(/,/g, '');
@@ -46,6 +94,7 @@ export function OtherAssetTxModal({
   onClose,
   assets = [],
   defaultUsdtRate = null,
+  defaultUsdThbRate = null,
   initialData = null,
   onSubmit,
   submitting = false,
@@ -55,7 +104,11 @@ export function OtherAssetTxModal({
   const [symbol, setSymbol] = useState('');
   const [txType, setTxType] = useState('BUY'); // 'BUY' | 'SELL'
   const [exchange, setExchange] = useState('Bitkub'); // 'Bitkub' | 'Binance' (for CRYPTO)
+  const [goldExchangePreset, setGoldExchangePreset] = useState(GOLD_EXCHANGE_PRESETS[0]);
+  const [goldCustomExchange, setGoldCustomExchange] = useState('');
+  const [goldCurrency, setGoldCurrency] = useState('THB'); // 'USD' | 'THB' (for GOLD_TH)
   const [fxRateThb, setFxRateThb] = useState(() => formatDefaultFxRate(defaultUsdtRate));
+  const [goldFxRateThb, setGoldFxRateThb] = useState(() => formatDefaultFxRate(defaultUsdThbRate));
   const [quantity, setQuantity] = useState('');
   const [pricePerUnit, setPricePerUnit] = useState('');
   const [fee, setFee] = useState('0');
@@ -64,12 +117,39 @@ export function OtherAssetTxModal({
   const [note, setNote] = useState('');
   const [formError, setFormError] = useState(null);
 
+  const effectiveAssets = useMemo(() => {
+    const rawList = Array.isArray(assets) ? assets : [];
+    const seen = new Set();
+    const enriched = rawList.map((item) => {
+      const sym = String(item?.symbol ?? '').trim().toUpperCase();
+      seen.add(sym);
+      const spec = GOLD_SYMBOL_SPECS[sym];
+      if (!spec) return item;
+      return {
+        ...item,
+        symbol: sym,
+        asset_class: item?.asset_class || spec.asset_class,
+        asset_name: item?.asset_name || spec.asset_name,
+        unit: spec.unit,
+        unitShort: spec.unitShort,
+      };
+    });
+
+    // Ensure both Gold Wallet symbols (GOLD_BAR_965 & GOLD_9999_OZ) are selectable
+    for (const spec of Object.values(GOLD_SYMBOL_SPECS)) {
+      if (!seen.has(spec.symbol)) {
+        enriched.push({ ...spec });
+      }
+    }
+    return enriched;
+  }, [assets]);
+
   const selectedAsset = useMemo(
     () =>
-      (Array.isArray(assets) ? assets : []).find(
+      effectiveAssets.find(
         (a) => String(a?.symbol ?? '').trim().toUpperCase() === symbol.trim().toUpperCase()
       ) ?? null,
-    [assets, symbol]
+    [effectiveAssets, symbol]
   );
 
   // Reset form errors and initialize defaults (or pre-fill initialData in edit mode) when modal opens
@@ -77,31 +157,63 @@ export function OtherAssetTxModal({
     if (!isOpen) return;
     setFormError(null);
 
-    const list = Array.isArray(assets) ? assets : [];
+    const list = effectiveAssets;
 
     if (initialData?.id) {
       const initSymbol = String(initialData?.symbol ?? '').trim().toUpperCase();
       const matchedAsset =
         list.find((a) => String(a?.symbol ?? '').trim().toUpperCase() === initSymbol) ?? null;
+      const initClass = String(
+        initialData?.asset_class ?? matchedAsset?.asset_class ?? ''
+      )
+        .trim()
+        .toUpperCase();
       const initType =
         String(initialData?.tx_type ?? 'BUY').trim().toUpperCase() === 'SELL' ? 'SELL' : 'BUY';
-      const initExchange =
-        String(initialData?.exchange ?? '').trim().toLowerCase().includes('binance')
-          ? 'Binance'
-          : String(initialData?.exchange ?? '').trim().toLowerCase().includes('bitkub')
-            ? 'Bitkub'
-            : resolveDefaultCryptoExchange(matchedAsset);
-      const initFx =
-        parseInputNum(initialData?.fx_rate_thb) !== null &&
-        parseInputNum(initialData?.fx_rate_thb) > 0
-          ? String(initialData.fx_rate_thb)
-          : formatDefaultFxRate(defaultUsdtRate);
+
+      if (initClass === 'GOLD_TH') {
+        const rawGoldEx = String(initialData?.exchange ?? '').trim();
+        const exactPreset = GOLD_EXCHANGE_PRESETS.find((p) => p === rawGoldEx);
+        if (exactPreset && exactPreset !== GOLD_OTHER_EXCHANGE) {
+          setGoldExchangePreset(exactPreset);
+          setGoldCustomExchange('');
+        } else if (rawGoldEx) {
+          setGoldExchangePreset(GOLD_OTHER_EXCHANGE);
+          setGoldCustomExchange(rawGoldEx === GOLD_OTHER_EXCHANGE ? '' : rawGoldEx);
+        } else {
+          setGoldExchangePreset(GOLD_EXCHANGE_PRESETS[0]);
+          setGoldCustomExchange('');
+        }
+
+        const initCur =
+          String(initialData?.tx_currency ?? 'THB').trim().toUpperCase() === 'USD' ? 'USD' : 'THB';
+        setGoldCurrency(initCur);
+
+        const parsedGoldFx = parseInputNum(initialData?.fx_rate_thb);
+        setGoldFxRateThb(
+          initCur === 'USD' && parsedGoldFx !== null && parsedGoldFx > 0
+            ? String(initialData.fx_rate_thb)
+            : formatDefaultFxRate(defaultUsdThbRate)
+        );
+      } else {
+        const initExchange =
+          String(initialData?.exchange ?? '').trim().toLowerCase().includes('binance')
+            ? 'Binance'
+            : String(initialData?.exchange ?? '').trim().toLowerCase().includes('bitkub')
+              ? 'Bitkub'
+              : resolveDefaultCryptoExchange(matchedAsset);
+        const initFx =
+          parseInputNum(initialData?.fx_rate_thb) !== null &&
+          parseInputNum(initialData?.fx_rate_thb) > 0
+            ? String(initialData.fx_rate_thb)
+            : formatDefaultFxRate(defaultUsdtRate);
+        setExchange(initExchange);
+        setFxRateThb(initFx);
+      }
 
       setTxDate(String(initialData?.tx_date ?? '').slice(0, 10) || getTodayBangkokDate());
       setSymbol(initSymbol || matchedAsset?.symbol || '');
       setTxType(initType);
-      setExchange(initExchange);
-      setFxRateThb(initFx);
       setQuantity(
         initialData?.quantity !== null && initialData?.quantity !== undefined
           ? String(initialData.quantity)
@@ -136,6 +248,9 @@ export function OtherAssetTxModal({
     setIsTotalManual(false);
     setNote('');
     setFxRateThb(formatDefaultFxRate(defaultUsdtRate));
+    setGoldFxRateThb(formatDefaultFxRate(defaultUsdThbRate));
+    setGoldExchangePreset(GOLD_EXCHANGE_PRESETS[0]);
+    setGoldCustomExchange('');
 
     const currentAsset =
       list.find(
@@ -145,8 +260,13 @@ export function OtherAssetTxModal({
     if (currentAsset?.symbol) {
       setSymbol(currentAsset.symbol);
     }
-    if (String(currentAsset?.asset_class ?? '').trim().toUpperCase() === 'CRYPTO') {
+    const currentClass = String(currentAsset?.asset_class ?? '').trim().toUpperCase();
+    if (currentClass === 'CRYPTO') {
       setExchange(resolveDefaultCryptoExchange(currentAsset));
+    } else if (currentClass === 'GOLD_TH') {
+      setGoldCurrency(
+        resolveDefaultGoldCurrency(currentAsset?.symbol, 'BUY', GOLD_EXCHANGE_PRESETS[0])
+      );
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isOpen, initialData]);
@@ -154,14 +274,18 @@ export function OtherAssetTxModal({
   // If assets load after modal is already open, initialize default symbol & exchange once
   useEffect(() => {
     if (!isOpen || symbol) return;
-    const list = Array.isArray(assets) ? assets : [];
-    const firstAsset = list[0] ?? null;
+    const firstAsset = effectiveAssets[0] ?? null;
     if (!firstAsset?.symbol) return;
     setSymbol(firstAsset.symbol);
-    if (String(firstAsset?.asset_class ?? '').trim().toUpperCase() === 'CRYPTO') {
+    const firstClass = String(firstAsset?.asset_class ?? '').trim().toUpperCase();
+    if (firstClass === 'CRYPTO') {
       setExchange(resolveDefaultCryptoExchange(firstAsset));
+    } else if (firstClass === 'GOLD_TH') {
+      setGoldCurrency(
+        resolveDefaultGoldCurrency(firstAsset.symbol, txType, GOLD_EXCHANGE_PRESETS[0])
+      );
     }
-  }, [isOpen, assets, symbol]);
+  }, [isOpen, effectiveAssets, symbol, txType]);
 
   // Close on Escape and lock body scroll while open
   useEffect(() => {
@@ -181,23 +305,51 @@ export function OtherAssetTxModal({
   }, [isOpen, submitting, onClose]);
 
   const assetClass = String(selectedAsset?.asset_class ?? '').trim().toUpperCase();
+  const normalizedSymbol = String(selectedAsset?.symbol ?? '').trim().toUpperCase();
   const isCrypto = assetClass === 'CRYPTO';
   const isGoldTh = assetClass === 'GOLD_TH';
+  const goldSpec = GOLD_SYMBOL_SPECS[normalizedSymbol] ?? null;
+  const goldUnitShort = goldSpec?.unitShort ?? 'BG';
+
+  const activeGoldExchange =
+    goldExchangePreset === GOLD_OTHER_EXCHANGE
+      ? goldCustomExchange.trim() || GOLD_OTHER_EXCHANGE
+      : goldExchangePreset;
+  const isGoldWalletExchange = isGoldTh && isGoldWalletExchangeName(activeGoldExchange);
+
   const activeExchange = isCrypto
     ? exchange === 'Binance'
       ? 'Binance'
       : 'Bitkub'
     : isGoldTh
-      ? 'สมาคมค้าทองคำ'
+      ? activeGoldExchange
       : (selectedAsset?.amc_or_exchange ?? null);
+
   const isBinanceCrypto = isCrypto && activeExchange === 'Binance';
-  const txCurrency = isBinanceCrypto ? 'USDT' : 'THB';
+  const isGoldUsd = isGoldTh && goldCurrency === 'USD';
+  const txCurrency = isGoldTh ? goldCurrency : isBinanceCrypto ? 'USDT' : 'THB';
+
+  const computedTotalUsd = useMemo(() => {
+    if (!isGoldUsd) return null;
+    const qty = parseInputNum(quantity);
+    const price = parseInputNum(pricePerUnit);
+    const feeNum = parseInputNum(fee) ?? 0;
+    if (qty === null || qty <= 0 || price === null || price <= 0 || feeNum < 0) {
+      return null;
+    }
+    const netUsd = txType === 'SELL' ? qty * price - feeNum : qty * price + feeNum;
+    return Number(netUsd.toFixed(2));
+  }, [isGoldUsd, quantity, pricePerUnit, fee, txType]);
 
   const computedAutoTotal = useMemo(() => {
     const qty = parseInputNum(quantity);
     const price = parseInputNum(pricePerUnit);
     const feeNum = parseInputNum(fee) ?? 0;
-    const fxNum = isBinanceCrypto ? parseInputNum(fxRateThb) : 1;
+    const fxNum = isGoldUsd
+      ? parseInputNum(goldFxRateThb)
+      : isBinanceCrypto
+        ? parseInputNum(fxRateThb)
+        : 1;
     if (
       qty === null ||
       qty <= 0 ||
@@ -209,10 +361,14 @@ export function OtherAssetTxModal({
     ) {
       return null;
     }
+    if (isGoldUsd) {
+      const netUsd = txType === 'SELL' ? qty * price - feeNum : qty * price + feeNum;
+      return Number((netUsd * fxNum).toFixed(2));
+    }
     const grossThb = isBinanceCrypto ? qty * price * fxNum : qty * price;
     const total = txType === 'SELL' ? grossThb - feeNum : grossThb + feeNum;
     return Number(total.toFixed(2));
-  }, [quantity, pricePerUnit, fee, txType, isBinanceCrypto, fxRateThb]);
+  }, [quantity, pricePerUnit, fee, txType, isGoldUsd, goldFxRateThb, isBinanceCrypto, fxRateThb]);
 
   // Keep total_amount_thb automatically synced unless user manually edited it
   useEffect(() => {
@@ -226,17 +382,70 @@ export function OtherAssetTxModal({
 
   if (!isOpen) return null;
 
-  const unitLabel = selectedAsset?.unit ?? 'หน่วย';
+  const unitLabel = goldSpec?.unit ?? selectedAsset?.unit ?? 'หน่วย';
 
   const handleSymbolChange = (nextSymbol) => {
     setSymbol(nextSymbol);
     setIsTotalManual(false);
     const nextAsset =
-      (Array.isArray(assets) ? assets : []).find(
+      effectiveAssets.find(
         (a) => String(a?.symbol ?? '').trim().toUpperCase() === nextSymbol.trim().toUpperCase()
       ) ?? null;
-    if (String(nextAsset?.asset_class ?? '').trim().toUpperCase() === 'CRYPTO') {
+    const nextClass = String(nextAsset?.asset_class ?? '').trim().toUpperCase();
+    if (nextClass === 'CRYPTO') {
       setExchange(resolveDefaultCryptoExchange(nextAsset));
+    } else if (nextClass === 'GOLD_TH') {
+      const nextCur = resolveDefaultGoldCurrency(
+        nextAsset?.symbol,
+        txType,
+        goldExchangePreset
+      );
+      setGoldCurrency(nextCur);
+      if (nextCur === 'USD') {
+        const curFx = parseInputNum(goldFxRateThb);
+        if (curFx === null || curFx <= 1) {
+          setGoldFxRateThb(formatDefaultFxRate(defaultUsdThbRate));
+        }
+      }
+    }
+  };
+
+  const handleTxTypeChange = (nextType) => {
+    setTxType(nextType);
+    setIsTotalManual(false);
+    if (isGoldTh) {
+      if (nextType === 'SELL' && isGoldWalletExchangeName(activeGoldExchange)) {
+        setGoldCurrency('USD');
+        const curFx = parseInputNum(goldFxRateThb);
+        if (curFx === null || curFx <= 1) {
+          setGoldFxRateThb(formatDefaultFxRate(defaultUsdThbRate));
+        }
+      } else if (nextType === 'BUY' && normalizedSymbol === 'GOLD_9999_OZ') {
+        setGoldCurrency('USD');
+      }
+    }
+  };
+
+  const handleGoldExchangePresetChange = (nextPreset) => {
+    setGoldExchangePreset(nextPreset);
+    setIsTotalManual(false);
+    if (txType === 'SELL' && isGoldWalletExchangeName(nextPreset)) {
+      setGoldCurrency('USD');
+      const curFx = parseInputNum(goldFxRateThb);
+      if (curFx === null || curFx <= 1) {
+        setGoldFxRateThb(formatDefaultFxRate(defaultUsdThbRate));
+      }
+    }
+  };
+
+  const handleGoldCurrencyChange = (nextCurrency) => {
+    setGoldCurrency(nextCurrency);
+    setIsTotalManual(false);
+    if (nextCurrency === 'USD') {
+      const curFx = parseInputNum(goldFxRateThb);
+      if (curFx === null || curFx <= 1) {
+        setGoldFxRateThb(formatDefaultFxRate(defaultUsdThbRate));
+      }
     }
   };
 
@@ -259,7 +468,11 @@ export function OtherAssetTxModal({
     const qtyNum = parseInputNum(quantity);
     const priceNum = parseInputNum(pricePerUnit);
     const feeNum = parseInputNum(fee);
-    const fxNum = isBinanceCrypto ? parseInputNum(fxRateThb) : 1;
+    const fxNum = isGoldUsd
+      ? parseInputNum(goldFxRateThb)
+      : isBinanceCrypto
+        ? parseInputNum(fxRateThb)
+        : 1;
     const totalNum = parseInputNum(totalAmountThb);
 
     if (!txDate) {
@@ -274,8 +487,16 @@ export function OtherAssetTxModal({
       setFormError('กรุณากรอกจำนวนให้มากกว่า 0');
       return;
     }
+    if (isGoldTh && isGoldWalletExchange && qtyNum < 0.05) {
+      setFormError(`การซื้อ-ขายผ่าน Gold Wallet กำหนดจำนวนขั้นต่ำ 0.05 ${goldUnitShort}`);
+      return;
+    }
     if (priceNum === null || priceNum <= 0) {
       setFormError(`กรุณากรอกราคาต่อหน่วย (${txCurrency}) ให้มากกว่า 0`);
+      return;
+    }
+    if (isGoldUsd && (fxNum === null || fxNum <= 0)) {
+      setFormError('กรุณากรอกอัตราแลกเปลี่ยน USD/THB (fx_rate_thb) ให้มากกว่า 0');
       return;
     }
     if (isBinanceCrypto && (fxNum === null || fxNum <= 0)) {
@@ -302,7 +523,7 @@ export function OtherAssetTxModal({
       total_amount_thb: totalNum,
       exchange: activeExchange,
       tx_currency: txCurrency,
-      fx_rate_thb: isBinanceCrypto ? fxNum : 1,
+      fx_rate_thb: isGoldUsd || isBinanceCrypto ? fxNum : 1,
       note: note.trim() || null,
     };
 
@@ -407,7 +628,7 @@ export function OtherAssetTxModal({
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => setTxType('BUY')}
+                    onClick={() => handleTxTypeChange('BUY')}
                     className={`cursor-pointer rounded-full border px-3 py-2 text-sm font-bold tracking-wide transition-colors ${
                       txType === 'BUY'
                         ? 'border-[var(--color-success)] bg-[var(--color-success)] text-white'
@@ -419,7 +640,7 @@ export function OtherAssetTxModal({
                   <button
                     type="button"
                     disabled={submitting}
-                    onClick={() => setTxType('SELL')}
+                    onClick={() => handleTxTypeChange('SELL')}
                     className={`cursor-pointer rounded-full border px-3 py-2 text-sm font-bold tracking-wide transition-colors ${
                       txType === 'SELL'
                         ? 'border-[var(--color-critical)] bg-[var(--color-critical)] text-white'
@@ -443,15 +664,15 @@ export function OtherAssetTxModal({
               <select
                 id="other-tx-symbol"
                 required
-                disabled={submitting || assets.length === 0}
+                disabled={submitting || effectiveAssets.length === 0}
                 value={symbol}
                 onChange={(e) => handleSymbolChange(e.target.value)}
                 className="input-executive w-full cursor-pointer px-3 py-2 text-sm font-medium md:text-base disabled:cursor-not-allowed disabled:opacity-60"
               >
-                {assets.length === 0 ? (
+                {effectiveAssets.length === 0 ? (
                   <option value="">ไม่พบรายการสินทรัพย์ใน other_assets_master</option>
                 ) : (
-                  assets.map((item) => (
+                  effectiveAssets.map((item) => (
                     <option key={item.symbol} value={item.symbol}>
                       {item.symbol} — {item.asset_name} ({item.unit})
                     </option>
@@ -468,6 +689,87 @@ export function OtherAssetTxModal({
                 </p>
               )}
             </div>
+
+            {/* Gold Wallet Channel / Partner Shop + Currency (GOLD_TH only) */}
+            {isGoldTh && (
+              <div className="space-y-4 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-3.5 sm:p-4">
+                <div>
+                  <label
+                    htmlFor="gold-exchange-preset"
+                    className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
+                  >
+                    ช่องทาง / ร้านทองพันธมิตร (Gold Wallet){' '}
+                    <span className="text-[var(--color-critical)]">*</span>
+                  </label>
+                  <select
+                    id="gold-exchange-preset"
+                    disabled={submitting}
+                    value={goldExchangePreset}
+                    onChange={(e) => handleGoldExchangePresetChange(e.target.value)}
+                    className="input-executive w-full cursor-pointer px-3 py-2 text-sm font-medium md:text-base"
+                  >
+                    {GOLD_EXCHANGE_PRESETS.map((preset) => (
+                      <option key={preset} value={preset}>
+                        {preset}
+                      </option>
+                    ))}
+                  </select>
+                  {goldExchangePreset === GOLD_OTHER_EXCHANGE && (
+                    <input
+                      type="text"
+                      maxLength={120}
+                      disabled={submitting}
+                      value={goldCustomExchange}
+                      onChange={(e) => setGoldCustomExchange(e.target.value)}
+                      placeholder="ระบุชื่อร้านทอง เช่น ฮั่วเซ่งเฮง / แม่ทองสุก / สมาคมค้าทองคำ"
+                      className="input-executive mt-2 w-full px-3 py-2 text-sm md:text-base"
+                    />
+                  )}
+                </div>
+
+                <div>
+                  <span className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm">
+                    สกุลเงินที่ทำรายการ (tx_currency){' '}
+                    <span className="text-[var(--color-critical)]">*</span>
+                  </span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {[
+                      { value: 'USD', label: 'USD (Global Savings)' },
+                      { value: 'THB', label: 'THB (เงินบาท)' },
+                    ].map((opt) => {
+                      const isSelected = goldCurrency === opt.value;
+                      return (
+                        <button
+                          key={opt.value}
+                          type="button"
+                          disabled={submitting}
+                          onClick={() => handleGoldCurrencyChange(opt.value)}
+                          className={`cursor-pointer rounded-full border px-3 py-2 text-xs font-bold tracking-wide transition-colors sm:text-sm ${
+                            isSelected
+                              ? opt.value === 'USD'
+                                ? 'border-[var(--brand-primary)] bg-[var(--brand-primary)] text-white'
+                                : 'border-[var(--btn-ink)] bg-[var(--btn-ink)] text-[var(--btn-on-ink)]'
+                              : 'border-[var(--border-hairline)] bg-[var(--bg-card)] text-[var(--text-secondary)] hover:border-[var(--border-input)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {opt.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  {txType === 'SELL' && isGoldWalletExchange && (
+                    <p className="mt-1.5 text-[11px] font-medium text-[var(--brand-primary)]">
+                      หมายเหตุ: การขายทองบน Gold Wallet จะรับเงินเข้าบัญชี Global Savings เป็นสกุล USD (ปรับเปลี่ยนได้หากรับเป็น THB)
+                    </p>
+                  )}
+                  {normalizedSymbol === 'GOLD_9999_OZ' && txType === 'BUY' && (
+                    <p className="mt-1.5 text-[11px] text-[var(--text-muted)]">
+                      ทองคำแท่ง 99.99% (Gold Wallet) ซื้อ-ขายเป็นสกุล USD (หน่วยออนซ์ OZ) เป็นค่าเริ่มต้น
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
 
             {/* Exchange Toggle (CRYPTO only) */}
             {isCrypto && (
@@ -512,8 +814,8 @@ export function OtherAssetTxModal({
                 <input
                   id="other-tx-qty"
                   type="number"
-                  step="any"
-                  min="0"
+                  step={isGoldTh ? '0.01' : 'any'}
+                  min={isGoldTh && isGoldWalletExchange ? '0.05' : '0'}
                   required
                   disabled={submitting}
                   value={quantity}
@@ -524,12 +826,19 @@ export function OtherAssetTxModal({
                   placeholder={
                     assetClass === 'CRYPTO'
                       ? 'เช่น 0.00525000'
-                      : assetClass === 'GOLD_TH'
-                        ? 'เช่น 1 หรือ 0.5 / 0.25'
-                        : 'เช่น 1'
+                      : normalizedSymbol === 'GOLD_9999_OZ'
+                        ? 'เช่น 0.05 หรือ 0.10 / 1.00'
+                        : assetClass === 'GOLD_TH'
+                          ? 'เช่น 0.05 หรือ 0.25 / 1.00'
+                          : 'เช่น 1'
                   }
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
+                {isGoldTh && (
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    ขั้นต่ำ Gold Wallet 0.05 {goldUnitShort} (รองรับทศนิยม 2 ตำแหน่ง)
+                  </p>
+                )}
               </div>
 
               <div>
@@ -552,16 +861,51 @@ export function OtherAssetTxModal({
                     setPricePerUnit(e.target.value);
                   }}
                   placeholder={
-                    isBinanceCrypto
-                      ? 'เช่น 95000'
-                      : assetClass === 'GOLD_TH'
-                        ? 'เช่น 42500'
-                        : 'เช่น 3200000'
+                    isGoldUsd
+                      ? normalizedSymbol === 'GOLD_9999_OZ'
+                        ? 'เช่น 2650.00'
+                        : 'เช่น 1250.00'
+                      : isBinanceCrypto
+                        ? 'เช่น 95000'
+                        : assetClass === 'GOLD_TH'
+                          ? 'เช่น 42500'
+                          : 'เช่น 3200000'
                   }
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
               </div>
             </div>
+
+            {/* FX Rate USD/THB (GOLD_TH USD only) */}
+            {isGoldUsd && (
+              <div>
+                <label
+                  htmlFor="gold-tx-fx-rate"
+                  className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
+                >
+                  อัตราแลกเปลี่ยน USD/THB (fx_rate_thb){' '}
+                  <span className="text-[var(--color-critical)]">*</span>
+                </label>
+                <input
+                  id="gold-tx-fx-rate"
+                  type="number"
+                  step="any"
+                  min="0"
+                  required
+                  disabled={submitting}
+                  value={goldFxRateThb}
+                  onChange={(e) => {
+                    setIsTotalManual(false);
+                    setGoldFxRateThb(e.target.value);
+                  }}
+                  placeholder="เช่น 34.00"
+                  className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
+                />
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  ดึงค่าเริ่มต้นจากอัตราแลกเปลี่ยนล่าสุดในระบบ (ปรับแก้ตามเรทแลกจริงของ Global Savings ได้)
+                </p>
+              </div>
+            )}
 
             {/* FX Rate THB/USDT (Binance CRYPTO only) */}
             {isBinanceCrypto && (
@@ -600,7 +944,9 @@ export function OtherAssetTxModal({
                   htmlFor="other-tx-fee"
                   className="mb-1.5 block text-xs font-semibold text-[var(--text-secondary)] md:text-sm"
                 >
-                  ค่าบล็อกทองคำ / ค่าธรรมเนียม (THB)
+                  {isGoldUsd
+                    ? 'ค่าธรรมเนียม / ค่าบล็อก (USD)'
+                    : 'ค่าบล็อกทองคำ / ค่าธรรมเนียม (THB)'}
                 </label>
                 <input
                   id="other-tx-fee"
@@ -617,6 +963,11 @@ export function OtherAssetTxModal({
                   placeholder="0"
                   className="input-executive w-full px-3 py-2 text-sm tabular-nums md:text-base"
                 />
+                {isGoldTh && (
+                  <p className="mt-1 text-[11px] text-[var(--text-muted)]">
+                    ฟรีค่าธรรมเนียมซื้อ-ขายบน Gold Wallet (กรอกเพิ่มกรณีมีค่าบล็อกถอนทองจริง)
+                  </p>
+                )}
               </div>
 
               <div>
@@ -672,16 +1023,30 @@ export function OtherAssetTxModal({
                 disabled={submitting}
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
-                placeholder="เช่น ซื้อทองแท่งฮั่วเซ่งเฮง / DCA ผ่าน Bitkub"
+                placeholder={
+                  isGoldTh
+                    ? 'เช่น ซื้อผ่าน Gold Wallet เป๋าตัง / ออมทอง MTS Gold'
+                    : 'เช่น ซื้อทองแท่งฮั่วเซ่งเฮง / DCA ผ่าน Bitkub'
+                }
                 className="input-executive w-full px-3 py-2 text-sm md:text-base"
               />
             </div>
 
             {/* Summary Preview */}
             <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-4">
+              {isGoldUsd && (
+                <div className="mb-2 flex items-center justify-between gap-4 border-b border-[var(--border-hairline)] pb-2 text-xs tabular-nums md:text-sm">
+                  <span className="font-semibold text-[var(--text-secondary)]">
+                    ยอดรวมสกุล USD ({txType === 'BUY' ? 'ซื้อ' : 'ขาย'})
+                  </span>
+                  <span className="font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
+                    {computedTotalUsd !== null ? formatUsdAmount(computedTotalUsd) : '—'}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between gap-4 text-xs tabular-nums md:text-sm">
                 <span className="font-semibold text-[var(--text-secondary)]">
-                  ยอดรวมที่จะบันทึก ({txType === 'BUY' ? 'ซื้อ' : 'ขาย'})
+                  ยอดรวมที่จะบันทึกเป็นเงินบาท ({txType === 'BUY' ? 'ซื้อ' : 'ขาย'})
                 </span>
                 <span
                   className={`font-display text-base font-bold md:text-lg ${
@@ -697,7 +1062,10 @@ export function OtherAssetTxModal({
               </div>
               {activeExchange && (
                 <p className="mt-1.5 text-[11px] text-[var(--text-muted)] tabular-nums">
-                  กระดาน/แหล่ง: {activeExchange} • สกุลราคา: {txCurrency}
+                  ช่องทาง/ร้าน: {activeExchange} • สกุลราคา: {txCurrency}
+                  {isGoldUsd && parseInputNum(goldFxRateThb) !== null
+                    ? ` • เรท: ${parseInputNum(goldFxRateThb)} THB/USD`
+                    : ''}
                   {isBinanceCrypto && parseInputNum(fxRateThb) !== null
                     ? ` • เรท: ${parseInputNum(fxRateThb)} THB/USDT`
                     : ''}
@@ -718,7 +1086,7 @@ export function OtherAssetTxModal({
             </button>
             <button
               type="submit"
-              disabled={submitting || assets.length === 0}
+              disabled={submitting || effectiveAssets.length === 0}
               className="btn-pill-cobalt text-xs md:text-sm"
             >
               {submitting ? (
