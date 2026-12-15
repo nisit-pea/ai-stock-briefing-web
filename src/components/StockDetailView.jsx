@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle,
   BarChart3,
   Briefcase,
   Calendar,
+  ChevronLeft,
+  ChevronRight,
   ExternalLink,
   Inbox,
   Loader2,
@@ -27,6 +29,7 @@ import {
   formatApproxLocalCost,
   formatSignedThbAmount,
   formatThbAmount,
+  isHoldingPosition,
 } from '../utils/portfolioCalculations';
 import { DeltaPill, MarketBadge, SentimentBadge } from './Badges';
 import { PriceChartSection } from './PriceChartSection';
@@ -65,14 +68,104 @@ function formatShortUpdatedDate(isoString) {
   }).format(date);
 }
 
-export function StockDetailView({ stock, portfolioSummary = null, isDark = false, onBack }) {
+function formatShortCompanyName(name, maxLen = 28) {
+  const trimmed = String(name ?? '').trim();
+  if (!trimmed) return '';
+  if (trimmed.length <= maxLen) return trimmed;
+  return `${trimmed.slice(0, maxLen - 1).trimEnd()}…`;
+}
+
+function formatSwitcherOptionLabel(item) {
+  const symbol = String(item?.symbol ?? '').trim() || '—';
+  const shortName = formatShortCompanyName(item?.company_name);
+  return shortName ? `${symbol} — ${shortName}` : symbol;
+}
+
+export function StockDetailView({
+  stock,
+  watchlistStocks = [],
+  portfolioSummary = null,
+  isDark = false,
+  onSelectStock,
+  onBack,
+}) {
   const [briefings, setBriefings] = useState([]);
   const [loadingBriefings, setLoadingBriefings] = useState(true);
   const [briefingsError, setBriefingsError] = useState(null);
+  const briefingReqIdRef = useRef(0);
 
   const singleStockList = useMemo(() => (stock ? [stock] : []), [stock]);
 
+  const { holdingOptions, watchlistOnlyOptions, orderedSwitcherStocks } = useMemo(() => {
+    const valid = Array.isArray(watchlistStocks)
+      ? watchlistStocks.filter((item) => item?.id != null && item?.symbol)
+      : [];
+    const holding = [];
+    const watch = [];
+
+    for (const item of valid) {
+      const statusLower = String(item?.portfolio_status ?? '').trim().toLowerCase();
+      if (isHoldingPosition(item) || statusLower === 'holding') {
+        holding.push(item);
+      } else {
+        watch.push(item);
+      }
+    }
+
+    const bySymbol = (a, b) =>
+      String(a?.symbol ?? '').localeCompare(String(b?.symbol ?? ''), 'en', {
+        sensitivity: 'base',
+      });
+    holding.sort(bySymbol);
+    watch.sort(bySymbol);
+
+    return {
+      holdingOptions: holding,
+      watchlistOnlyOptions: watch,
+      orderedSwitcherStocks: [...holding, ...watch],
+    };
+  }, [watchlistStocks]);
+
+  const currentSwitcherIndex = useMemo(() => {
+    if (!stock?.id || orderedSwitcherStocks.length === 0) return -1;
+    const currentId = String(stock.id);
+    return orderedSwitcherStocks.findIndex((item) => String(item.id) === currentId);
+  }, [orderedSwitcherStocks, stock?.id]);
+
+  const isCurrentInWatchlist = currentSwitcherIndex >= 0;
+  const canSwitchStock = typeof onSelectStock === 'function' && orderedSwitcherStocks.length > 0;
+  const canStepArrows =
+    canSwitchStock && (orderedSwitcherStocks.length > 1 || !isCurrentInWatchlist);
+
+  const handleSelectById = (nextId) => {
+    if (!canSwitchStock || !nextId) return;
+    if (String(nextId) === String(stock?.id ?? '')) return;
+    const target = orderedSwitcherStocks.find((item) => String(item.id) === String(nextId));
+    if (target) {
+      onSelectStock(target);
+    }
+  };
+
+  const handleStepStock = (direction) => {
+    if (!canStepArrows) return;
+    const total = orderedSwitcherStocks.length;
+    if (total === 0) return;
+
+    let nextIndex;
+    if (!isCurrentInWatchlist) {
+      nextIndex = direction < 0 ? total - 1 : 0;
+    } else {
+      nextIndex = (currentSwitcherIndex + direction + total) % total;
+    }
+
+    const target = orderedSwitcherStocks[nextIndex];
+    if (target && String(target.id) !== String(stock?.id ?? '')) {
+      onSelectStock(target);
+    }
+  };
+
   const fetchBriefingHistory = useCallback(async () => {
+    const reqId = ++briefingReqIdRef.current;
     const tickerId = stock?.id ?? null;
     if (!tickerId || !supabase) {
       setBriefings([]);
@@ -95,14 +188,18 @@ export function StockDetailView({ stock, portfolioSummary = null, isDark = false
         .order('created_at', { ascending: false })
         .limit(MAX_BRIEFING_HISTORY);
 
+      if (reqId !== briefingReqIdRef.current) return;
       if (error) throw error;
       setBriefings(Array.isArray(data) ? data : []);
     } catch (err) {
+      if (reqId !== briefingReqIdRef.current) return;
       console.error('Failed to fetch stock_briefings history:', err);
       setBriefings([]);
       setBriefingsError(err?.message ?? 'ไม่สามารถโหลดประวัติข่าวและบทวิเคราะห์ได้');
     } finally {
-      setLoadingBriefings(false);
+      if (reqId === briefingReqIdRef.current) {
+        setLoadingBriefings(false);
+      }
     }
   }, [stock?.id]);
 
@@ -146,15 +243,93 @@ export function StockDetailView({ stock, portfolioSummary = null, isDark = false
 
   return (
     <div className="space-y-6">
-      {/* Top Back Action */}
-      <div>
-        <button
-          type="button"
-          onClick={onBack}
-          className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F8FAFC] dark:hover:border-[#38BDF8] dark:hover:bg-[#0284C7]/20 dark:hover:text-[#38BDF8]"
-        >
-          ← กลับหน้าภาพรวม
-        </button>
+      {/* Top Back Action & Watchlist Stock Switcher */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded border border-[#CBD5E1] bg-white px-3.5 py-2 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F8FAFC] dark:hover:border-[#38BDF8] dark:hover:bg-[#0284C7]/20 dark:hover:text-[#38BDF8]"
+          >
+            ← กลับหน้าภาพรวม
+          </button>
+        </div>
+
+        {canSwitchStock && (
+          <div className="flex flex-wrap items-center gap-2 sm:justify-end">
+            <span className="text-[11px] font-semibold text-[#64748B] tabular-nums dark:text-[#94A3B8]">
+              {isCurrentInWatchlist
+                ? `Watchlist ${currentSwitcherIndex + 1}/${orderedSwitcherStocks.length}`
+                : `สลับหุ้น (${orderedSwitcherStocks.length})`}
+            </span>
+
+            <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-initial">
+              <button
+                type="button"
+                onClick={() => handleStepStock(-1)}
+                disabled={!canStepArrows}
+                title="หุ้นก่อนหน้าใน Watchlist"
+                aria-label="หุ้นก่อนหน้าใน Watchlist"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded border border-[#CBD5E1] bg-white text-[#0F172A] shadow-xs transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F8FAFC] dark:hover:border-[#38BDF8] dark:hover:bg-[#0284C7]/20 dark:hover:text-[#38BDF8]"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+
+              <label htmlFor="stock-detail-watchlist-select" className="sr-only">
+                เลือกหุ้นใน Watchlist
+              </label>
+              <select
+                id="stock-detail-watchlist-select"
+                aria-label="เลือกหุ้นใน Watchlist"
+                value={String(stock.id)}
+                onChange={(e) => handleSelectById(e.target.value)}
+                className="h-9 min-w-[200px] max-w-full flex-1 cursor-pointer rounded border border-[#CBD5E1] bg-white px-3 text-xs font-semibold text-[#0F172A] shadow-xs transition-colors focus:border-[#0284C7] focus:outline-none focus:ring-2 focus:ring-[#0284C7]/20 dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F8FAFC] dark:focus:border-[#38BDF8] dark:focus:ring-[#38BDF8]/20 sm:w-64 sm:flex-initial"
+              >
+                {!isCurrentInWatchlist && (
+                  <option value={String(stock.id)}>
+                    {formatSwitcherOptionLabel(stock)} (ปัจจุบัน)
+                  </option>
+                )}
+
+                {holdingOptions.length > 0 && watchlistOnlyOptions.length > 0 ? (
+                  <>
+                    <optgroup label={`Holding (${holdingOptions.length})`}>
+                      {holdingOptions.map((item) => (
+                        <option key={item.id} value={String(item.id)}>
+                          {formatSwitcherOptionLabel(item)}
+                        </option>
+                      ))}
+                    </optgroup>
+                    <optgroup label={`Watchlist (${watchlistOnlyOptions.length})`}>
+                      {watchlistOnlyOptions.map((item) => (
+                        <option key={item.id} value={String(item.id)}>
+                          {formatSwitcherOptionLabel(item)}
+                        </option>
+                      ))}
+                    </optgroup>
+                  </>
+                ) : (
+                  orderedSwitcherStocks.map((item) => (
+                    <option key={item.id} value={String(item.id)}>
+                      {formatSwitcherOptionLabel(item)}
+                    </option>
+                  ))
+                )}
+              </select>
+
+              <button
+                type="button"
+                onClick={() => handleStepStock(1)}
+                disabled={!canStepArrows}
+                title="หุ้นถัดไปใน Watchlist"
+                aria-label="หุ้นถัดไปใน Watchlist"
+                className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded border border-[#CBD5E1] bg-white text-[#0F172A] shadow-xs transition-colors hover:border-[#0284C7] hover:bg-[#F0F9FF] hover:text-[#0284C7] disabled:cursor-not-allowed disabled:opacity-45 dark:border-[#334155] dark:bg-[#1E293B] dark:text-[#F8FAFC] dark:hover:border-[#38BDF8] dark:hover:bg-[#0284C7]/20 dark:hover:text-[#38BDF8]"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Header: Company Name, Symbol, Market Badge, Latest Close & 1D % */}

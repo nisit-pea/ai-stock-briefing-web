@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   AlertCircle,
   CheckCircle2,
@@ -16,10 +16,11 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import { useOtherAssets } from '../../hooks/useOtherAssets';
 import { usePvdLogs } from '../../hooks/usePvdLogs';
 import { useInsurance } from '../../hooks/useInsurance';
-import { formatDateTH, formatNumber, formatPercent } from '../../lib/formatters';
+import { formatDateTH, formatNumber, formatPercent, toFiniteNumber } from '../../lib/formatters';
 import { formatSignedThbAmount, formatThbAmount } from '../../utils/portfolioCalculations';
 import { FundTxModal } from './FundTxModal';
 import { PvdLogModal } from './PvdLogModal';
@@ -118,6 +119,38 @@ export function RetirementFundsView() {
     refetch: refetchInsurance,
   } = useInsurance();
 
+  const [myLedgerInsuranceRows, setMyLedgerInsuranceRows] = useState([]);
+  const [loadingMyLedgerInsurance, setLoadingMyLedgerInsurance] = useState(false);
+
+  const fetchMyLedgerInsurance = useCallback(async () => {
+    if (!supabase) {
+      setMyLedgerInsuranceRows([]);
+      return;
+    }
+
+    setLoadingMyLedgerInsurance(true);
+    try {
+      const { data, error } = await supabase
+        .from('external_tax_deductions')
+        .select('tax_year, net_amount, item_count, is_enabled')
+        .eq('source', 'my-ledger')
+        .eq('tax_category', 'insurance')
+        .eq('is_enabled', true);
+
+      if (error) throw error;
+      setMyLedgerInsuranceRows(Array.isArray(data) ? data : []);
+    } catch (err) {
+      console.warn('Failed to fetch My Ledger insurance deductions:', err);
+      setMyLedgerInsuranceRows([]);
+    } finally {
+      setLoadingMyLedgerInsurance(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    fetchMyLedgerInsurance();
+  }, [fetchMyLedgerInsurance]);
+
   const currentYear = new Date().getFullYear();
   const [selectedTaxYear, setSelectedTaxYear] = useState(currentYear);
   const [showFundModal, setShowFundModal] = useState(false);
@@ -144,7 +177,7 @@ export function RetirementFundsView() {
     [fundHoldings]
   );
 
-  // Tax year selector options: all tax_years from RMF transactions + insurance payments + currentYear
+  // Tax year selector options: all tax_years from RMF transactions + insurance payments + enabled My Ledger insurance + currentYear
   const availableTaxYears = useMemo(() => {
     const yearSet = new Set([currentYear]);
     for (const tx of fundTransactions) {
@@ -155,8 +188,16 @@ export function RetirementFundsView() {
       const yr = resolvePaymentYear(pay);
       if (yr !== null) yearSet.add(yr);
     }
+    for (const row of myLedgerInsuranceRows) {
+      if (row?.is_enabled !== true) continue;
+      const yr = Number(row?.tax_year);
+      const net = toFiniteNumber(row?.net_amount);
+      if (Number.isFinite(yr) && yr >= 2000 && yr <= 2100 && net !== null && net > 0) {
+        yearSet.add(yr);
+      }
+    }
     return Array.from(yearSet).sort((a, b) => b - a);
-  }, [fundTransactions, insurancePayments, currentYear]);
+  }, [fundTransactions, insurancePayments, myLedgerInsuranceRows, currentYear]);
 
   // Annual RMF tax deduction summary: strictly asset_class === 'RMF' && tx_type === 'BUY' && is_tax_deductible === true
   const rmfTaxSummary = useMemo(() => {
@@ -195,8 +236,34 @@ export function RetirementFundsView() {
     return { totalAmountThb, paymentCount };
   }, [insurancePayments, selectedTaxYear]);
 
+  // Annual life insurance tax deduction synced from My Ledger (only when is_enabled === true)
+  const myLedgerInsuranceSummary = useMemo(() => {
+    let amountThb = 0;
+    let itemCount = 0;
+
+    for (const row of myLedgerInsuranceRows) {
+      if (row?.is_enabled !== true) continue;
+      const yr = Number(row?.tax_year);
+      if (yr === selectedTaxYear) {
+        const net = toFiniteNumber(row?.net_amount);
+        if (net !== null && net > 0) {
+          amountThb += net;
+        }
+        const count = toFiniteNumber(row?.item_count);
+        if (count !== null && count > 0) {
+          itemCount += count;
+        }
+      }
+    }
+
+    return { amountThb, itemCount };
+  }, [myLedgerInsuranceRows, selectedTaxYear]);
+
+  const combinedInsuranceTaxThb =
+    insuranceTaxSummary.totalAmountThb + myLedgerInsuranceSummary.amountThb;
+
   const totalTaxDeductionThb =
-    rmfTaxSummary.totalAmountThb + insuranceTaxSummary.totalAmountThb;
+    rmfTaxSummary.totalAmountThb + combinedInsuranceTaxThb;
 
   // Latest PVD summary metrics
   const pvdLatestMetrics = useMemo(() => {
@@ -214,13 +281,15 @@ export function RetirementFundsView() {
     };
   }, [latestPvdLog]);
 
-  const isRefreshing = loadingFunds || loadingPvd || loadingInsurance;
+  const isRefreshing =
+    loadingFunds || loadingPvd || loadingInsurance || loadingMyLedgerInsurance;
 
   const handleRefreshAll = () => {
     setActionError(null);
     refetchFunds();
     refetchPvd();
     refetchInsurance();
+    fetchMyLedgerInsurance();
   };
 
   const handleSaveFundTx = async (payload, editId = null) => {
@@ -429,6 +498,11 @@ export function RetirementFundsView() {
                 <span className="rounded-full border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] px-2.5 py-0.5 text-xs font-semibold text-[var(--color-success)] tabular-nums">
                   ประกันชีวิต {insuranceTaxSummary.paymentCount} งวด
                 </span>
+                {myLedgerInsuranceSummary.amountThb > 0 && (
+                  <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_30%,transparent)] bg-[var(--brand-tint)] px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-primary)] tabular-nums">
+                    My Ledger +{formatThbAmount(myLedgerInsuranceSummary.amountThb)}
+                  </span>
+                )}
               </div>
               <p className="mt-1 text-xs text-[var(--text-muted)]">
                 รวมยอดซื้อ RMF (เฉพาะ BUY ที่ลดหย่อนได้) และยอดเบี้ยประกันชีวิตที่ระบุลดหย่อนภาษีในปีนั้น
@@ -471,12 +545,30 @@ export function RetirementFundsView() {
           </div>
 
           <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] px-4 py-3.5">
-            <p className="text-xs font-semibold text-[var(--text-muted)]">
-              ยอดเบี้ยประกันชีวิต (ปี {selectedTaxYear})
-            </p>
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <p className="text-xs font-semibold text-[var(--text-muted)]">
+                ยอดเบี้ยประกันชีวิต (ปี {selectedTaxYear})
+              </p>
+              {myLedgerInsuranceSummary.amountThb > 0 && (
+                <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_28%,transparent)] bg-[var(--brand-tint)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-primary)]">
+                  รวม My Ledger
+                </span>
+              )}
+            </div>
             <p className="mt-1 font-display text-lg font-bold text-[var(--text-primary)] tabular-nums md:text-xl">
-              {formatThbAmount(insuranceTaxSummary.totalAmountThb)}
+              {formatThbAmount(combinedInsuranceTaxThb)}
             </p>
+            {myLedgerInsuranceSummary.amountThb > 0 && (
+              <p className="mt-1 text-[11px] text-[var(--text-muted)] tabular-nums">
+                {insuranceTaxSummary.totalAmountThb > 0
+                  ? `ในแอป ${formatThbAmount(insuranceTaxSummary.totalAmountThb)} + My Ledger ${formatThbAmount(myLedgerInsuranceSummary.amountThb)}`
+                  : `ซิงก์จาก My Ledger ${formatThbAmount(myLedgerInsuranceSummary.amountThb)}${
+                      myLedgerInsuranceSummary.itemCount > 0
+                        ? ` (${myLedgerInsuranceSummary.itemCount} รายการ)`
+                        : ''
+                    }`}
+              </p>
+            )}
           </div>
 
           <div className="hidden text-center font-display text-xl font-bold text-[var(--text-muted)] md:block">

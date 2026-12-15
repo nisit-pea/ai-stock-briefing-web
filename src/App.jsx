@@ -16,7 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
-import { toFiniteNumber } from './lib/formatters';
+import { isSetIndexTicker, toFiniteNumber } from './lib/formatters';
 import { isHoldingPosition } from './utils/portfolioCalculations';
 import { useDashboardData } from './hooks/useDashboardData';
 import { useTheme } from './hooks/useTheme';
@@ -231,6 +231,11 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     [stocks, closedStocks]
   );
 
+  const detailWatchlistStocks = useMemo(
+    () => stocks.filter((s) => s?.id && !isSetIndexTicker(s)),
+    [stocks]
+  );
+
   const selectedDetailStock = useMemo(
     () =>
       selectedDetailTicker
@@ -249,6 +254,12 @@ function Dashboard({ session, isDark, onToggleTheme }) {
     setSelectedTickerId(stock.id);
     setSelectedDetailTicker(stock.id);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleSwitchDetailStock = (nextStock) => {
+    if (!nextStock?.id) return;
+    setSelectedTickerId(nextStock.id);
+    setSelectedDetailTicker(nextStock.id);
   };
 
   const handleSelectPortfolioStock = (stock) => {
@@ -438,8 +449,10 @@ function Dashboard({ session, isDark, onToggleTheme }) {
             ) : selectedDetailStock && !loading ? (
               <StockDetailView
                 stock={selectedDetailStock}
+                watchlistStocks={detailWatchlistStocks}
                 portfolioSummary={portfolioSummary}
                 isDark={isDark}
+                onSelectStock={handleSwitchDetailStock}
                 onBack={() => setSelectedDetailTicker(null)}
               />
             ) : (
