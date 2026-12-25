@@ -2,8 +2,9 @@ name: Update Other Assets & Monthly Wealth Snapshot
 
 on:
   schedule:
-    # รันอัตโนมัติทุกวันเวลา 21:00 น. เวลาไทย (14:00 UTC)
-    - cron: '0 14 * * *'
+    # รันอัตโนมัติหลังรอบตลาดสหรัฐฯ ปิด (~06:15 น. เวลาไทย เช้าอังคาร-เสาร์ = 23:15 UTC จันทร์-ศุกร์)
+    # เพื่อให้ Total Wealth Snapshot ดึงมูลค่าพอร์ตหุ้นที่อัปเดตล่าสุดแล้ว
+    - cron: '15 23 * * 1-5'
 
   workflow_dispatch:
     inputs:

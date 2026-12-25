@@ -186,10 +186,18 @@ def fetch_yahoo_2y_rows(
     Fetch daily OHLCV history from yfinance using `period` (default: '2y')
     and normalize rows to match Supabase `stock_prices` columns.
     """
-    hist = yf.Ticker(price_symbol).history(period=period, interval=DEFAULT_INTERVAL)
+    hist = yf.Ticker(price_symbol).history(
+        period=period,
+        interval=DEFAULT_INTERVAL,
+        auto_adjust=False,
+    )
     hist = _normalize_ohlcv_dataframe(hist)
 
     if hist is None or hist.empty or "Close" not in hist.columns:
+        return []
+
+    hist = hist.dropna(subset=["Close"])
+    if hist.empty:
         return []
 
     rows_by_date: Dict[str, Dict[str, Any]] = {}

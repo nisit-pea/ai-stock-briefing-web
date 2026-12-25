@@ -11,6 +11,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import {
+  formatDateTimeTH,
   formatNumber,
   formatPercent,
   getSentimentMeta,
@@ -84,6 +85,26 @@ export function KpiRow({
   const isPnlPositive = unrealizedPnlThb !== null && unrealizedPnlThb >= 0;
   const PnlIcon = unrealizedPnlThb !== null && unrealizedPnlThb < 0 ? TrendingDown : TrendingUp;
 
+  const latestUpdatedAt = useMemo(() => {
+    const candidates = [];
+    if (portfolioSummary?.updated_at) {
+      candidates.push(portfolioSummary.updated_at);
+    }
+    for (const s of stocks) {
+      if (s?.updated_at) candidates.push(s.updated_at);
+    }
+    let bestIso = null;
+    let bestMs = -Infinity;
+    for (const raw of candidates) {
+      const ms = Date.parse(raw);
+      if (Number.isFinite(ms) && ms > bestMs) {
+        bestMs = ms;
+        bestIso = raw;
+      }
+    }
+    return bestIso;
+  }, [portfolioSummary?.updated_at, stocks]);
+
   const heroSubMetrics = [
     {
       label: 'เงินสดพอร์ตหุ้น (Cash)',
@@ -138,6 +159,11 @@ export function KpiRow({
                 {Array.isArray(portfolioTotalsByCurrency) && portfolioTotalsByCurrency.length > 0 && (
                   <span className="text-xs font-medium text-white/70 tabular-nums">
                     {portfolioTotalsByCurrency.length} สกุลเงิน
+                  </span>
+                )}
+                {latestUpdatedAt && (
+                  <span className="text-xs font-medium text-white/75 tabular-nums">
+                    • อัปเดตล่าสุด {formatDateTimeTH(latestUpdatedAt)} น.
                   </span>
                 )}
               </div>

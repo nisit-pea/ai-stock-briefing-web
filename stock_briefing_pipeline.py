@@ -7,6 +7,7 @@ import argparse
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 from typing import Optional, List, Dict, Any, Tuple
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 import requests
 import feedparser
@@ -87,16 +88,74 @@ class StockBriefingSchema(BaseModel):
 
 
 # ==============================================================================
-# 3. ฟังก์ชันจัดการวันหยุดตลาดและบันทึก Log
+# 3. ฟังก์ชันจัดการวันหยุดตลาด, โซนเวลาตลาด และบันทึก Log
 # ==============================================================================
+# (IANA timezone, fallback UTC offset hours, local market close cutoff (hour, minute))
+_MARKET_SCHEDULE_META: Dict[str, Tuple[str, int, Tuple[int, int]]] = {
+    "SET": ("Asia/Bangkok", 7, (16, 40)),
+    "MAI": ("Asia/Bangkok", 7, (16, 40)),
+    "HK": ("Asia/Hong_Kong", 8, (16, 15)),
+    "HKEX": ("Asia/Hong_Kong", 8, (16, 15)),
+    "TSE": ("Asia/Tokyo", 9, (15, 35)),
+    "JP": ("Asia/Tokyo", 9, (15, 35)),
+    "US": ("America/New_York", -5, (16, 15)),
+}
+
+
+def _get_market_tz(market: str):
+    key = str(market or "").strip().upper()
+    iana_name, fallback_offset_h, _ = _MARKET_SCHEDULE_META.get(
+        key, ("Asia/Bangkok", 7, (16, 40))
+    )
+    try:
+        return ZoneInfo(iana_name)
+    except ZoneInfoNotFoundError:
+        return timezone(timedelta(hours=fallback_offset_h))
+
+
+def _get_market_close_cutoff(market: str) -> Tuple[int, int]:
+    key = str(market or "").strip().upper()
+    _, _, cutoff = _MARKET_SCHEDULE_META.get(key, ("Asia/Bangkok", 7, (16, 40)))
+    return cutoff
+
+
+def _get_market_local_date_str(
+    market: str, now_utc: Optional[datetime] = None
+) -> str:
+    ref_utc = now_utc or datetime.now(timezone.utc)
+    return ref_utc.astimezone(_get_market_tz(market)).strftime("%Y-%m-%d")
+
+
+def _is_unclosed_intraday_bar(
+    trade_date_str: str, market: str, now_utc: Optional[datetime] = None
+) -> bool:
+    """
+    ตรวจสอบว่าแท่งราคาของ trade_date_str เป็นแท่งระหว่างวันที่ตลาดยังไม่ปิดหรือไม่
+    ป้องกันไม่ให้ราคาระหว่างวัน (Intraday) หรือวันที่ล่วงหน้าถูกบันทึกทับเป็นราคาปิด
+    """
+    ref_utc = now_utc or datetime.now(timezone.utc)
+    now_local = ref_utc.astimezone(_get_market_tz(market))
+    local_today_str = now_local.strftime("%Y-%m-%d")
+
+    if trade_date_str > local_today_str:
+        return True
+    if trade_date_str == local_today_str:
+        close_hour, close_minute = _get_market_close_cutoff(market)
+        if (now_local.hour, now_local.minute) < (close_hour, close_minute):
+            return True
+    return False
+
+
 def get_target_markets(market_group: str) -> List[str]:
+    normalized = str(market_group or "ALL").strip().upper()
     mapping = {
+        "ASIA": ["SET", "mai", "HK", "TSE"],
         "TSE_HK": ["TSE", "HK"],
         "SET_MAI": ["SET", "mai"],
         "US": ["US"],
         "ALL": ["SET", "mai", "US", "TSE", "HK"],
     }
-    return mapping.get(market_group, ["SET", "mai", "US", "TSE", "HK"])
+    return mapping.get(normalized, ["SET", "mai", "US", "TSE", "HK"])
 
 
 def is_market_holiday(market: str, check_date_str: str) -> bool:
@@ -202,10 +261,17 @@ def resolve_and_save_company_name(ticker: Dict[str, Any]) -> Optional[str]:
 # ==============================================================================
 # 4. Data Adapters: ดึงราคาปิด (Yahoo Finance + Finnhub Quote Fallback)
 # ==============================================================================
+OHLCV_FIELDS = ("Open", "High", "Low", "Close", "Volume")
+
+
 def _safe_float(val: Any) -> Optional[float]:
     if val is None:
         return None
     try:
+        if hasattr(val, "iloc"):
+            if len(val) == 0:
+                return None
+            val = val.iloc[0]
         num = float(val)
         if not math.isfinite(num):
             return None
@@ -219,6 +285,41 @@ def _safe_int(val: Any, default: int = 0) -> int:
     if num is None or num < 0:
         return default
     return int(num)
+
+
+def _normalize_ohlcv_dataframe(df: Any) -> Any:
+    """แปลง MultiIndex columns ของ yfinance ให้เป็นคอลัมน์มาตรฐาน Open/High/Low/Close/Volume"""
+    if df is None or getattr(df, "empty", True):
+        return df
+
+    columns = getattr(df, "columns", None)
+    if columns is None:
+        return df
+
+    if getattr(columns, "nlevels", 1) > 1:
+        df = df.copy()
+        ohlcv_lookup = {name.lower(): name for name in OHLCV_FIELDS}
+        new_cols: List[str] = []
+        for col in columns:
+            if isinstance(col, tuple):
+                matched = None
+                for part in col:
+                    part_str = str(part).strip()
+                    if part_str.lower() in ohlcv_lookup:
+                        matched = ohlcv_lookup[part_str.lower()]
+                        break
+                if matched is None:
+                    non_empty = [str(part).strip() for part in col if str(part).strip()]
+                    matched = non_empty[0] if non_empty else ""
+                new_cols.append(matched)
+            else:
+                new_cols.append(str(col).strip())
+        df.columns = new_cols
+
+    if getattr(df.columns, "duplicated", None) is not None and df.columns.duplicated().any():
+        df = df.loc[:, ~df.columns.duplicated(keep="first")]
+
+    return df
 
 
 MIN_BACKFILL_TRADING_DAYS = 120
@@ -299,6 +400,7 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
         yahoo_rows, yahoo_latest = _fetch_yahoo_history(
             price_symbol,
             currency,
+            market=market,
             days=requested_days,
             period=fetch_period,
         )
@@ -307,21 +409,21 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
         }
         latest_record = yahoo_latest
 
-        # สำหรับตลาด US ในรอบ Incremental (period=5d) ใช้ Finnhub Quote เสริมเผื่อราคาปิดอัปเดตไวกว่าในช่วงเช้าเวลาไทย
-        # ส่วนโหมด Auto-Backfill (period=180d) ใช้ Yahoo 180d เป็นหลัก และ fallback ไป Finnhub เฉพาะกรณี Yahoo ดึงไม่ได้
-        if market == "US" and FINNHUB_API_KEY and (not is_backfill or not yahoo_rows):
+        # สำหรับตลาด US ใช้ Finnhub Quote เป็นตัวสำรองเฉพาะกรณีที่ Yahoo ยังไม่มีแท่งราคาปิดของวันนั้น
+        # ห้ามเขียนทับแท่งราคาปิดทางการจาก Yahoo Finance (ซึ่งมี OHLCV และ Volume ครบถ้วนกว่า)
+        if market == "US" and FINNHUB_API_KEY:
             finnhub_record = _fetch_finnhub_quote(news_symbol, currency)
-            if finnhub_record:
+            if finnhub_record and finnhub_record["trade_date"] not in rows_by_date:
                 fh_db_row = {k: v for k, v in finnhub_record.items() if k != "change_pct"}
                 rows_by_date[fh_db_row["trade_date"]] = fh_db_row
                 if (
                     latest_record is None
-                    or finnhub_record["trade_date"] >= latest_record["trade_date"]
+                    or finnhub_record["trade_date"] > latest_record["trade_date"]
                 ):
                     latest_record = finnhub_record
 
         if not rows_by_date:
-            print(f"  [WARN] ไม่พบข้อมูลราคาสำหรับ {symbol} ({price_symbol}) — ข้ามไปหุ้นตัวถัดไป")
+            print(f"  [WARN] ไม่พบข้อมูลราคาปิดที่ตลาดปิดแล้วสำหรับ {symbol} ({price_symbol}) — ข้ามไปหุ้นตัวถัดไป")
             return None
 
         all_sorted_dates = sorted(rows_by_date.keys())
@@ -340,13 +442,81 @@ def fetch_and_save_price(ticker: Dict[str, Any], days: int = 5) -> Optional[Dict
 
         print(f"  [OK] {price_symbol}: upserted {len(payload_rows)} rows (period={fetch_period})")
 
-        return latest_record
+        # ซิงก์ current_price, change_pct และ updated_at ลง watchlist_tickers ให้ตรงกับ stock_prices ล่าสุด
+        synced_latest = _sync_watchlist_ticker_price(ticker_id, symbol, latest_record)
+        return synced_latest or latest_record
     except Exception as e:
         print(f"  [WARN] ดึงหรือบันทึกราคาหุ้น {symbol} ({price_symbol}) ไม่สำเร็จ: {e}")
         return None
     finally:
         # หน่วงเวลา 0.4 วินาทีต่อหุ้นเพื่อป้องกัน Rate Limit ของแหล่งข้อมูลราคา
         time.sleep(0.4)
+
+
+def _sync_watchlist_ticker_price(
+    ticker_id: Any,
+    symbol: str,
+    fallback_record: Optional[Dict[str, Any]] = None,
+) -> Optional[Dict[str, Any]]:
+    """
+    อ่านราคาปิด 2 วันทำการล่าสุดจาก stock_prices เพื่อคำนวณ (latest_close - prev_close) / prev_close * 100
+    แล้วอัปเดต current_price, change_pct และ updated_at ลง watchlist_tickers ให้ตรงกัน 100%
+    """
+    try:
+        res = (
+            supabase.table("stock_prices")
+            .select("trade_date, currency, close_price, data_source")
+            .eq("ticker_id", ticker_id)
+            .gt("close_price", 0)
+            .order("trade_date", desc=True)
+            .limit(2)
+            .execute()
+        )
+        rows = res.data or []
+        if not rows:
+            return fallback_record
+
+        latest_close = _safe_float(rows[0].get("close_price"))
+        if latest_close is None or latest_close <= 0:
+            return fallback_record
+
+        latest_close = round(latest_close, 4)
+        change_pct: Optional[float] = None
+        if len(rows) >= 2:
+            prev_close = _safe_float(rows[1].get("close_price"))
+            if prev_close is not None and prev_close > 0:
+                change_pct = round(((latest_close - prev_close) / prev_close) * 100.0, 2)
+
+        now_iso = datetime.now(timezone.utc).isoformat()
+        try:
+            supabase.table("watchlist_tickers").update({
+                "current_price": latest_close,
+                "change_pct": change_pct,
+                "updated_at": now_iso,
+            }).eq("id", ticker_id).execute()
+        except Exception as col_err:
+            print(
+                f"  [WARN] อัปเดต current_price/change_pct ใน watchlist_tickers ไม่สำเร็จ ({symbol}): {col_err}"
+            )
+            try:
+                supabase.table("watchlist_tickers").update({
+                    "updated_at": now_iso,
+                }).eq("id", ticker_id).execute()
+            except Exception as ts_err:
+                print(f"  [WARN] อัปเดต updated_at ใน watchlist_tickers ไม่สำเร็จ ({symbol}): {ts_err}")
+
+        merged = dict(fallback_record) if fallback_record else {}
+        merged.update({
+            "trade_date": rows[0]["trade_date"],
+            "currency": rows[0].get("currency") or merged.get("currency"),
+            "close_price": latest_close,
+            "change_pct": change_pct,
+            "data_source": rows[0].get("data_source") or merged.get("data_source") or "yahoo_finance",
+        })
+        return merged
+    except Exception as e:
+        print(f"  [WARN] ซิงก์ราคาล่าสุดลง watchlist_tickers ไม่สำเร็จ ({symbol}): {e}")
+        return fallback_record
 
 
 def get_latest_price_with_change(
@@ -397,45 +567,61 @@ def get_latest_price_with_change(
 def _fetch_yahoo_history(
     price_symbol: str,
     currency: str,
+    market: str = "SET",
     days: int = 5,
     period: Optional[str] = None,
 ) -> Tuple[List[Dict[str, Any]], Optional[Dict[str, Any]]]:
     try:
         resolved_period = period or (BACKFILL_PERIOD if days > 5 else INCREMENTAL_PERIOD)
-        hist = yf.Ticker(price_symbol).history(period=resolved_period, interval="1d")
+        # ใช้ auto_adjust=False เพื่อดึงราคาปิดจริง (Close) ที่ตรงกับหน้า Yahoo Finance
+        hist = yf.Ticker(price_symbol).history(
+            period=resolved_period,
+            interval="1d",
+            auto_adjust=False,
+        )
+        hist = _normalize_ohlcv_dataframe(hist)
         if hist is None or hist.empty or "Close" not in hist.columns:
             return [], None
 
+        # dropna แยกรายหุ้นก่อนดึงแท่งล่าสุดและแท่งก่อนหน้า ป้องกัน NaN จากวันหยุดต่างตลาด
         hist = hist.dropna(subset=["Close"])
         if hist.empty:
             return [], None
 
-        if resolved_period == INCREMENTAL_PERIOD:
-            hist = hist.tail(5)
+        now_utc = datetime.now(timezone.utc)
         rows_by_date: Dict[str, Dict[str, Any]] = {}
         for idx, row in hist.iterrows():
             close_p = _safe_float(row.get("Close"))
-            if close_p is None:
+            if close_p is None or close_p <= 0:
+                continue
+
+            trade_date = idx.strftime("%Y-%m-%d")
+            # ป้องกันไม่ให้แท่งราคาระหว่างวันที่ตลาดยังไม่ปิดถูกบันทึกทับเป็นราคาปิด
+            if _is_unclosed_intraday_bar(trade_date, market, now_utc=now_utc):
+                print(
+                    f"  [Intraday Guard] ข้ามแท่งราคา {price_symbol} วันที่ {trade_date} (ตลาด {market} ยังไม่ปิด)"
+                )
                 continue
 
             open_p = _safe_float(row.get("Open"))
             high_p = _safe_float(row.get("High"))
             low_p = _safe_float(row.get("Low"))
             volume_val = _safe_int(row.get("Volume"), 0)
-            trade_date = idx.strftime("%Y-%m-%d")
 
             rows_by_date[trade_date] = {
                 "trade_date": trade_date,
                 "currency": currency,
-                "open_price": round(open_p, 4) if open_p is not None else None,
-                "high_price": round(high_p, 4) if high_p is not None else None,
-                "low_price": round(low_p, 4) if low_p is not None else None,
+                "open_price": round(open_p, 4) if open_p is not None and open_p > 0 else None,
+                "high_price": round(high_p, 4) if high_p is not None and high_p > 0 else None,
+                "low_price": round(low_p, 4) if low_p is not None and low_p > 0 else None,
                 "close_price": round(close_p, 4),
                 "volume": volume_val,
                 "data_source": "yahoo_finance",
             }
 
         ordered_rows = [rows_by_date[d] for d in sorted(rows_by_date.keys())]
+        if resolved_period == INCREMENTAL_PERIOD:
+            ordered_rows = ordered_rows[-5:]
         if not ordered_rows:
             return [], None
 
@@ -465,26 +651,39 @@ def _fetch_finnhub_quote(symbol: str, currency: str) -> Optional[Dict[str, Any]]
         if resp.status_code != 200:
             return None
         data = resp.json()
-        close_p = data.get("c")
+        close_p = _safe_float(data.get("c"))
         ts = data.get("t")
-        if not close_p or close_p == 0 or not ts:
+        if close_p is None or close_p <= 0 or not ts:
+            return None
+
+        # แปลง timestamp เป็นวันทำการฝั่งสหรัฐฯ (America/New_York) เพื่อไม่ให้ข้ามวันเมื่อเลย 00:00 UTC
+        us_tz = _get_market_tz("US")
+        trade_date = datetime.fromtimestamp(ts, tz=us_tz).strftime("%Y-%m-%d")
+        if _is_unclosed_intraday_bar(trade_date, "US"):
+            print(
+                f"  [Intraday Guard] ข้าม Finnhub quote {symbol} วันที่ {trade_date} (ตลาด US ยังไม่ปิด)"
+            )
             return None
 
         change_pct = None
-        if data.get("dp") is not None:
-            change_pct = round(float(data["dp"]), 2)
-        elif data.get("pc") and float(data["pc"]) > 0:
-            prev_c = float(data["pc"])
-            change_pct = round(((float(close_p) - prev_c) / prev_c) * 100, 2)
+        dp_val = _safe_float(data.get("dp"))
+        pc_val = _safe_float(data.get("pc"))
+        if dp_val is not None:
+            change_pct = round(dp_val, 2)
+        elif pc_val is not None and pc_val > 0:
+            change_pct = round(((close_p - pc_val) / pc_val) * 100, 2)
 
-        trade_date = datetime.fromtimestamp(ts, tz=timezone.utc).strftime("%Y-%m-%d")
+        open_p = _safe_float(data.get("o"))
+        high_p = _safe_float(data.get("h"))
+        low_p = _safe_float(data.get("l"))
+
         return {
             "trade_date": trade_date,
             "currency": currency,
-            "open_price": round(float(data.get("o", 0)), 4) or None,
-            "high_price": round(float(data.get("h", 0)), 4) or None,
-            "low_price": round(float(data.get("l", 0)), 4) or None,
-            "close_price": round(float(close_p), 4),
+            "open_price": round(open_p, 4) if open_p is not None and open_p > 0 else None,
+            "high_price": round(high_p, 4) if high_p is not None and high_p > 0 else None,
+            "low_price": round(low_p, 4) if low_p is not None and low_p > 0 else None,
+            "close_price": round(close_p, 4),
             "change_pct": change_pct,
             "volume": 0,
             "data_source": "finnhub_quote",
@@ -492,6 +691,108 @@ def _fetch_finnhub_quote(symbol: str, currency: str) -> Optional[Dict[str, Any]]
     except Exception as e:
         print(f"  [Price-Finnhub Error] {symbol}: {e}")
         return None
+
+
+# ==============================================================================
+# 4.5 อัปเดตอัตราแลกเปลี่ยน (FX) และเรียก RPC recalculate_stock_portfolio(false)
+# ==============================================================================
+def _extract_yahoo_fx_close(symbol: str) -> Optional[float]:
+    url = f"https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?range=5d&interval=1d"
+    resp = requests.get(url, headers=HEADERS, timeout=15)
+    resp.raise_for_status()
+    payload = resp.json()
+    result = (payload.get("chart") or {}).get("result") or []
+    if not result:
+        return None
+    meta = result[0].get("meta") or {}
+    market_price = _safe_float(meta.get("regularMarketPrice"))
+    if market_price is not None and market_price > 0:
+        return market_price
+    quotes = ((result[0].get("indicators") or {}).get("quote") or [{}])[0]
+    closes = [
+        val
+        for val in (_safe_float(c) for c in (quotes.get("close") or []))
+        if val is not None and val > 0
+    ]
+    return closes[-1] if closes else None
+
+
+def fetch_fx_rates() -> Tuple[Optional[float], Optional[float], Optional[str]]:
+    """ดึงอัตราแลกเปลี่ยน USD/THB และ HKD/THB ล่าสุดพร้อม Fallback 3 แหล่ง"""
+    try:
+        resp = requests.get("https://open.er-api.com/v6/latest/USD", timeout=15)
+        resp.raise_for_status()
+        rates = (resp.json() or {}).get("rates") or {}
+        usd_thb = _safe_float(rates.get("THB"))
+        usd_hkd = _safe_float(rates.get("HKD"))
+        if usd_thb and usd_thb > 0 and usd_hkd and usd_hkd > 0:
+            return round(usd_thb, 4), round(usd_thb / usd_hkd, 4), "OPEN_ER_API"
+    except Exception as e:
+        print(f"  [FX] Open ER-API ดึงเรทไม่สำเร็จ: {e}")
+
+    try:
+        resp = requests.get(
+            "https://api.frankfurter.app/latest?from=USD&to=THB,HKD",
+            timeout=15,
+        )
+        resp.raise_for_status()
+        rates = (resp.json() or {}).get("rates") or {}
+        usd_thb = _safe_float(rates.get("THB"))
+        usd_hkd = _safe_float(rates.get("HKD"))
+        if usd_thb and usd_thb > 0 and usd_hkd and usd_hkd > 0:
+            return round(usd_thb, 4), round(usd_thb / usd_hkd, 4), "FRANKFURTER_ECB"
+    except Exception as e:
+        print(f"  [FX] Frankfurter ดึงเรทไม่สำเร็จ: {e}")
+
+    try:
+        usd_thb = _extract_yahoo_fx_close("THB=X")
+        hkd_thb = _extract_yahoo_fx_close("HKDTHB=X")
+        if usd_thb and usd_thb > 0 and hkd_thb and hkd_thb > 0:
+            return round(usd_thb, 4), round(hkd_thb, 4), "YAHOO_CHART"
+    except Exception as e:
+        print(f"  [FX] Yahoo Chart ดึงเรทไม่สำเร็จ: {e}")
+
+    print("  [FX] ไม่สามารถดึงอัตราแลกเปลี่ยนได้ในรอบนี้ — ใช้ค่าเดิมใน portfolio_summary")
+    return None, None, None
+
+
+def sync_fx_and_recalculate_portfolio() -> None:
+    """
+    อัปเดตอัตราแลกเปลี่ยน (fx_usd_thb, fx_hkd_thb) ลง portfolio_summary & stock_cash_balances
+    แล้วเรียก RPC recalculate_stock_portfolio(false) เพื่อให้มูลค่าพอร์ตรวมอัปเดตทันทีหลังดึงราคาปิด
+    """
+    print("\n>>> ซิงก์อัตราแลกเปลี่ยน (FX) และคำนวณมูลค่าพอร์ตรวมใหม่...")
+    fx_usd_thb, fx_hkd_thb, fx_source = fetch_fx_rates()
+    now_iso = datetime.now(timezone.utc).isoformat()
+
+    if fx_usd_thb and fx_usd_thb > 0 and fx_hkd_thb and fx_hkd_thb > 0:
+        print(
+            f"  [FX] อัปเดตเรทล่าสุด ({fx_source}): "
+            f"USD/THB = {fx_usd_thb:.4f}, HKD/THB = {fx_hkd_thb:.4f}"
+        )
+        try:
+            supabase.table("portfolio_summary").update({
+                "fx_usd_thb": fx_usd_thb,
+                "fx_hkd_thb": fx_hkd_thb,
+                "updated_at": now_iso,
+            }).eq("id", "main").execute()
+        except Exception as e:
+            print(f"  [FX] อัปเดต portfolio_summary ไม่สำเร็จ: {e}")
+
+        for currency_code, rate_val in (("USD", fx_usd_thb), ("HKD", fx_hkd_thb)):
+            try:
+                supabase.table("stock_cash_balances").update({
+                    "fx_rate_thb": rate_val,
+                    "updated_at": now_iso,
+                }).eq("currency", currency_code).execute()
+            except Exception as e:
+                print(f"  [FX] อัปเดต stock_cash_balances ({currency_code}) ไม่สำเร็จ: {e}")
+
+    try:
+        res = supabase.rpc("recalculate_stock_portfolio", {"p_dry_run": False}).execute()
+        print(f"  [STOCK_RPC] recalculate_stock_portfolio(false) สำเร็จ: {res.data}")
+    except Exception as e:
+        print(f"  [STOCK_RPC] เรียก recalculate_stock_portfolio(false) ไม่สำเร็จ: {e}")
 
 
 # ==============================================================================
@@ -876,11 +1177,13 @@ def main(days: int = 5):
     try:
         target_markets = get_target_markets(MARKET_GROUP)
 
-        # 1) ตรวจสอบวันหยุดรายตลาด (เฉพาะรอบ daily ปกติ; หากสั่ง Backfill --days > 5 จะไม่ข้ามวันหยุด)
+        # 1) ตรวจสอบวันหยุดรายตลาดตามวันทำการท้องถิ่นของแต่ละตลาด (เฉพาะรอบ daily ปกติ; หากสั่ง Backfill --days > 5 จะไม่ข้ามวันหยุด)
         active_markets = []
+        now_utc = datetime.now(timezone.utc)
         for m in target_markets:
-            if BRIEFING_TYPE == "daily" and days <= 5 and is_market_holiday(m, today_bkk_str):
-                print(f"  [Holiday Skip] ตลาด {m} หยุดทำการวันที่ {today_bkk_str}")
+            market_date_str = _get_market_local_date_str(m, now_utc=now_utc)
+            if BRIEFING_TYPE == "daily" and days <= 5 and is_market_holiday(m, market_date_str):
+                print(f"  [Holiday Skip] ตลาด {m} หยุดทำการวันที่ {market_date_str}")
             else:
                 active_markets.append(m)
 
@@ -985,6 +1288,11 @@ def main(days: int = 5):
                 err_msg = f"{symbol}: {ticker_err}"
                 errors.append(err_msg)
                 print(f"  [ERROR] {err_msg}")
+
+        # ปิดท้ายด้วยการอัปเดต FX และเรียก RPC recalculate_stock_portfolio(false)
+        # เพื่อให้ portfolio_summary อัปเดตตามราคาปิดล่าสุดทันทีไม่ค้างค่าเก่า
+        if BRIEFING_TYPE == "daily" or days > 5:
+            sync_fx_and_recalculate_portfolio()
 
         final_status = "success" if not errors else ("partial_success" if briefings_created > 0 else "failed")
         finish_pipeline_log(

@@ -346,6 +346,7 @@ function Dashboard({ session, isDark, onToggleTheme }) {
       <Header
         userEmail={session?.user?.email ?? ''}
         latestPipelineLog={latestPipelineLog}
+        portfolioUpdatedAt={portfolioSummary?.updated_at ?? null}
         refreshing={refreshing}
         onRefresh={refetch}
         onSignOut={handleSignOut}

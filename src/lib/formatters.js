@@ -60,6 +60,7 @@ export function formatDateTimeTH(isoString) {
   const date = new Date(isoString);
   if (Number.isNaN(date.getTime())) return String(isoString);
   return new Intl.DateTimeFormat('th-TH', {
+    timeZone: 'Asia/Bangkok',
     year: 'numeric',
     month: 'short',
     day: '2-digit',

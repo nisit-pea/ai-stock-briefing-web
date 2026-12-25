@@ -4,6 +4,7 @@ import { formatDateTimeTH, getPipelineStatusMeta } from '../lib/formatters';
 export function Header({
   userEmail,
   latestPipelineLog,
+  portfolioUpdatedAt = null,
   refreshing,
   onRefresh,
   onSignOut,
@@ -18,18 +19,22 @@ export function Header({
     latestPipelineLog?.finished_at ?? latestPipelineLog?.started_at ?? null;
   const newsCount = latestPipelineLog?.news_fetched_count ?? null;
 
-  const pipelineTooltip = latestPipelineLog
-    ? [
-        `Pipeline: ${statusMeta.label}`,
-        pipelineTimestamp ? `อัปเดต ${formatDateTimeTH(pipelineTimestamp)}` : null,
-        newsCount !== null ? `ข่าว ${newsCount} รายการ` : null,
-        latestPipelineLog?.error_message
-          ? `Error: ${latestPipelineLog.error_message}`
-          : null,
-      ]
-        .filter(Boolean)
-        .join(' • ')
-    : 'รีเฟรชข้อมูล';
+  const pipelineTooltip =
+    latestPipelineLog || portfolioUpdatedAt
+      ? [
+          portfolioUpdatedAt
+            ? `อัปเดตล่าสุด ${formatDateTimeTH(portfolioUpdatedAt)} น.`
+            : null,
+          latestPipelineLog ? `Pipeline: ${statusMeta.label}` : null,
+          pipelineTimestamp ? `รอบล่าสุด ${formatDateTimeTH(pipelineTimestamp)} น.` : null,
+          newsCount !== null ? `ข่าว ${newsCount} รายการ` : null,
+          latestPipelineLog?.error_message
+            ? `Error: ${latestPipelineLog.error_message}`
+            : null,
+        ]
+          .filter(Boolean)
+          .join(' • ')
+      : 'รีเฟรชข้อมูล';
 
   const renderPillTab = (tab) => {
     const Icon = tab.icon;

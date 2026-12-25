@@ -96,7 +96,7 @@ export function useDashboardData(session, briefingType) {
           supabase
             .from('watchlist_tickers')
             .select(
-              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, avg_cost_local, target_upside, target_downside, dividend_yield, pe_ratio, pbv_ratio, market_cap, valuation_currency, valuation_source, valuation_updated_at, portfolio_status, is_active, updated_at'
+              'id, symbol, market, currency, company_name, sector, price_symbol, news_symbol, is_dr, holding_amount, avg_cost, avg_cost_local, current_price, change_pct, target_upside, target_downside, dividend_yield, pe_ratio, pbv_ratio, market_cap, valuation_currency, valuation_source, valuation_updated_at, portfolio_status, is_active, updated_at'
             )
             .order('symbol', { ascending: true }),
           supabase
@@ -314,14 +314,21 @@ export function useDashboardData(session, briefingType) {
           const latestPriceObj = history.length > 0 ? history[history.length - 1] : null;
           const prevPriceObj = history.length > 1 ? history[history.length - 2] : null;
 
-          const latestClose = latestPriceObj?.close_price ?? null;
+          const cachedCurrentPrice = toFiniteNumber(ticker?.current_price);
+          const cachedChangePct = toFiniteNumber(ticker?.change_pct);
+
+          const latestClose =
+            latestPriceObj?.close_price ??
+            (cachedCurrentPrice !== null && cachedCurrentPrice > 0 ? cachedCurrentPrice : null);
           const prevClose = prevPriceObj?.close_price ?? null;
           const change1d =
             latestClose !== null && prevClose !== null ? latestClose - prevClose : null;
           const change1dPct =
             change1d !== null && prevClose !== null && prevClose !== 0
               ? (change1d / prevClose) * 100
-              : null;
+              : latestPriceObj === null
+                ? cachedChangePct
+                : null;
 
           const currency = ticker?.currency ?? latestPriceObj?.currency ?? null;
           const holdingAmount = toFiniteNumber(ticker?.holding_amount);
