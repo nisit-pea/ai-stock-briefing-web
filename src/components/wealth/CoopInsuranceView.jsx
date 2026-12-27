@@ -18,6 +18,7 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
+import { supabase } from '../../lib/supabase';
 import { useOtherAssets } from '../../hooks/useOtherAssets';
 import { useInsurance } from '../../hooks/useInsurance';
 import { formatDateTH, formatNumber } from '../../lib/formatters';
@@ -27,6 +28,9 @@ import { buildCoopInsuranceTabReport } from '../../utils/buildFullWealthReport';
 
 const COOP_ASSET_CLASSES = ['COOP_SHARES'];
 const DEFAULT_COOP_PAR_THB = 10;
+const COOP_SYNC_FROM_DATE = '2026-12-01';
+const COOP_EXTERNAL_SOURCE = 'my-ledger';
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 function getTodayBangkokDate() {
   try {
@@ -1206,6 +1210,7 @@ export function CoopInsuranceView() {
   const [showPaymentModal, setShowPaymentModal] = useState(false);
   const [editingPayment, setEditingPayment] = useState(null);
   const [submittingCoop, setSubmittingCoop] = useState(false);
+  const [syncingCoop, setSyncingCoop] = useState(false);
   const [submittingPolicy, setSubmittingPolicy] = useState(false);
   const [submittingPayment, setSubmittingPayment] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(null); // { kind: 'coop' | 'policy' | 'payment', item }
@@ -1260,6 +1265,167 @@ export function CoopInsuranceView() {
       }
     } finally {
       setSubmittingCoop(false);
+    }
+  };
+
+  const handleSyncCoopFromMyLedger = async () => {
+    if (syncingCoop) return;
+    setSyncingCoop(true);
+    setActionError(null);
+    setToastMsg(null);
+
+    try {
+      if (!supabase) {
+        throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+      }
+
+      const { data: sessionData, error: sessionErr } = await supabase.auth.getSession();
+      const accessToken = sessionData?.session?.access_token ?? null;
+      if (sessionErr || !accessToken) {
+        throw new Error('ไม่พบ Session การเข้าสู่ระบบ กรุณาเข้าสู่ระบบใหม่อีกครั้ง');
+      }
+
+      const response = await fetch('/api/sync-coop-shares', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${accessToken}`,
+        },
+      });
+
+      const result = await response.json().catch(() => null);
+      if (!response.ok || result?.ok === false) {
+        throw new Error(
+          result?.error ??
+            result?.message ??
+            `ไม่สามารถซิงก์ข้อมูลจาก My Ledger ได้ (HTTP ${response.status})`
+        );
+      }
+
+      const rawItems = Array.isArray(result?.items) ? result.items : [];
+      const seenRefIds = new Set();
+      const validItems = [];
+
+      for (const item of rawItems) {
+        if (!item || typeof item !== 'object') continue;
+        const refId = String(item.id ?? '').trim();
+        if (!refId || seenRefIds.has(refId)) continue;
+
+        const txDate = String(item.tx_date ?? '').trim().slice(0, 10);
+        if (!ISO_DATE_RE.test(txDate) || txDate < COOP_SYNC_FROM_DATE) continue;
+
+        const amountNum = Number(item.amount_thb);
+        if (!Number.isFinite(amountNum) || amountNum <= 0) continue;
+
+        seenRefIds.add(refId);
+        validItems.push({
+          refId,
+          txDate,
+          amountThb: Number(amountNum.toFixed(2)),
+          note: String(item.note ?? '').trim() || 'ซิงก์จาก My Ledger',
+        });
+      }
+
+      // Query only rows previously synced from My Ledger (never touch manual rows where external_source IS NULL)
+      const { data: existingRows, error: fetchExistingErr } = await supabase
+        .from('other_transactions')
+        .select(
+          'id, tx_date, quantity, price_per_unit, total_amount_thb, note, external_source, external_ref_id'
+        )
+        .eq('asset_class', 'COOP_SHARES')
+        .eq('external_source', COOP_EXTERNAL_SOURCE);
+
+      if (fetchExistingErr) {
+        throw new Error(
+          `ไม่สามารถตรวจสอบรายการเดิมใน Supabase ได้: ${fetchExistingErr.message}`
+        );
+      }
+
+      const existingByRefId = new Map();
+      for (const row of existingRows ?? []) {
+        const refKey = String(row?.external_ref_id ?? '').trim();
+        if (refKey) {
+          existingByRefId.set(refKey, row);
+        }
+      }
+
+      let insertedCount = 0;
+      let updatedCount = 0;
+      let skippedCount = 0;
+
+      for (const item of validItems) {
+        const quantity = Number((item.amountThb / DEFAULT_COOP_PAR_THB).toFixed(4));
+        const existing = existingByRefId.get(item.refId);
+
+        if (!existing) {
+          const { error: insertErr } = await supabase.from('other_transactions').insert({
+            tx_date: item.txDate,
+            symbol: 'COOP_SHARES',
+            asset_class: 'COOP_SHARES',
+            tx_type: 'BUY',
+            price_per_unit: DEFAULT_COOP_PAR_THB,
+            quantity,
+            fee: 0,
+            total_amount_thb: item.amountThb,
+            external_source: COOP_EXTERNAL_SOURCE,
+            external_ref_id: item.refId,
+            note: item.note,
+          });
+          if (insertErr) {
+            throw new Error(`บันทึกรายการใหม่ไม่สำเร็จ (${item.txDate}): ${insertErr.message}`);
+          }
+          insertedCount += 1;
+          continue;
+        }
+
+        const existingDate = String(existing.tx_date ?? '').trim().slice(0, 10);
+        const existingAmount = Number(existing.total_amount_thb ?? 0);
+        const existingQty = Number(existing.quantity ?? 0);
+        const existingPrice = Number(existing.price_per_unit ?? 0);
+        const existingNote = String(existing.note ?? '').trim();
+
+        const hasChanged =
+          existingDate !== item.txDate ||
+          Math.abs(existingAmount - item.amountThb) > 0.005 ||
+          Math.abs(existingQty - quantity) > 0.00005 ||
+          Math.abs(existingPrice - DEFAULT_COOP_PAR_THB) > 0.0001 ||
+          existingNote !== item.note;
+
+        if (hasChanged) {
+          const { error: updateErr } = await supabase
+            .from('other_transactions')
+            .update({
+              tx_date: item.txDate,
+              price_per_unit: DEFAULT_COOP_PAR_THB,
+              quantity,
+              total_amount_thb: item.amountThb,
+              note: item.note,
+            })
+            .eq('id', existing.id)
+            .eq('external_source', COOP_EXTERNAL_SOURCE);
+
+          if (updateErr) {
+            throw new Error(`อัปเดตรายการเดิมไม่สำเร็จ (${item.txDate}): ${updateErr.message}`);
+          }
+          updatedCount += 1;
+        } else {
+          skippedCount += 1;
+        }
+      }
+
+      await refetchCoop();
+
+      if (validItems.length === 0) {
+        setToastMsg('ซิงก์สำเร็จ: ไม่พบรายการค่าหุ้นสหกรณ์ตั้งแต่ 1 ธ.ค. 2569 ใน My Ledger');
+      } else {
+        setToastMsg(
+          `ซิงก์สำเร็จ: เพิ่มใหม่ ${insertedCount} รายการ, อัปเดต ${updatedCount} รายการ, ข้ามรายการเดิม ${skippedCount} รายการ`
+        );
+      }
+    } catch (err) {
+      setActionError(err?.message ?? 'ไม่สามารถเชื่อมต่อหรือซิงก์ข้อมูลจาก My Ledger ได้');
+    } finally {
+      setSyncingCoop(false);
     }
   };
 
@@ -1423,17 +1589,37 @@ export function CoopInsuranceView() {
           <h3 className="font-display text-lg font-bold text-[var(--text-primary)]">
             ส่วนที่ 1 — หุ้นสหกรณ์ออมทรัพย์
           </h3>
-          <button
-            type="button"
-            onClick={() => {
-              setEditingCoopTx(null);
-              setShowCoopModal(true);
-            }}
-            className="btn-pill-ink text-xs md:text-sm"
-          >
-            <Plus className="h-4 w-4" />
-            <span>บันทึกซื้อ/ส่งค่าหุ้นสหกรณ์</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={handleSyncCoopFromMyLedger}
+              disabled={syncingCoop}
+              className="btn-pill-outline text-xs md:text-sm"
+            >
+              {syncingCoop ? (
+                <>
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
+                  <span>กำลังซิงก์จาก My Ledger...</span>
+                </>
+              ) : (
+                <>
+                  <RefreshCw className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+                  <span>ซิงก์จาก My Ledger</span>
+                </>
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setEditingCoopTx(null);
+                setShowCoopModal(true);
+              }}
+              className="btn-pill-ink text-xs md:text-sm"
+            >
+              <Plus className="h-4 w-4" />
+              <span>บันทึกซื้อ/ส่งค่าหุ้นสหกรณ์</span>
+            </button>
+          </div>
         </div>
 
         {/* 3 Summary KPI Cards */}
@@ -1562,8 +1748,15 @@ export function CoopInsuranceView() {
                         <td className="px-4 py-3 text-right font-semibold text-[var(--text-primary)] tabular-nums">
                           {formatThbAmount(tx.total_amount_thb)}
                         </td>
-                        <td className="max-w-[220px] truncate px-4 py-3 text-xs text-[var(--text-muted)]">
-                          {tx.note || '—'}
+                        <td className="max-w-[260px] px-4 py-3 text-xs text-[var(--text-muted)]">
+                          <div className="flex items-center gap-1.5">
+                            {tx.external_source === COOP_EXTERNAL_SOURCE && (
+                              <span className="inline-flex shrink-0 items-center rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_32%,transparent)] bg-[var(--brand-tint)] px-2 py-0.5 text-[10px] font-semibold text-[var(--brand-primary)]">
+                                My Ledger
+                              </span>
+                            )}
+                            <span className="truncate">{tx.note || '—'}</span>
+                          </div>
                         </td>
                         <td className="whitespace-nowrap px-5 py-3 text-right">
                           <div className="inline-flex items-center justify-end gap-1.5">

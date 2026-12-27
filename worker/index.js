@@ -1,4 +1,5 @@
 import { handleSyncMyLedger } from './myLedgerSync.js';
+import { handleSyncCoopShares } from './coopSharesSync.js';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -18,6 +19,14 @@ export default {
     if (url.pathname === '/api/tax/sync-my-ledger') {
       if (request.method === 'POST') {
         return handleSyncMyLedger(request, env);
+      }
+      return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405);
+    }
+
+    // Server-side My Ledger coop shares sync endpoint
+    if (url.pathname === '/api/sync-coop-shares') {
+      if (request.method === 'POST') {
+        return handleSyncCoopShares(request, env);
       }
       return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405);
     }
