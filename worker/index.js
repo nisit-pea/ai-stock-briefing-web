@@ -1,6 +1,7 @@
 import { handleSyncMyLedger } from './myLedgerSync.js';
 import { handleSyncCoopShares } from './coopSharesSync.js';
 import { handleSyncTaxIncomes } from './taxIncomesSync.js';
+import { handleSyncDividendsToLedger } from './dividendLedgerSync.js';
 
 function jsonResponse(payload, status = 200) {
   return new Response(JSON.stringify(payload), {
@@ -36,6 +37,14 @@ export default {
     if (url.pathname === '/api/sync-coop-shares') {
       if (request.method === 'POST') {
         return handleSyncCoopShares(request, env);
+      }
+      return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405);
+    }
+
+    // Server-side push Thai stock dividends to My Ledger endpoint
+    if (url.pathname === '/api/sync-dividends-to-ledger') {
+      if (request.method === 'POST') {
+        return handleSyncDividendsToLedger(request, env);
       }
       return jsonResponse({ ok: false, error: 'Method Not Allowed' }, 405);
     }

@@ -32,6 +32,13 @@ import {
   formatThbAmount,
   isHoldingPosition,
 } from '../utils/portfolioCalculations';
+import {
+  DIVIDEND_BANK_HELP_TEXT,
+  DIVIDEND_LEDGER_BANKS,
+  DIVIDEND_LEDGER_MIN_DATE,
+  isThaiDividendStock,
+  syncDividendsToMyLedger,
+} from '../utils/dividendLedgerSync';
 import { MarketBadge } from './Badges';
 
 const DIVIDEND_CURRENCIES = ['THB', 'USD', 'HKD'];
@@ -308,12 +315,14 @@ export function AddTransactionModal({
   const [taxCreditThbInput, setTaxCreditThbInput] = useState('');
   const [isTaxCreditManual, setIsTaxCreditManual] = useState(false);
   const [autoCreateDivTicker, setAutoCreateDivTicker] = useState(false);
+  const [divReceiveBank, setDivReceiveBank] = useState('');
   const [divNotes, setDivNotes] = useState('');
 
   // Request feedback state
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
   const [successMsg, setSuccessMsg] = useState(null);
+  const [syncWarningMsg, setSyncWarningMsg] = useState(null);
 
   // Reset transient banners, sync initialMode & refresh default date when opening modal
   useEffect(() => {
@@ -321,6 +330,7 @@ export function AddTransactionModal({
     setMode(initialMode === 'dividend' ? 'dividend' : 'transaction');
     setErrorMsg(null);
     setSuccessMsg(null);
+    setSyncWarningMsg(null);
     setAutoCreateTxTicker(false);
     setAutoCreateDivTicker(false);
     const today = getTodayLocalDate();
@@ -378,11 +388,13 @@ export function AddTransactionModal({
       setDivFxRate(rate !== null && rate > 0 ? String(rate) : '');
       setWhtPct('15');
       setCorpTaxPct('0');
+      setDivReceiveBank('');
     } else if (cur === 'HKD') {
       const rate = toFiniteNumber(portfolioSummary?.fx_hkd_thb);
       setDivFxRate(rate !== null && rate > 0 ? String(rate) : '');
       setWhtPct('0');
       setCorpTaxPct('0');
+      setDivReceiveBank('');
     } else {
       setDivFxRate('1');
       setWhtPct('10');
@@ -632,6 +644,11 @@ export function AddTransactionModal({
     );
   }, [stocks, divSymbol]);
 
+  const isThaiDividend = useMemo(
+    () => isThaiDividendStock(matchedDivStock, dividendCurrency),
+    [matchedDivStock, dividendCurrency]
+  );
+
   // Auto-sync editable Net Amount THB when not manually edited
   useEffect(() => {
     if (isNetAmountManual) return;
@@ -751,6 +768,7 @@ export function AddTransactionModal({
     setMode(nextMode);
     setErrorMsg(null);
     setSuccessMsg(null);
+    setSyncWarningMsg(null);
   };
 
   const isBuySimulateOnly = mode === 'transaction' && txType === 'BUY' && simulateOnly;
@@ -760,6 +778,7 @@ export function AddTransactionModal({
     if (isBuySimulateOnly) return;
     setErrorMsg(null);
     setSuccessMsg(null);
+    setSyncWarningMsg(null);
 
     if (!supabase) {
       setErrorMsg('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
@@ -1003,26 +1022,60 @@ export function AddTransactionModal({
         });
       }
 
-      const { error: insertError } = await supabase.from('stock_dividends').insert({
-        payment_date: divDate,
-        symbol: symbolClean,
-        gross_dividend_thb: computedGrossThb,
-        wht_thb: finalWhtThb,
-        net_dividend_thb: finalNetDivThb,
-        corp_tax_rate_pct: Number(corpTaxNum),
-        tax_credit_thb: finalTaxCreditThb,
-        tax_year: extractYearFromDate(divDate),
-        note: divNotes.trim() || null,
-        source: 'WEB',
-      });
+      const resolvedReceiveBank =
+        isThaiDividend && DIVIDEND_LEDGER_BANKS.includes(divReceiveBank)
+          ? divReceiveBank
+          : null;
+
+      const { data: savedRow, error: insertError } = await supabase
+        .from('stock_dividends')
+        .insert({
+          payment_date: divDate,
+          symbol: symbolClean,
+          gross_dividend_thb: computedGrossThb,
+          wht_thb: finalWhtThb,
+          net_dividend_thb: finalNetDivThb,
+          corp_tax_rate_pct: Number(corpTaxNum),
+          tax_credit_thb: finalTaxCreditThb,
+          tax_year: extractYearFromDate(divDate),
+          receive_bank: resolvedReceiveBank,
+          note: divNotes.trim() || null,
+          source: 'WEB',
+        })
+        .select('id, payment_date, symbol, net_dividend_thb, note, receive_bank, my_ledger_tx_id')
+        .single();
 
       if (insertError) throw insertError;
 
       await recalculateStockPortfolio();
 
-      setSuccessMsg(
-        `บันทึกเงินปันผล ${symbolClean} ลง Supabase และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`
-      );
+      // Auto-sync to My Ledger immediately for eligible Thai stock dividends (pay_date >= 2026-01-01, net > 0, receive_bank set)
+      const shouldAutoSync =
+        isThaiDividend &&
+        Boolean(resolvedReceiveBank) &&
+        divDate >= DIVIDEND_LEDGER_MIN_DATE &&
+        finalNetDivThb > 0 &&
+        Boolean(savedRow?.id);
+
+      if (shouldAutoSync) {
+        const syncRes = await syncDividendsToMyLedger([savedRow]);
+        if (syncRes.ok) {
+          setSuccessMsg(
+            `บันทึกเงินปันผล ${symbolClean} ลง Supabase และซิงก์เข้า My Ledger (${resolvedReceiveBank}) เรียบร้อยแล้ว`
+          );
+        } else {
+          setSuccessMsg(
+            `บันทึกเงินปันผล ${symbolClean} ลง Portfolio เรียบร้อยแล้ว`
+          );
+          setSyncWarningMsg(
+            `ซิงก์เข้า My Ledger ไม่สำเร็จ (${syncRes.error ?? 'เชื่อมต่อไม่ได้'}) — ข้อมูลถูกบันทึกใน Portfolio แล้ว สามารถกดปุ่มซิงก์ซ้ำในหน้า Dividend & Tax Credit ได้ภายหลัง`
+          );
+        }
+      } else {
+        setSuccessMsg(
+          `บันทึกเงินปันผล ${symbolClean} ลง Supabase และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`
+        );
+      }
 
       setDivGrossAmount('');
       setWhtThbInput('');
@@ -1032,6 +1085,7 @@ export function AddTransactionModal({
       setTaxCreditThbInput('');
       setIsTaxCreditManual(false);
       setAutoCreateDivTicker(false);
+      setDivReceiveBank('');
       setDivNotes('');
 
       onSuccess?.();
@@ -1146,6 +1200,16 @@ export function AddTransactionModal({
               >
                 <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
                 <span>{successMsg}</span>
+              </div>
+            )}
+
+            {syncWarningMsg && (
+              <div
+                role="alert"
+                className="flex items-start gap-2.5 rounded-lg border border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,transparent)] px-3.5 py-2.5 text-xs md:text-sm text-[var(--color-attention)] dark:text-[var(--color-warning)]"
+              >
+                <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+                <span>{syncWarningMsg}</span>
               </div>
             )}
 
@@ -2102,6 +2166,35 @@ export function AddTransactionModal({
                     />
                   </div>
                 </div>
+
+                {/* Receive Bank Account (Thai Stocks Only -> Sync to My Ledger) */}
+                {isThaiDividend && (
+                  <div>
+                    <label
+                      htmlFor="div-receive-bank"
+                      className="mb-1.5 block text-xs md:text-sm font-semibold text-slate-700 dark:text-slate-300"
+                    >
+                      บัญชีรับเงินปันผล (ซิงก์เข้า My Ledger)
+                    </label>
+                    <select
+                      id="div-receive-bank"
+                      disabled={submitting}
+                      value={divReceiveBank}
+                      onChange={(e) => setDivReceiveBank(e.target.value)}
+                      className="input-executive w-full px-3 py-2 text-sm md:text-base dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">ไม่ระบุ (ยังไม่ซิงก์เข้า My Ledger)</option>
+                      {DIVIDEND_LEDGER_BANKS.map((bank) => (
+                        <option key={bank} value={bank}>
+                          {bank}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                      {DIVIDEND_BANK_HELP_TEXT}
+                    </p>
+                  </div>
+                )}
 
                 {/* Dividend Notes */}
                 <div>

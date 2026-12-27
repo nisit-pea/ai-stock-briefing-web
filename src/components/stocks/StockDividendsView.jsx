@@ -25,6 +25,14 @@ import {
   extractYearFromDate,
   recalculateStockPortfolio,
 } from '../../utils/stockPortfolioApi';
+import {
+  DIVIDEND_BANK_HELP_TEXT,
+  DIVIDEND_LEDGER_BANKS,
+  DIVIDEND_LEDGER_MIN_DATE,
+  isEligibleForDividendLedgerSync,
+  isThaiDividendStock,
+  syncDividendsToMyLedger,
+} from '../../utils/dividendLedgerSync';
 
 const PAGE_SIZE = 1000;
 const MAX_PAGES = 10;
@@ -61,7 +69,48 @@ function normalizeDividendRow(row) {
     tax_year: resolvedYear,
     note: String(row?.note ?? '').trim(),
     source: row?.source ?? 'WEB',
+    receive_bank: row?.receive_bank ? String(row.receive_bank).trim() : null,
+    my_ledger_tx_id: row?.my_ledger_tx_id ? String(row.my_ledger_tx_id).trim() : null,
+    my_ledger_synced_at: row?.my_ledger_synced_at ?? null,
+    my_ledger_sync_error: row?.my_ledger_sync_error
+      ? String(row.my_ledger_sync_error).trim()
+      : null,
   };
+}
+
+function DividendLedgerStatusBadge({ item, isThaiStock }) {
+  if (!isThaiStock || !item?.payment_date || item.payment_date < DIVIDEND_LEDGER_MIN_DATE) {
+    return null;
+  }
+
+  if (item.my_ledger_sync_error) {
+    return (
+      <span
+        title={item.my_ledger_sync_error}
+        className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--color-critical)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-critical)_12%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-critical)]"
+      >
+        ซิงก์ไม่สำเร็จ
+      </span>
+    );
+  }
+
+  if (item.my_ledger_tx_id) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-success)]">
+        ซิงก์ My Ledger แล้ว
+      </span>
+    );
+  }
+
+  if (item.receive_bank) {
+    return (
+      <span className="inline-flex items-center rounded-full border border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] px-2 py-0.5 text-[10px] font-semibold text-[var(--color-attention)] dark:text-[var(--color-warning)]">
+        รอซิงก์
+      </span>
+    );
+  }
+
+  return null;
 }
 
 export function StockDividendsView({
@@ -72,8 +121,10 @@ export function StockDividendsView({
 }) {
   const [rows, setRows] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [syncingLedger, setSyncingLedger] = useState(false);
   const [errorMsg, setErrorMsg] = useState(null);
   const [toastMsg, setToastMsg] = useState(null);
+  const [warningToastMsg, setWarningToastMsg] = useState(null);
 
   // Filters
   const [selectedYear, setSelectedYear] = useState('ALL');
@@ -104,7 +155,7 @@ export function StockDividendsView({
         const { data, error } = await supabase
           .from('stock_dividends')
           .select(
-            'id, payment_date, symbol, gross_dividend_thb, wht_thb, net_dividend_thb, corp_tax_rate_pct, tax_credit_thb, tax_year, note, source'
+            'id, payment_date, symbol, gross_dividend_thb, wht_thb, net_dividend_thb, corp_tax_rate_pct, tax_credit_thb, tax_year, note, source, receive_bank, my_ledger_tx_id, my_ledger_synced_at, my_ledger_sync_error'
           )
           .order('payment_date', { ascending: false })
           .order('id', { ascending: false })
@@ -130,9 +181,15 @@ export function StockDividendsView({
 
   useEffect(() => {
     if (!toastMsg) return undefined;
-    const timer = setTimeout(() => setToastMsg(null), 4500);
+    const timer = setTimeout(() => setToastMsg(null), 6000);
     return () => clearTimeout(timer);
   }, [toastMsg]);
+
+  useEffect(() => {
+    if (!warningToastMsg) return undefined;
+    const timer = setTimeout(() => setWarningToastMsg(null), 8000);
+    return () => clearTimeout(timer);
+  }, [warningToastMsg]);
 
   useEffect(() => {
     if (!editingRow && !deleteTarget) return undefined;
@@ -172,6 +229,25 @@ export function StockDividendsView({
     return Array.from(symSet).sort((a, b) => a.localeCompare(b));
   }, [rows]);
 
+  const stockBySymbolMap = useMemo(() => {
+    const map = new Map();
+    for (const s of Array.isArray(stocks) ? stocks : []) {
+      const sym = String(s?.symbol ?? '').trim().toUpperCase();
+      if (sym) map.set(sym, s);
+    }
+    return map;
+  }, [stocks]);
+
+  const isRowThaiStock = useCallback(
+    (symbol, fallbackBank = null) => {
+      const sym = String(symbol ?? '').trim().toUpperCase();
+      const matched = sym ? stockBySymbolMap.get(sym) ?? null : null;
+      if (matched) return isThaiDividendStock(matched);
+      return Boolean(fallbackBank);
+    },
+    [stockBySymbolMap]
+  );
+
   const allWatchlistSymbols = useMemo(() => {
     const symSet = new Set(availableSymbols);
     for (const s of Array.isArray(stocks) ? stocks : []) {
@@ -180,6 +256,45 @@ export function StockDividendsView({
     }
     return Array.from(symSet).sort((a, b) => a.localeCompare(b));
   }, [availableSymbols, stocks]);
+
+  const eligibleSyncRows = useMemo(
+    () => rows.filter((r) => isEligibleForDividendLedgerSync(r, stockBySymbolMap)),
+    [rows, stockBySymbolMap]
+  );
+
+  const handleBatchSyncDividendsToLedger = async () => {
+    if (syncingLedger) return;
+    setErrorMsg(null);
+    setToastMsg(null);
+    setWarningToastMsg(null);
+
+    if (eligibleSyncRows.length === 0) {
+      setToastMsg(
+        'ไม่พบรายการปันผลหุ้นไทยปี 2026+ ที่เลือกบัญชีรับเงิน (กสิกรไทย / ไทยพานิชย์ สาขาพะเยา) สำหรับซิงก์'
+      );
+      return;
+    }
+
+    setSyncingLedger(true);
+    try {
+      const res = await syncDividendsToMyLedger(eligibleSyncRows);
+      await fetchDividends();
+
+      const { inserted, updated, skipped, failed } = res.summary;
+      const summaryText = `ซิงก์ปันผลเข้า My Ledger เสร็จสิ้น: เพิ่มใหม่ ${inserted}, อัปเดต ${updated}, ข้ามรายการเดิม ${skipped}, ไม่สำเร็จ ${failed}`;
+      if (failed > 0 || !res.ok) {
+        setWarningToastMsg(
+          res.error ? `${summaryText} (${res.error})` : summaryText
+        );
+      } else {
+        setToastMsg(summaryText);
+      }
+    } catch (err) {
+      setErrorMsg(err?.message ?? 'ไม่สามารถซิงก์ปันผลเข้า My Ledger ได้');
+    } finally {
+      setSyncingLedger(false);
+    }
+  };
 
   const filteredRows = useMemo(() => {
     const q = searchText.trim().toLowerCase();
@@ -233,9 +348,15 @@ export function StockDividendsView({
       corp_tax_rate_pct: String(item.corp_tax_rate_pct ?? 0),
       tax_credit_thb: String(item.tax_credit_thb ?? 0),
       isCreditManual: true,
+      receive_bank: item.receive_bank || '',
       note: item.note || '',
     });
   };
+
+  const isEditFormThaiStock = useMemo(() => {
+    if (!editForm?.symbol) return false;
+    return isRowThaiStock(editForm.symbol, editForm.receive_bank);
+  }, [editForm?.symbol, editForm?.receive_bank, isRowThaiStock]);
 
   const updateEditField = (patch) => {
     setEditForm((prev) => {
@@ -339,9 +460,14 @@ export function StockDividendsView({
           ? Number(((gross.value * finalCorpPct) / (100 - finalCorpPct)).toFixed(2))
           : 0;
 
+    const resolvedReceiveBank =
+      isEditFormThaiStock && DIVIDEND_LEDGER_BANKS.includes(editForm.receive_bank)
+        ? editForm.receive_bank
+        : null;
+
     setActionLoading(true);
     try {
-      const { error: updateErr } = await supabase
+      const { data: savedRow, error: updateErr } = await supabase
         .from('stock_dividends')
         .update({
           payment_date: editForm.payment_date,
@@ -352,19 +478,41 @@ export function StockDividendsView({
           corp_tax_rate_pct: finalCorpPct,
           tax_credit_thb: finalCredit,
           tax_year: extractYearFromDate(editForm.payment_date),
+          receive_bank: resolvedReceiveBank,
           note: String(editForm.note ?? '').trim() || null,
           source: editingRow.source || 'WEB',
         })
-        .eq('id', editingRow.id);
+        .eq('id', editingRow.id)
+        .select('id, payment_date, symbol, net_dividend_thb, note, receive_bank, my_ledger_tx_id')
+        .single();
 
       if (updateErr) throw updateErr;
 
       await recalculateStockPortfolio();
 
-      const msg = `แก้ไขรายการเงินปันผล ${trimmedSymbol} และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`;
+      let msg = `แก้ไขรายการเงินปันผล ${trimmedSymbol} และคำนวณพอร์ตใหม่เรียบร้อยแล้ว`;
+      let warnMsg = null;
+
+      const shouldAutoSync =
+        isEditFormThaiStock &&
+        Boolean(resolvedReceiveBank) &&
+        editForm.payment_date >= DIVIDEND_LEDGER_MIN_DATE &&
+        finalNet > 0 &&
+        Boolean(savedRow?.id);
+
+      if (shouldAutoSync) {
+        const syncRes = await syncDividendsToMyLedger([savedRow]);
+        if (syncRes.ok) {
+          msg = `แก้ไขรายการเงินปันผล ${trimmedSymbol} และซิงก์เข้า My Ledger (${resolvedReceiveBank}) เรียบร้อยแล้ว`;
+        } else {
+          warnMsg = `บันทึกการแก้ไข ${trimmedSymbol} ใน Portfolio แล้ว แต่ซิงก์เข้า My Ledger ไม่สำเร็จ (${syncRes.error ?? 'เชื่อมต่อไม่ได้'}) — สามารถกดปุ่ม "ซิงก์ปันผลหุ้นไทยเข้า My Ledger" ซ้ำได้ภายหลัง`;
+        }
+      }
+
       setEditingRow(null);
       setEditForm(null);
       setToastMsg(msg);
+      if (warnMsg) setWarningToastMsg(warnMsg);
       await fetchDividends();
       onPortfolioMutated?.(msg);
     } catch (err) {
@@ -427,6 +575,25 @@ export function StockDividendsView({
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
+            disabled={syncingLedger || loading}
+            onClick={handleBatchSyncDividendsToLedger}
+            className="btn-pill-outline text-xs md:text-sm"
+          >
+            {syncingLedger ? (
+              <>
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-[var(--brand-primary)]" />
+                <span>กำลังซิงก์เข้า My Ledger...</span>
+              </>
+            ) : (
+              <>
+                <RefreshCw className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+                <span>ซิงก์ปันผลหุ้นไทยเข้า My Ledger</span>
+              </>
+            )}
+          </button>
+
+          <button
+            type="button"
             disabled={loading}
             onClick={fetchDividends}
             className="btn-pill-outline text-xs md:text-sm"
@@ -450,7 +617,7 @@ export function StockDividendsView({
         </div>
       </div>
 
-      {/* Inline Toast / Error */}
+      {/* Inline Toast / Warning / Error */}
       {toastMsg && (
         <div
           role="status"
@@ -464,6 +631,26 @@ export function StockDividendsView({
             type="button"
             onClick={() => setToastMsg(null)}
             className="cursor-pointer rounded-full p-1 hover:bg-[var(--color-success)]/15"
+            aria-label="ปิดการแจ้งเตือน"
+          >
+            <X className="h-3.5 w-3.5" />
+          </button>
+        </div>
+      )}
+
+      {warningToastMsg && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 rounded-2xl border border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,transparent)] px-4 py-3 text-xs md:text-sm font-semibold text-[var(--color-attention)] dark:text-[var(--color-warning)]"
+        >
+          <span className="inline-flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            {warningToastMsg}
+          </span>
+          <button
+            type="button"
+            onClick={() => setWarningToastMsg(null)}
+            className="cursor-pointer rounded-full p-1 hover:bg-[color-mix(in_srgb,var(--color-warning)_18%,transparent)]"
             aria-label="ปิดการแจ้งเตือน"
           >
             <X className="h-3.5 w-3.5" />
@@ -677,83 +864,98 @@ export function StockDividendsView({
           <>
             {/* Mobile Cards */}
             <div className="block space-y-3 p-4 md:hidden">
-              {filteredRows.map((item) => (
-                <article
-                  key={item.id}
-                  className="space-y-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-3.5 text-xs"
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-display text-sm font-bold text-[var(--text-primary)]">
-                      {item.symbol}
-                    </span>
-                    <span className="text-[var(--text-muted)] tabular-nums">
-                      {item.payment_date ? formatDateTH(item.payment_date) : '-'}
-                    </span>
-                  </div>
+              {filteredRows.map((item) => {
+                const thaiStock = isRowThaiStock(item.symbol, item.receive_bank);
+                return (
+                  <article
+                    key={item.id}
+                    className="space-y-2.5 rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] p-3.5 text-xs"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-display text-sm font-bold text-[var(--text-primary)]">
+                          {item.symbol}
+                        </span>
+                        <DividendLedgerStatusBadge item={item} isThaiStock={thaiStock} />
+                      </div>
+                      <span className="text-[var(--text-muted)] tabular-nums">
+                        {item.payment_date ? formatDateTH(item.payment_date) : '-'}
+                      </span>
+                    </div>
 
-                  <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-hairline)] pt-2 tabular-nums">
-                    <div>
-                      <span className="block text-[var(--text-muted)]">ปันผลรับ (THB)</span>
-                      <span className="font-semibold text-[var(--text-primary)]">
-                        {formatThbAmount(item.gross_dividend_thb)}
-                      </span>
+                    <div className="grid grid-cols-2 gap-2 border-t border-[var(--border-hairline)] pt-2 tabular-nums">
+                      <div>
+                        <span className="block text-[var(--text-muted)]">ปันผลรับ (THB)</span>
+                        <span className="font-semibold text-[var(--text-primary)]">
+                          {formatThbAmount(item.gross_dividend_thb)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[var(--text-muted)]">เงินสดรับสุทธิ</span>
+                        <span className="font-bold text-[var(--color-success)]">
+                          {formatThbAmount(item.net_dividend_thb)}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="block text-[var(--text-muted)]">หัก ณ ที่จ่าย</span>
+                        <span className="text-[var(--color-critical)]">
+                          {formatThbAmount(item.wht_thb)}
+                        </span>
+                      </div>
+                      <div className="text-right">
+                        <span className="block text-[var(--text-muted)]">
+                          เครดิตภาษี ({formatNumber(item.corp_tax_rate_pct, 0)}%)
+                        </span>
+                        <span className="font-semibold text-[var(--brand-primary)]">
+                          {formatThbAmount(item.tax_credit_thb)}
+                        </span>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <span className="block text-[var(--text-muted)]">เงินสดรับสุทธิ</span>
-                      <span className="font-bold text-[var(--color-success)]">
-                        {formatThbAmount(item.net_dividend_thb)}
-                      </span>
-                    </div>
-                    <div>
-                      <span className="block text-[var(--text-muted)]">หัก ณ ที่จ่าย</span>
-                      <span className="text-[var(--color-critical)]">
-                        {formatThbAmount(item.wht_thb)}
-                      </span>
-                    </div>
-                    <div className="text-right">
-                      <span className="block text-[var(--text-muted)]">
-                        เครดิตภาษี ({formatNumber(item.corp_tax_rate_pct, 0)}%)
-                      </span>
-                      <span className="font-semibold text-[var(--brand-primary)]">
-                        {formatThbAmount(item.tax_credit_thb)}
-                      </span>
-                    </div>
-                  </div>
 
-                  {item.note && (
-                    <p className="border-t border-[var(--border-hairline)] pt-2 text-[var(--text-secondary)]">
-                      หมายเหตุ: {item.note}
-                    </p>
-                  )}
+                    {item.receive_bank && (
+                      <div className="flex flex-wrap items-center justify-between gap-1.5 border-t border-[var(--border-hairline)] pt-2 text-[var(--text-secondary)]">
+                        <span className="text-[var(--text-muted)]">บัญชีรับเงิน:</span>
+                        <span className="font-semibold text-[var(--text-primary)]">
+                          {item.receive_bank}
+                        </span>
+                      </div>
+                    )}
 
-                  <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-2">
-                    <button
-                      type="button"
-                      onClick={() => openEditModal(item)}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)]"
-                    >
-                      <Pencil className="h-3 w-3" />
-                      <span>แก้ไข</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActionError(null);
-                        setDeleteTarget(item);
-                      }}
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/10 px-3 py-1 text-xs font-semibold text-[var(--color-critical)] hover:bg-[var(--color-critical)] hover:text-white"
-                    >
-                      <Trash2 className="h-3 w-3" />
-                      <span>ลบ</span>
-                    </button>
-                  </div>
-                </article>
-              ))}
+                    {item.note && (
+                      <p className="border-t border-[var(--border-hairline)] pt-2 text-[var(--text-secondary)]">
+                        หมายเหตุ: {item.note}
+                      </p>
+                    )}
+
+                    <div className="flex items-center justify-end gap-2 border-t border-[var(--border-hairline)] pt-2">
+                      <button
+                        type="button"
+                        onClick={() => openEditModal(item)}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3 py-1 text-xs font-semibold text-[var(--text-primary)] hover:border-[var(--brand-primary)] hover:text-[var(--brand-primary)]"
+                      >
+                        <Pencil className="h-3 w-3" />
+                        <span>แก้ไข</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActionError(null);
+                          setDeleteTarget(item);
+                        }}
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/10 px-3 py-1 text-xs font-semibold text-[var(--color-critical)] hover:bg-[var(--color-critical)] hover:text-white"
+                      >
+                        <Trash2 className="h-3 w-3" />
+                        <span>ลบ</span>
+                      </button>
+                    </div>
+                  </article>
+                );
+              })}
             </div>
 
             {/* Desktop Table */}
             <div className="hidden overflow-x-auto md:block">
-              <table className="w-full min-w-[920px] border-collapse text-left">
+              <table className="w-full min-w-[1060px] border-collapse text-left">
                 <thead>
                   <tr className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)] text-xs font-semibold uppercase tracking-[0.03em] text-[var(--text-muted)]">
                     <th className="px-4 py-3">วันที่รับ</th>
@@ -763,72 +965,84 @@ export function StockDividendsView({
                     <th className="px-3 py-3 text-right">เงินสดรับสุทธิ (THB)</th>
                     <th className="px-3 py-3 text-right">ฐานภาษี (%)</th>
                     <th className="px-3 py-3 text-right">เครดิตภาษี (THB)</th>
+                    <th className="px-3 py-3">บัญชีรับเงิน / My Ledger</th>
                     <th className="px-3 py-3">หมายเหตุ</th>
                     <th className="px-4 py-3 text-right">จัดการ</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--border-hairline)] text-xs lg:text-sm">
-                  {filteredRows.map((item) => (
-                    <tr
-                      key={item.id}
-                      className="bg-[var(--bg-card)] transition-colors hover:bg-[var(--bg-surface-soft)]"
-                    >
-                      <td className="whitespace-nowrap px-4 py-3 text-[var(--text-secondary)] tabular-nums">
-                        {item.payment_date ? formatDateTH(item.payment_date) : '-'}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 font-display font-bold text-[var(--text-primary)]">
-                        {item.symbol}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right font-medium text-[var(--text-primary)] tabular-nums">
-                        {formatThbAmount(item.gross_dividend_thb)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right text-[var(--color-critical)] tabular-nums">
-                        {formatThbAmount(item.wht_thb)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-[var(--color-success)] tabular-nums">
-                        {formatThbAmount(item.net_dividend_thb)}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right text-[var(--text-secondary)] tabular-nums">
-                        {item.corp_tax_rate_pct > 0
-                          ? `${formatNumber(item.corp_tax_rate_pct, 0)}%`
-                          : '0%'}
-                      </td>
-                      <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-[var(--brand-primary)] tabular-nums">
-                        {formatThbAmount(item.tax_credit_thb)}
-                      </td>
-                      <td
-                        title={item.note || undefined}
-                        className="max-w-[180px] truncate px-3 py-3 text-xs text-[var(--text-muted)]"
+                  {filteredRows.map((item) => {
+                    const thaiStock = isRowThaiStock(item.symbol, item.receive_bank);
+                    return (
+                      <tr
+                        key={item.id}
+                        className="bg-[var(--bg-card)] transition-colors hover:bg-[var(--bg-surface-soft)]"
                       >
-                        {item.note || '-'}
-                      </td>
-                      <td className="whitespace-nowrap px-4 py-3 text-right">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          <button
-                            type="button"
-                            onClick={() => openEditModal(item)}
-                            title="แก้ไขรายการปันผล"
-                            aria-label={`แก้ไขรายการปันผล ${item.symbol}`}
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
-                          >
-                            <Pencil className="h-3.5 w-3.5" />
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setActionError(null);
-                              setDeleteTarget(item);
-                            }}
-                            title="ลบรายการปันผล"
-                            aria-label={`ลบรายการปันผล ${item.symbol}`}
-                            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/10 text-[var(--color-critical)] transition-colors hover:bg-[var(--color-critical)] hover:text-white"
-                          >
-                            <Trash2 className="h-3.5 w-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  ))}
+                        <td className="whitespace-nowrap px-4 py-3 text-[var(--text-secondary)] tabular-nums">
+                          {item.payment_date ? formatDateTH(item.payment_date) : '-'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 font-display font-bold text-[var(--text-primary)]">
+                          {item.symbol}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-medium text-[var(--text-primary)] tabular-nums">
+                          {formatThbAmount(item.gross_dividend_thb)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right text-[var(--color-critical)] tabular-nums">
+                          {formatThbAmount(item.wht_thb)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-bold text-[var(--color-success)] tabular-nums">
+                          {formatThbAmount(item.net_dividend_thb)}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right text-[var(--text-secondary)] tabular-nums">
+                          {item.corp_tax_rate_pct > 0
+                            ? `${formatNumber(item.corp_tax_rate_pct, 0)}%`
+                            : '0%'}
+                        </td>
+                        <td className="whitespace-nowrap px-3 py-3 text-right font-semibold text-[var(--brand-primary)] tabular-nums">
+                          {formatThbAmount(item.tax_credit_thb)}
+                        </td>
+                        <td className="px-3 py-3 text-xs">
+                          <div className="flex flex-col items-start gap-1">
+                            <span className="font-medium text-[var(--text-primary)]">
+                              {item.receive_bank || '—'}
+                            </span>
+                            <DividendLedgerStatusBadge item={item} isThaiStock={thaiStock} />
+                          </div>
+                        </td>
+                        <td
+                          title={item.note || undefined}
+                          className="max-w-[180px] truncate px-3 py-3 text-xs text-[var(--text-muted)]"
+                        >
+                          {item.note || '-'}
+                        </td>
+                        <td className="whitespace-nowrap px-4 py-3 text-right">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => openEditModal(item)}
+                              title="แก้ไขรายการปันผล"
+                              aria-label={`แก้ไขรายการปันผล ${item.symbol}`}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--border-hairline)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] transition-colors hover:border-[var(--brand-primary)] hover:bg-[var(--brand-tint)] hover:text-[var(--brand-primary)]"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setActionError(null);
+                                setDeleteTarget(item);
+                              }}
+                              title="ลบรายการปันผล"
+                              aria-label={`ลบรายการปันผล ${item.symbol}`}
+                              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-full border border-[var(--color-critical)]/30 bg-[var(--color-critical)]/10 text-[var(--color-critical)] transition-colors hover:bg-[var(--color-critical)] hover:text-white"
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1099,6 +1313,36 @@ export function StockDividendsView({
                     />
                   </div>
                 </div>
+
+                {isEditFormThaiStock && (
+                  <div>
+                    <label
+                      htmlFor="stock-div-edit-receive-bank"
+                      className="mb-1 block font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      บัญชีรับเงินปันผล (ซิงก์เข้า My Ledger)
+                    </label>
+                    <select
+                      id="stock-div-edit-receive-bank"
+                      disabled={actionLoading}
+                      value={editForm.receive_bank}
+                      onChange={(e) =>
+                        setEditForm((p) => ({ ...p, receive_bank: e.target.value }))
+                      }
+                      className="input-executive w-full px-2.5 py-2 text-xs dark:border-slate-700 dark:bg-slate-800 dark:text-slate-100"
+                    >
+                      <option value="">ไม่ระบุ (ยังไม่ซิงก์เข้า My Ledger)</option>
+                      {DIVIDEND_LEDGER_BANKS.map((bank) => (
+                        <option key={bank} value={bank}>
+                          {bank}
+                        </option>
+                      ))}
+                    </select>
+                    <p className="mt-1 text-[11px] leading-relaxed text-slate-500 dark:text-slate-400">
+                      {DIVIDEND_BANK_HELP_TEXT}
+                    </p>
+                  </div>
+                )}
 
                 <div>
                   <label className="mb-1 block font-semibold text-slate-700 dark:text-slate-200">
