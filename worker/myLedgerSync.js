@@ -1,3 +1,5 @@
+import { syncTaxIncomesForYear } from './taxIncomesSync.js';
+
 const SOURCE_NAME = 'my-ledger';
 
 const ALLOWED_CATEGORIES = [
@@ -203,7 +205,10 @@ export async function handleSyncMyLedger(request, env) {
   const myLedgerApiUrl = String(env?.MY_LEDGER_API_URL ?? '')
     .trim()
     .replace(/\/+$/, '');
-  const myLedgerApiKey = String(env?.MY_LEDGER_API_KEY ?? '').trim();
+  // Support both INTEGRATION_API_KEY and MY_LEDGER_API_KEY server-side secrets
+  const myLedgerApiKey = String(
+    env?.INTEGRATION_API_KEY ?? env?.MY_LEDGER_API_KEY ?? ''
+  ).trim();
 
   // 1. Validate Supabase Auth Bearer token
   const authHeader = request.headers.get('Authorization') ?? '';
@@ -255,7 +260,7 @@ export async function handleSyncMyLedger(request, env) {
       {
         ok: false,
         error:
-          'Server configuration error: กรุณาตั้งค่า MY_LEDGER_API_URL และ MY_LEDGER_API_KEY ในฝั่ง Server',
+          'Server configuration error: กรุณาตั้งค่า MY_LEDGER_API_URL และ INTEGRATION_API_KEY (หรือ MY_LEDGER_API_KEY) ในฝั่ง Server',
       },
       500
     );
@@ -518,6 +523,36 @@ export async function handleSyncMyLedger(request, env) {
     }
   }
 
+  // 10. Unified 1-Click Sync: also sync 4-category gross incomes into external_tax_incomes
+  let savedTaxIncomes = [];
+  let taxIncomesError = null;
+  try {
+    const incomeSyncRes = await syncTaxIncomesForYear({
+      supabaseUrl,
+      supabaseAnonKey,
+      accessToken,
+      myLedgerApiUrl,
+      integrationApiKey: myLedgerApiKey,
+      taxYear,
+    });
+    savedTaxIncomes = incomeSyncRes.categories;
+  } catch (err) {
+    console.error('Unified sync tax-incomes error:', err);
+    taxIncomesError = err?.message ?? 'ไม่สามารถซิงก์เงินได้ 4 หมวดจาก My Ledger ได้';
+    return jsonResponse(
+      {
+        ok: false,
+        error: taxIncomesError,
+        tax_year: taxYear,
+        synced_at: nowIso,
+        synced_count: savedRows.length,
+        rows: savedRows,
+        withholding_tax: savedWithholdingTax,
+      },
+      err?.status ?? 502
+    );
+  }
+
   return jsonResponse(
     {
       ok: true,
@@ -526,6 +561,8 @@ export async function handleSyncMyLedger(request, env) {
       synced_count: savedRows.length,
       rows: savedRows,
       withholding_tax: savedWithholdingTax,
+      tax_incomes_count: savedTaxIncomes.length,
+      tax_incomes: savedTaxIncomes,
     },
     200
   );

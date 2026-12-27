@@ -5,6 +5,7 @@ import {
   createDefaultTaxRule,
   createDefaultUserProfile,
   EXTERNAL_TAX_CATEGORIES,
+  EXTERNAL_TAX_INCOME_CATEGORIES,
   normalizeTaxRule,
   normalizeUserProfile,
 } from '../utils/taxCalculations';
@@ -12,6 +13,9 @@ import {
 const ADD_TX_TYPES = new Set(['BUY', 'SWITCH_IN']);
 const EXTERNAL_CATEGORY_ORDER = new Map(
   EXTERNAL_TAX_CATEGORIES.map((c, idx) => [c.key, idx])
+);
+const EXTERNAL_INCOME_CATEGORY_ORDER = new Map(
+  EXTERNAL_TAX_INCOME_CATEGORIES.map((c, idx) => [c.key, idx])
 );
 
 function normalizeExternalRow(row) {
@@ -43,6 +47,33 @@ function normalizeExternalWithholdingRow(row) {
   };
 }
 
+function normalizeExternalIncomeRow(row) {
+  const rawMonthly = Array.isArray(row?.monthly_breakdown) ? row.monthly_breakdown : [];
+  const monthlyBreakdown = rawMonthly
+    .map((m) => ({
+      month: Math.floor(toFiniteNumber(m?.month) ?? 0),
+      gross_income_thb: toFiniteNumber(m?.gross_income_thb ?? m?.gross_income ?? m?.amount_thb) ?? 0,
+      wht_amount_thb: toFiniteNumber(m?.wht_amount_thb ?? m?.wht_amount ?? m?.wht) ?? 0,
+      item_count: Math.max(0, Math.floor(toFiniteNumber(m?.item_count ?? m?.count) ?? 0)),
+    }))
+    .filter((m) => m.month >= 1 && m.month <= 12)
+    .sort((a, b) => a.month - b.month);
+
+  return {
+    id: row?.id,
+    tax_year: Number(row?.tax_year) || 2026,
+    source: row?.source ?? 'my-ledger',
+    category_name: String(row?.category_name ?? '').trim(),
+    gross_income_thb: toFiniteNumber(row?.gross_income_thb) ?? 0,
+    wht_amount_thb: toFiniteNumber(row?.wht_amount_thb) ?? 0,
+    item_count: Math.max(0, Math.floor(toFiniteNumber(row?.item_count) ?? 0)),
+    monthly_breakdown: monthlyBreakdown,
+    is_enabled: Boolean(row?.is_enabled),
+    synced_at: row?.synced_at ?? null,
+    updated_at: row?.updated_at ?? null,
+  };
+}
+
 function resolveRecordYear(explicitYear, dateStr) {
   const yr = Number(explicitYear);
   if (Number.isFinite(yr) && yr >= 1900 && yr <= 2200) return yr;
@@ -71,6 +102,7 @@ export function useTaxDeduction(selectedTaxYear) {
   });
   const [externalDeductions, setExternalDeductions] = useState([]);
   const [externalWithholdingTax, setExternalWithholdingTax] = useState(null);
+  const [externalTaxIncomes, setExternalTaxIncomes] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -87,8 +119,16 @@ export function useTaxDeduction(selectedTaxYear) {
     try {
       const targetYear = Number(selectedTaxYear) || 2026;
 
-      const [rulesRes, profileRes, otherTxRes, insPayRes, stockDivRes, extDedRes, extWhtRes] =
-        await Promise.all([
+      const [
+        rulesRes,
+        profileRes,
+        otherTxRes,
+        insPayRes,
+        stockDivRes,
+        extDedRes,
+        extWhtRes,
+        extIncRes,
+      ] = await Promise.all([
           supabase
             .from('tax_rules_config')
             .select('*')
@@ -123,6 +163,13 @@ export function useTaxDeduction(selectedTaxYear) {
             .eq('source', 'my-ledger')
             .eq('tax_year', targetYear)
             .maybeSingle(),
+          supabase
+            .from('external_tax_incomes')
+            .select(
+              'id, tax_year, source, category_name, gross_income_thb, wht_amount_thb, item_count, monthly_breakdown, is_enabled, synced_at, updated_at'
+            )
+            .eq('source', 'my-ledger')
+            .eq('tax_year', targetYear),
         ]);
 
       if (rulesRes.error) throw rulesRes.error;
@@ -135,6 +182,9 @@ export function useTaxDeduction(selectedTaxYear) {
       }
       if (extWhtRes.error) {
         console.warn('Failed to fetch external_withholding_tax:', extWhtRes.error);
+      }
+      if (extIncRes.error) {
+        console.warn('Failed to fetch external_tax_incomes:', extIncRes.error);
       }
 
       // 1. Rules config map + available years list
@@ -244,6 +294,15 @@ export function useTaxDeduction(selectedTaxYear) {
         );
       setExternalDeductions(normalizedExt);
       setExternalWithholdingTax(normalizeExternalWithholdingRow(extWhtRes?.data ?? null));
+
+      const normalizedExtIncomes = (Array.isArray(extIncRes?.data) ? extIncRes.data : [])
+        .map(normalizeExternalIncomeRow)
+        .sort(
+          (a, b) =>
+            (EXTERNAL_INCOME_CATEGORY_ORDER.get(a.category_name) ?? 99) -
+            (EXTERNAL_INCOME_CATEGORY_ORDER.get(b.category_name) ?? 99)
+        );
+      setExternalTaxIncomes(normalizedExtIncomes);
     } catch (err) {
       setError(err?.message ?? 'ไม่สามารถโหลดข้อมูลการวางแผนลดหย่อนภาษีได้');
     } finally {
@@ -418,8 +477,35 @@ export function useTaxDeduction(selectedTaxYear) {
     }
   }, []);
 
+  const toggleExternalIncome = useCallback(async (rowId, nextEnabled) => {
+    if (!supabase) throw new Error('ยังไม่ได้ตั้งค่าการเชื่อมต่อ Supabase');
+    if (!rowId) return;
+
+    const nowIso = new Date().toISOString();
+    setExternalTaxIncomes((prev) =>
+      prev.map((row) =>
+        row.id === rowId ? { ...row, is_enabled: Boolean(nextEnabled), updated_at: nowIso } : row
+      )
+    );
+
+    const { error: updateErr } = await supabase
+      .from('external_tax_incomes')
+      .update({ is_enabled: Boolean(nextEnabled), updated_at: nowIso })
+      .eq('id', rowId);
+
+    if (updateErr) {
+      setExternalTaxIncomes((prev) =>
+        prev.map((row) =>
+          row.id === rowId ? { ...row, is_enabled: !nextEnabled } : row
+        )
+      );
+      throw updateErr;
+    }
+  }, []);
+
   const lastExternalSyncedAt = [
     ...externalDeductions.map((r) => r?.synced_at),
+    ...externalTaxIncomes.map((r) => r?.synced_at),
     externalWithholdingTax?.synced_at,
   ].reduce((latest, ts) => {
     if (!ts) return latest;
@@ -437,6 +523,7 @@ export function useTaxDeduction(selectedTaxYear) {
     autoData,
     externalDeductions,
     externalWithholdingTax,
+    externalTaxIncomes,
     lastExternalSyncedAt,
     loading,
     error,
@@ -446,5 +533,6 @@ export function useTaxDeduction(selectedTaxYear) {
     syncMyLedger,
     toggleExternalDeduction,
     toggleExternalWithholdingTax,
+    toggleExternalIncome,
   };
 }

@@ -5,6 +5,8 @@ import {
   Building,
   Calculator,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   CloudDownload,
   Coins,
   HeartPulse,
@@ -32,12 +34,28 @@ import {
   calculateThaiPersonalTax,
   createDefaultUserProfile,
   EXTERNAL_TAX_CATEGORIES,
+  EXTERNAL_TAX_INCOME_CATEGORIES,
 } from '../../utils/taxCalculations';
 import { TaxRulesModal } from './TaxRulesModal';
 
 const EXTERNAL_CATEGORY_META_MAP = new Map(
   EXTERNAL_TAX_CATEGORIES.map((item) => [item.key, item])
 );
+
+const THAI_SHORT_MONTHS = [
+  'ม.ค.',
+  'ก.พ.',
+  'มี.ค.',
+  'เม.ย.',
+  'พ.ค.',
+  'มิ.ย.',
+  'ก.ค.',
+  'ส.ค.',
+  'ก.ย.',
+  'ต.ค.',
+  'พ.ย.',
+  'ธ.ค.',
+];
 
 function parseNumInput(raw) {
   if (raw === null || raw === undefined) return 0;
@@ -228,6 +246,8 @@ export function TaxDeductionDashboard() {
   const [savingProfile, setSavingProfile] = useState(false);
   const [syncingMyLedger, setSyncingMyLedger] = useState(false);
   const [togglingIds, setTogglingIds] = useState({});
+  const [togglingIncomeIds, setTogglingIncomeIds] = useState({});
+  const [expandedIncomeCategories, setExpandedIncomeCategories] = useState({});
   const [togglingWht, setTogglingWht] = useState(false);
   const [isDirty, setIsDirty] = useState(false);
   const [toastMsg, setToastMsg] = useState(null);
@@ -243,6 +263,7 @@ export function TaxDeductionDashboard() {
     autoData,
     externalDeductions,
     externalWithholdingTax,
+    externalTaxIncomes,
     lastExternalSyncedAt,
     loading,
     error,
@@ -252,6 +273,7 @@ export function TaxDeductionDashboard() {
     syncMyLedger,
     toggleExternalDeduction,
     toggleExternalWithholdingTax,
+    toggleExternalIncome,
   } = useTaxDeduction(selectedTaxYear);
 
   const [draft, setDraft] = useState(() =>
@@ -288,9 +310,30 @@ export function TaxDeductionDashboard() {
         autoData,
         externalDeductions,
         externalWithholdingTax,
+        externalTaxIncomes,
       }),
-    [activeRule, numericDraftProfile, autoData, externalDeductions, externalWithholdingTax]
+    [
+      activeRule,
+      numericDraftProfile,
+      autoData,
+      externalDeductions,
+      externalWithholdingTax,
+      externalTaxIncomes,
+    ]
   );
+
+  const incomeRowsByCategory = useMemo(() => {
+    const map = new Map();
+    for (const row of externalTaxIncomes) {
+      if (row?.category_name) {
+        map.set(row.category_name, row);
+      }
+    }
+    return EXTERNAL_TAX_INCOME_CATEGORIES.map((meta) => ({
+      meta,
+      row: map.get(meta.key) ?? null,
+    }));
+  }, [externalTaxIncomes]);
 
   const { active, rules, withDiv, withoutDiv, dividendInclusionAdvantageThb } = taxCalc;
 
@@ -331,18 +374,42 @@ export function TaxDeductionDashboard() {
     setSyncingMyLedger(true);
     try {
       const result = await syncMyLedger();
-      const count = result?.synced_count ?? 0;
+      const dedCount = result?.synced_count ?? 0;
+      const incCount = result?.tax_incomes_count ?? 0;
       const hasWht = Boolean(result?.withholding_tax);
       setToastMsg(
-        count > 0 || hasWht
-          ? `ซิงก์ข้อมูลจาก My Ledger ปี ${selectedTaxYear + 543} สำเร็จ (${count} หมวดลดหย่อน${hasWht ? ' + ข้อมูลหัก ณ ที่จ่าย' : ''})`
-          : `ซิงก์ข้อมูลจาก My Ledger ปี ${selectedTaxYear + 543} เรียบร้อยแล้ว (ไม่พบรายการใหม่)`
+        `ซิงก์ข้อมูลจาก My Ledger ปี ${selectedTaxYear + 543} สำเร็จ (เงินได้ ${incCount} หมวด${hasWht ? ' + ภาษีหัก ณ ที่จ่าย' : ''}${dedCount > 0 ? ` + ลดหย่อน ${dedCount} หมวด` : ''})`
       );
     } catch (err) {
       setActionError(err?.message ?? 'ไม่สามารถซิงก์ข้อมูลจาก My Ledger ได้');
     } finally {
       setSyncingMyLedger(false);
     }
+  };
+
+  const handleToggleExternalIncome = async (row) => {
+    if (!row?.id || togglingIncomeIds[row.id]) return;
+    setActionError(null);
+    const nextEnabled = !row.is_enabled;
+    setTogglingIncomeIds((prev) => ({ ...prev, [row.id]: true }));
+    try {
+      await toggleExternalIncome(row.id, nextEnabled);
+    } catch (err) {
+      setActionError(err?.message ?? 'ไม่สามารถบันทึกสถานะเปิด/ปิดหมวดเงินได้ได้');
+    } finally {
+      setTogglingIncomeIds((prev) => {
+        const next = { ...prev };
+        delete next[row.id];
+        return next;
+      });
+    }
+  };
+
+  const toggleExpandIncomeMonth = (categoryKey) => {
+    setExpandedIncomeCategories((prev) => ({
+      ...prev,
+      [categoryKey]: !prev[categoryKey],
+    }));
   };
 
   const handleToggleExternalCategory = async (row) => {
@@ -573,6 +640,12 @@ export function TaxDeductionDashboard() {
           </p>
           <div className="mt-2 space-y-0.5 text-[11px] text-[var(--text-muted)] tabular-nums">
             <div>เงินได้พึงประเมิน: {formatThbAmount(active.assessableIncome)}</div>
+            {(active.myLedgerGrossIncomeThb > 0 || active.manualBaseIncomeThb > 0) && (
+              <div>
+                My Ledger {formatThbAmount(active.myLedgerGrossIncomeThb)} + กรอกเอง{' '}
+                {formatThbAmount(active.manualBaseIncomeThb)}
+              </div>
+            )}
             <div>หักค่าใช้จ่าย + ลดหย่อน: {formatThbAmount(active.expenseDeduction + active.totalDeductions)}</div>
           </div>
         </div>
@@ -662,37 +735,35 @@ export function TaxDeductionDashboard() {
         </div>
       </section>
 
-      {/* External Tax Deductions & Withholding Tax from My Ledger */}
+      {/* External Annual Incomes from My Ledger (4 Categories — Gross) + 1-Click Unified Sync */}
       <section
-        aria-label="ข้อมูลจาก My Ledger"
+        aria-label="เงินได้รายปีจาก My Ledger (4 หมวด)"
         className="card-executive overflow-hidden"
       >
         <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
           <div className="flex items-start gap-3">
             <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
-              <CloudDownload className="h-4.5 w-4.5" />
+              <Wallet className="h-4.5 w-4.5" />
             </span>
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <h3 className="font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
-                  ข้อมูลจาก My Ledger (ปีภาษี {selectedTaxYear + 543})
+                  เงินได้รายปีจาก My Ledger (4 หมวด)
                 </h3>
-                {active.externalTotalEnabledThb > 0 && (
-                  <span className="rounded-full border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-success)] tabular-nums">
-                    ลดหย่อน {formatThbAmount(active.externalTotalEnabledThb)}
-                  </span>
-                )}
-                {active.externalWhtAmountThb > 0 && (
+                <span className="rounded-full bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
+                  ปีภาษี {selectedTaxYear + 543}
+                </span>
+                {active.externalIncomesGrossThb > 0 && (
                   <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_35%,transparent)] bg-[var(--brand-tint)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--brand-primary)] tabular-nums">
-                    WHT {formatThbAmount(active.externalWhtAmountThb)}
+                    รวมเข้าฐานภาษี {formatThbAmount(active.externalIncomesGrossThb)}
                   </span>
                 )}
               </div>
               <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                ซิงก์สรุปรายได้หัก ณ ที่จ่ายและยอดลดหย่อนจาก My Ledger ผ่าน Server API — เลือกเปิด/ปิดรายหมวดเพื่อป้องกันการนับซ้ำ
+                ซิงก์เงินได้ก่อนหักภาษี (Gross) 4 หมวด พร้อมภาษีหัก ณ ที่จ่าย และค่าลดหย่อนในคลิกเดียว — ยอด WHT ในกล่องนี้ใช้แสดงตรวจสอบรายเดือนเท่านั้น (ไม่บวกซ้ำ)
                 {lastExternalSyncedAt && (
                   <span className="ml-1.5 font-medium text-[var(--text-secondary)] tabular-nums">
-                    • ซิงก์ล่าสุด {formatDateTimeTH(lastExternalSyncedAt)}
+                    • ซิงก์ล่าสุด {formatDateTimeTH(lastExternalSyncedAt)} น.
                   </span>
                 )}
               </p>
@@ -713,7 +784,273 @@ export function TaxDeductionDashboard() {
             ) : (
               <>
                 <RefreshCw className="h-3.5 w-3.5" />
-                <span>ซิงก์ยอดจาก My Ledger</span>
+                <span>ซิงก์รายได้ &amp; หัก ณ ที่จ่ายจาก My Ledger</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Income Source Summary Strip: My Ledger vs Manual */}
+        <div className="grid grid-cols-1 gap-2.5 border-b border-[var(--border-hairline)] bg-[var(--bg-surface-soft)]/70 px-4 py-3 sm:grid-cols-3 sm:px-5 tabular-nums">
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">
+              จาก My Ledger (หมวดที่เปิด)
+            </div>
+            <div className="mt-0.5 font-display text-sm font-bold text-[var(--brand-primary)] md:text-base">
+              {formatThbAmount(active.myLedgerGrossIncomeThb)}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-card)] px-3.5 py-2.5">
+            <div className="text-[11px] font-medium text-[var(--text-muted)]">
+              กรอกเอง (เงินเดือน + รายได้อื่น)
+            </div>
+            <div className="mt-0.5 font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
+              {formatThbAmount(active.manualBaseIncomeThb)}
+            </div>
+          </div>
+          <div className="rounded-2xl border border-[color-mix(in_srgb,var(--brand-primary)_28%,transparent)] bg-[var(--brand-tint)] px-3.5 py-2.5">
+            <div className="text-[11px] font-semibold text-[var(--brand-primary)]">
+              ฐานเงินได้ประเมินรวม (ก่อนปันผล)
+            </div>
+            <div className="mt-0.5 font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
+              {formatThbAmount(active.baseAssessableIncome)}
+            </div>
+          </div>
+        </div>
+
+        {/* Duplicate Salary Warning */}
+        {active.hasSalaryDuplicateRisk && (
+          <div
+            role="status"
+            className="flex items-start gap-2.5 border-b border-[color-mix(in_srgb,var(--color-warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,transparent)] px-4 py-3 text-xs font-medium text-[var(--color-attention)] dark:text-[var(--color-warning)] sm:px-5"
+          >
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
+            <span>
+              ตรวจพบว่าคุณกรอก <strong>เงินเดือน + โบนัสรวมทั้งปี</strong> ด้วยมือไว้ (
+              <span className="tabular-nums">
+                {formatThbAmount(numericDraftProfile.annual_salary_thb)}
+              </span>
+              ) และเปิดสวิตช์หมวด <strong>เงินเดือน</strong> จาก My Ledger พร้อมกัน —
+              หากเป็นยอดเดียวกัน กรุณาปรับช่องกรอกมือเป็น 0 หรือปิดสวิตช์หมวดเงินเดือนเพื่อป้องกันการนับรายได้ซ้ำ
+            </span>
+          </div>
+        )}
+
+        {externalTaxIncomes.length === 0 ? (
+          <div className="px-4 py-6 text-center text-xs text-[var(--text-muted)] md:text-sm sm:px-5">
+            ยังไม่มีข้อมูลเงินได้ 4 หมวดจาก My Ledger สำหรับปีภาษี {selectedTaxYear + 543} ({selectedTaxYear}) — กดปุ่ม{' '}
+            <strong className="font-semibold text-[var(--text-primary)]">
+              &quot;ซิงก์รายได้ &amp; หัก ณ ที่จ่ายจาก My Ledger&quot;
+            </strong>{' '}
+            ด้านบนเพื่อดึงข้อมูลอัตโนมัติ
+          </div>
+        ) : (
+          <div className="divide-y divide-[var(--border-hairline)]">
+            {incomeRowsByCategory.map(({ meta, row }) => {
+              const isEnabled = Boolean(row?.is_enabled);
+              const grossVal = row?.gross_income_thb ?? 0;
+              const whtVal = row?.wht_amount_thb ?? 0;
+              const countVal = row?.item_count ?? 0;
+              const monthlyList = row?.monthly_breakdown ?? [];
+              const monthlyByNum = new Map(monthlyList.map((m) => [m.month, m]));
+              const isExpanded = Boolean(expandedIncomeCategories[meta.key]);
+              const isBusy = Boolean(row?.id && togglingIncomeIds[row.id]);
+
+              return (
+                <div
+                  key={meta.key}
+                  className={`transition-colors ${
+                    isEnabled ? 'bg-[var(--bg-card)]' : 'bg-[var(--bg-surface-soft)]/80'
+                  }`}
+                >
+                  <div className="flex flex-col gap-3 px-4 py-3.5 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+                    <div className={`min-w-0 flex-1 ${isEnabled ? '' : 'opacity-75'}`}>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-bold text-[var(--text-primary)] md:text-sm">
+                          {meta.label}
+                        </span>
+                        <span className="rounded-full bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
+                          {formatNumber(countVal, 0)} รายการ
+                        </span>
+                        <span
+                          className={`rounded-full px-2.5 py-0.5 text-[10px] font-semibold ${
+                            isEnabled
+                              ? 'bg-[var(--brand-tint)] text-[var(--brand-primary)]'
+                              : 'bg-[var(--bg-surface-soft)] text-[var(--text-muted)]'
+                          }`}
+                        >
+                          {isEnabled ? 'รวมในฐานภาษีแล้ว' : 'ปิดไว้'}
+                        </span>
+                      </div>
+
+                      <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-[var(--text-muted)]">
+                        {whtVal > 0 && (
+                          <span className="tabular-nums">
+                            WHT อ้างอิง {formatThbAmount(whtVal)} (ไม่บวกซ้ำ)
+                          </span>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => toggleExpandIncomeMonth(meta.key)}
+                          className="inline-flex cursor-pointer items-center gap-1 rounded-full text-[11px] font-semibold text-[var(--brand-primary)] transition-opacity hover:opacity-80"
+                        >
+                          <span>
+                            {isExpanded
+                              ? 'ซ่อนรายละเอียดรายเดือน'
+                              : 'ดูรายละเอียดรายเดือน (ม.ค.–ธ.ค.)'}
+                          </span>
+                          {isExpanded ? (
+                            <ChevronUp className="h-3.5 w-3.5" />
+                          ) : (
+                            <ChevronDown className="h-3.5 w-3.5" />
+                          )}
+                        </button>
+                      </div>
+                    </div>
+
+                    <div className="flex items-center justify-between gap-4 sm:justify-end">
+                      <div className="text-right tabular-nums">
+                        <div className="text-[10px] font-medium text-[var(--text-muted)]">
+                          ยอดก่อนหักทั้งปี (Gross)
+                        </div>
+                        <div
+                          className={`font-display text-sm font-bold md:text-base ${
+                            isEnabled
+                              ? 'text-[var(--text-primary)]'
+                              : 'text-[var(--text-muted)] line-through'
+                          }`}
+                        >
+                          {formatThbAmount(grossVal)}
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        role="switch"
+                        aria-checked={isEnabled}
+                        aria-label={`เปิดหรือปิดการนำเงินได้หมวด ${meta.label} ไปคำนวณภาษี`}
+                        disabled={!row?.id || isBusy}
+                        onClick={() => row && handleToggleExternalIncome(row)}
+                        className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand-primary)] focus-visible:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 ${
+                          isEnabled
+                            ? 'bg-[var(--brand-primary)]'
+                            : 'bg-[var(--border-input)]'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-4.5 w-4.5 transform rounded-full bg-white shadow-xs transition-transform ${
+                            isEnabled ? 'translate-x-5.5' : 'translate-x-1'
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* Expandable 12-Month Breakdown (Jan - Dec) */}
+                  {isExpanded && (
+                    <div className="border-t border-[var(--border-hairline)] bg-[var(--bg-surface-soft)]/55 px-4 py-3.5 sm:px-5">
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 tabular-nums">
+                        {THAI_SHORT_MONTHS.map((monthLabel, idx) => {
+                          const monthNum = idx + 1;
+                          const mData = monthlyByNum.get(monthNum) ?? null;
+                          const mGross = mData?.gross_income_thb ?? 0;
+                          const mWht = mData?.wht_amount_thb ?? 0;
+                          const mCount = mData?.item_count ?? 0;
+                          const hasData = mGross > 0 || mWht > 0 || mCount > 0;
+
+                          return (
+                            <div
+                              key={monthNum}
+                              className={`rounded-2xl border px-3 py-2 text-xs ${
+                                hasData
+                                  ? 'border-[var(--border-hairline)] bg-[var(--bg-card)]'
+                                  : 'border-transparent bg-[var(--bg-surface-soft)] opacity-60'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-1">
+                                <span className="font-bold text-[var(--text-primary)]">
+                                  {monthLabel}
+                                </span>
+                                {mCount > 0 && (
+                                  <span className="text-[10px] text-[var(--text-muted)]">
+                                    {mCount} รายการ
+                                  </span>
+                                )}
+                              </div>
+                              <div className="mt-1 font-display text-xs font-bold text-[var(--text-primary)]">
+                                {mGross > 0 ? formatThbAmount(mGross) : '—'}
+                              </div>
+                              <div className="mt-0.5 text-[10px] text-[var(--text-muted)]">
+                                WHT: {mWht > 0 ? formatThbAmount(mWht) : '—'}
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                      <p className="mt-2.5 text-[11px] text-[var(--text-muted)]">
+                        * ยอด WHT รายเดือนแสดงเพื่อตรวจสอบความถูกต้องเท่านั้น ระบบคำนวณภาษีหัก ณ ที่จ่ายจากกล่อง WHT ด้านล่างเพียงแหล่งเดียวเพื่อป้องกันการบวกซ้ำ
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* External Tax Deductions & Withholding Tax from My Ledger */}
+      <section
+        aria-label="ข้อมูลจาก My Ledger"
+        className="card-executive overflow-hidden"
+      >
+        <div className="flex flex-col gap-3 border-b border-[var(--border-hairline)] px-4 py-4 sm:flex-row sm:items-center sm:justify-between sm:px-5">
+          <div className="flex items-start gap-3">
+            <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-[var(--brand-tint)] text-[var(--brand-primary)]">
+              <CloudDownload className="h-4.5 w-4.5" />
+            </span>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <h3 className="font-display text-sm font-bold text-[var(--text-primary)] md:text-base">
+                  ภาษีหัก ณ ที่จ่าย &amp; ค่าลดหย่อนจาก My Ledger (ปีภาษี {selectedTaxYear + 543})
+                </h3>
+                {active.externalTotalEnabledThb > 0 && (
+                  <span className="rounded-full border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--color-success)] tabular-nums">
+                    ลดหย่อน {formatThbAmount(active.externalTotalEnabledThb)}
+                  </span>
+                )}
+                {active.externalWhtAmountThb > 0 && (
+                  <span className="rounded-full border border-[color-mix(in_srgb,var(--brand-primary)_35%,transparent)] bg-[var(--brand-tint)] px-2.5 py-0.5 text-[11px] font-bold text-[var(--brand-primary)] tabular-nums">
+                    WHT {formatThbAmount(active.externalWhtAmountThb)}
+                  </span>
+                )}
+              </div>
+              <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                ซิงก์พร้อมกันกับเงินได้ 4 หมวดด้านบนผ่าน Server API — เลือกเปิด/ปิดรายหมวดเพื่อป้องกันการนับซ้ำ
+                {lastExternalSyncedAt && (
+                  <span className="ml-1.5 font-medium text-[var(--text-secondary)] tabular-nums">
+                    • ซิงก์ล่าสุด {formatDateTimeTH(lastExternalSyncedAt)} น.
+                  </span>
+                )}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            disabled={syncingMyLedger}
+            onClick={handleSyncMyLedger}
+            className="btn-pill-outline shrink-0 text-xs md:text-sm"
+          >
+            {syncingMyLedger ? (
+              <>
+                <Loader2 className="h-4 w-4 animate-spin text-[var(--brand-primary)]" />
+                <span>กำลังซิงก์...</span>
+              </>
+            ) : (
+              <>
+                <RefreshCw className="h-3.5 w-3.5 text-[var(--brand-primary)]" />
+                <span>ซิงก์ทั้งหมดอีกครั้ง</span>
               </>
             )}
           </button>
@@ -723,7 +1060,7 @@ export function TaxDeductionDashboard() {
           <div className="px-4 py-6 text-center text-xs text-[var(--text-muted)] md:text-sm sm:px-5">
             ยังไม่มีข้อมูลที่ซิงก์จาก My Ledger สำหรับปีภาษี {selectedTaxYear + 543} ({selectedTaxYear}) — กดปุ่ม{' '}
             <strong className="font-semibold text-[var(--text-primary)]">
-              &quot;ซิงก์ยอดจาก My Ledger&quot;
+              &quot;ซิงก์รายได้ &amp; หัก ณ ที่จ่ายจาก My Ledger&quot;
             </strong>{' '}
             ด้านบนเพื่อดึงข้อมูลอัตโนมัติ
           </div>
@@ -741,17 +1078,25 @@ export function TaxDeductionDashboard() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="text-xs font-bold text-[var(--text-primary)] md:text-sm">
-                      รายได้ที่มีการหัก ณ ที่จ่าย (จาก My Ledger)
+                      ภาษีหัก ณ ที่จ่ายสะสม (จาก My Ledger)
                     </span>
                     <span className="rounded-full bg-[var(--bg-surface-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--text-secondary)] tabular-nums">
                       {formatNumber(externalWithholdingTax.item_count, 0)} รายการ
                     </span>
-                    <span className="rounded-full border border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-attention)] dark:text-[var(--color-warning)]">
-                      ระวังนับซ้ำหากกรอกเองแล้ว
-                    </span>
+                    {active.isWhtGrossSuperseded ? (
+                      <span className="rounded-full border border-[color-mix(in_srgb,var(--color-success)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-success)_12%,transparent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-success)]">
+                        ป้องกันนับซ้ำแล้ว (ใช้เฉพาะ WHT)
+                      </span>
+                    ) : (
+                      <span className="rounded-full border border-[color-mix(in_srgb,var(--color-warning)_40%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_14%,transparent)] px-2.5 py-0.5 text-[10px] font-semibold text-[var(--color-attention)] dark:text-[var(--color-warning)]">
+                        ระวังนับซ้ำหากกรอกเองแล้ว
+                      </span>
+                    )}
                   </div>
                   <p className="mt-0.5 text-[11px] text-[var(--text-muted)]">
-                    เมื่อเปิดใช้งาน จะนำยอดรายได้ก่อนหักภาษี (Gross) ไปรวมในรายได้พึงประเมิน และนำ WHT ไปหักลดภาษีที่ต้องชำระเพิ่ม / ขอคืนภาษี
+                    {active.isWhtGrossSuperseded
+                      ? 'ระบบใช้ฐานรายได้จากกล่อง "เงินได้รายปี 4 หมวด" ด้านบนแทนยอด Gross นี้โดยอัตโนมัติ — สวิตช์นี้ใช้ควบคุมการนำยอด WHT ไปหักลดภาษีที่ต้องชำระเพิ่ม / ขอคืนภาษีเท่านั้น'
+                      : 'เมื่อเปิดใช้งาน จะนำยอดรายได้ก่อนหักภาษี (Gross) ไปรวมในรายได้พึงประเมิน และนำ WHT ไปหักลดภาษีที่ต้องชำระเพิ่ม / ขอคืนภาษี'}
                   </p>
                 </div>
 
@@ -759,13 +1104,15 @@ export function TaxDeductionDashboard() {
                   <div className="flex flex-wrap items-center gap-4 text-right tabular-nums">
                     <div>
                       <div className="text-[10px] font-medium text-[var(--text-muted)]">
-                        รายได้ก่อนหักภาษี (Gross)
+                        {active.isWhtGrossSuperseded
+                          ? 'Gross อ้างอิง (ไม่บวกซ้ำ)'
+                          : 'รายได้ก่อนหักภาษี (Gross)'}
                       </div>
                       <div
                         className={`font-display text-sm font-bold md:text-base ${
-                          externalWithholdingTax.is_enabled
-                            ? 'text-[var(--text-primary)]'
-                            : 'text-[var(--text-muted)] line-through'
+                          !externalWithholdingTax.is_enabled || active.isWhtGrossSuperseded
+                            ? 'text-[var(--text-muted)] line-through opacity-70'
+                            : 'text-[var(--text-primary)]'
                         }`}
                       >
                         {formatThbAmount(externalWithholdingTax.gross_income)}
@@ -792,13 +1139,13 @@ export function TaxDeductionDashboard() {
                     type="button"
                     role="switch"
                     aria-checked={externalWithholdingTax.is_enabled}
-                    aria-label="เปิดหรือปิดการนำรายได้ที่มีการหัก ณ ที่จ่ายจาก My Ledger ไปคำนวณภาษี"
+                    aria-label="เปิดหรือปิดการนำภาษีหัก ณ ที่จ่ายจาก My Ledger ไปคำนวณภาษี"
                     disabled={togglingWht}
                     onClick={handleToggleExternalWithholding}
                     className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-[var(--brand-primary)] focus:ring-offset-1 disabled:cursor-not-allowed disabled:opacity-60 dark:focus:ring-offset-[#111827] ${
                       externalWithholdingTax.is_enabled
                         ? 'bg-[var(--brand-primary)]'
-                        : 'bg-slate-300 dark:bg-slate-700'
+                        : 'bg-[var(--border-input)]'
                     }`}
                   >
                     <span
@@ -1248,6 +1595,14 @@ export function TaxDeductionDashboard() {
                   onChange={(e) => updateDraft({ annual_salary_thb: e.target.value })}
                   className="input-executive w-full px-3 py-2 text-right text-sm font-semibold tabular-nums"
                 />
+                {active.hasSalaryDuplicateRisk && (
+                  <p className="mt-1.5 flex items-start gap-1.5 rounded-xl border border-[color-mix(in_srgb,var(--color-warning)_35%,transparent)] bg-[color-mix(in_srgb,var(--color-warning)_12%,transparent)] px-2.5 py-1.5 text-[11px] font-medium text-[var(--color-attention)] dark:text-[var(--color-warning)]">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                    <span>
+                      คำเตือน: ช่องนี้มียอดมากกว่า 0 พร้อมกับเปิดสวิตช์หมวด &quot;เงินเดือน&quot; จาก My Ledger อยู่ — หากซ้ำกันให้ปรับช่องนี้เป็น 0
+                    </span>
+                  </p>
+                )}
               </div>
 
               <div>
@@ -1289,12 +1644,24 @@ export function TaxDeductionDashboard() {
               </div>
             </div>
 
-            <div className="rounded-xl bg-[var(--bg-surface-soft)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] tabular-nums">
-              หักค่าใช้จ่ายอัตโนมัติ ({rules.expense_deduction_pct}% สูงสุด{' '}
-              {formatThbAmount(rules.expense_deduction_max)}):{' '}
-              <strong className="text-[var(--text-primary)]">
-                {formatThbAmount(active.expenseDeduction)}
-              </strong>
+            <div className="space-y-1 rounded-xl bg-[var(--bg-surface-soft)] px-3.5 py-2.5 text-xs text-[var(--text-secondary)] tabular-nums">
+              <div>
+                ฐานรายได้รวม (ก่อนปันผล):{' '}
+                <strong className="text-[var(--text-primary)]">
+                  {formatThbAmount(active.baseAssessableIncome)}
+                </strong>{' '}
+                <span className="text-[11px] text-[var(--text-muted)]">
+                  (My Ledger {formatThbAmount(active.myLedgerGrossIncomeThb)} + กรอกเอง{' '}
+                  {formatThbAmount(active.manualBaseIncomeThb)})
+                </span>
+              </div>
+              <div>
+                หักค่าใช้จ่ายอัตโนมัติ ({rules.expense_deduction_pct}% สูงสุด{' '}
+                {formatThbAmount(rules.expense_deduction_max)}):{' '}
+                <strong className="text-[var(--text-primary)]">
+                  {formatThbAmount(active.expenseDeduction)}
+                </strong>
+              </div>
             </div>
           </div>
 

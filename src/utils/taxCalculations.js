@@ -1,5 +1,12 @@
 import { toFiniteNumber } from '../lib/formatters';
 
+export const EXTERNAL_TAX_INCOME_CATEGORIES = [
+  { key: 'เงินเดือน', label: 'เงินเดือน', isSalary: true },
+  { key: 'เงินช่วยเหลือค่าไฟ', label: 'เงินช่วยเหลือค่าไฟ', isSalary: false },
+  { key: 'ค่าช่วยเหลือบุตร', label: 'ค่าช่วยเหลือบุตร', isSalary: false },
+  { key: 'โบนัสประจำปี', label: 'โบนัสประจำปี', isSalary: false },
+];
+
 export const EXTERNAL_TAX_CATEGORIES = [
   {
     key: 'easy_e_receipt',
@@ -271,21 +278,76 @@ function summarizeEnabledExternalWithholding(externalWithholdingTax = null) {
   };
 }
 
+function summarizeEnabledExternalIncomes(externalTaxIncomes = []) {
+  const list = Array.isArray(externalTaxIncomes) ? externalTaxIncomes : [];
+  const hasSyncedExternalIncomes = list.length > 0;
+  let enabledGrossIncomeThb = 0;
+  let enabledSalaryGrossThb = 0;
+  let displayWhtAmountThb = 0;
+  let isSalaryCategoryEnabled = false;
+
+  for (const row of list) {
+    if (!row) continue;
+    const gross = Math.max(0, num(row.gross_income_thb, 0));
+    const wht = Math.max(0, num(row.wht_amount_thb, 0));
+    if (row.is_enabled === true) {
+      enabledGrossIncomeThb += gross;
+      displayWhtAmountThb += wht;
+      if (String(row.category_name ?? '').trim() === 'เงินเดือน') {
+        isSalaryCategoryEnabled = true;
+        enabledSalaryGrossThb += gross;
+      }
+    }
+  }
+
+  return {
+    hasSyncedExternalIncomes,
+    enabledGrossIncomeThb,
+    enabledSalaryGrossThb,
+    displayWhtAmountThb, // Display-only inspection figure; NEVER added to totalWithholdingPaid
+    isSalaryCategoryEnabled,
+  };
+}
+
 function evaluateScenario({
   rules,
   profile,
   autoData,
   externalTotals,
   externalWhtTotals,
+  externalIncomeTotals,
   includeDividend,
 }) {
   const annualSalary = Math.max(0, num(profile.annual_salary_thb, 0));
   const otherIncome = Math.max(0, num(profile.other_income_thb, 0));
+  const manualBaseIncomeThb = annualSalary + otherIncome;
   const withholdingPaid = Math.max(0, num(profile.withholding_tax_paid_thb, 0));
 
-  const externalGrossIncomeThb = Math.max(0, num(externalWhtTotals?.externalGrossIncomeThb, 0));
+  // Double-count guard (Gross Income):
+  // When 4-category external_tax_incomes is synced for this tax year, stop adding
+  // external_withholding_tax.gross_income so salary/bonus are never counted twice.
+  const hasSyncedExternalIncomes = Boolean(externalIncomeTotals?.hasSyncedExternalIncomes);
+  const externalIncomesGrossThb = Math.max(
+    0,
+    num(externalIncomeTotals?.enabledGrossIncomeThb, 0)
+  );
+  const externalWhtGrossRawThb = Math.max(
+    0,
+    num(externalWhtTotals?.externalGrossIncomeThb, 0)
+  );
+  const isWhtGrossSuperseded = hasSyncedExternalIncomes;
+  const myLedgerGrossIncomeThb = isWhtGrossSuperseded
+    ? externalIncomesGrossThb
+    : externalWhtGrossRawThb;
+  const externalGrossIncomeThb = myLedgerGrossIncomeThb;
+
+  // Double-count guard (WHT):
+  // NEVER add external_tax_incomes.wht_amount_thb to prepaid tax credits.
+  // Use strictly the single synced source (external_withholding_tax) + manual input.
   const externalWhtAmountThb = Math.max(0, num(externalWhtTotals?.externalWhtAmountThb, 0));
   const totalWithholdingPaid = withholdingPaid + externalWhtAmountThb;
+  const hasSalaryDuplicateRisk =
+    annualSalary > 0 && Boolean(externalIncomeTotals?.isSalaryCategoryEnabled);
 
   const autoRmfThb = Math.max(0, num(autoData?.rmfThb, 0));
   const autoThaiEsgThb = Math.max(0, num(autoData?.thaiEsgThb, 0));
@@ -305,7 +367,7 @@ function evaluateScenario({
   const combinedLifeInsThb = autoLifeInsThb + extInsuranceThb;
   const combinedRmfThb = autoRmfThb + extInvestmentFundThb;
 
-  const baseAssessableIncome = annualSalary + otherIncome + externalGrossIncomeThb;
+  const baseAssessableIncome = manualBaseIncomeThb + myLedgerGrossIncomeThb;
   const dividendTaxableAddition = includeDividend ? divGrossThb + divTaxCreditThb : 0;
   const assessableIncome = baseAssessableIncome + dividendTaxableAddition;
 
@@ -341,7 +403,9 @@ function evaluateScenario({
   const retirementRawTotal = combinedRmfThb + pvdRaw + annuityRaw;
 
   const rmfPctCap = assessableIncome * (rules.rmf_income_pct / 100);
-  const pvdBase = annualSalary > 0 ? annualSalary : assessableIncome;
+  const salaryForPvd =
+    annualSalary + Math.max(0, num(externalIncomeTotals?.enabledSalaryGrossThb, 0));
+  const pvdBase = salaryForPvd > 0 ? salaryForPvd : assessableIncome;
   const pvdPctCap = pvdBase * (rules.pvd_income_pct / 100);
   const annuityPctCap = assessableIncome * (rules.annuity_income_pct / 100);
   const annuityEffectiveCap = Math.min(annuityPctCap, rules.annuity_max);
@@ -430,6 +494,12 @@ function evaluateScenario({
 
   return {
     includeDividend,
+    manualBaseIncomeThb,
+    myLedgerGrossIncomeThb,
+    externalIncomesGrossThb,
+    hasSyncedExternalIncomes,
+    isWhtGrossSuperseded,
+    hasSalaryDuplicateRisk,
     baseAssessableIncome,
     externalGrossIncomeThb,
     externalWhtAmountThb,
@@ -522,11 +592,13 @@ export function calculateThaiPersonalTax({
   autoData,
   externalDeductions = [],
   externalWithholdingTax = null,
+  externalTaxIncomes = [],
 }) {
   const safeRules = normalizeTaxRule(rules, profile?.tax_year ?? 2026);
   const safeProfile = normalizeUserProfile(profile, safeRules.tax_year);
   const externalTotals = summarizeEnabledExternalDeductions(externalDeductions);
   const externalWhtTotals = summarizeEnabledExternalWithholding(externalWithholdingTax);
+  const externalIncomeTotals = summarizeEnabledExternalIncomes(externalTaxIncomes);
 
   const withoutDiv = evaluateScenario({
     rules: safeRules,
@@ -534,6 +606,7 @@ export function calculateThaiPersonalTax({
     autoData,
     externalTotals,
     externalWhtTotals,
+    externalIncomeTotals,
     includeDividend: false,
   });
 
@@ -543,6 +616,7 @@ export function calculateThaiPersonalTax({
     autoData,
     externalTotals,
     externalWhtTotals,
+    externalIncomeTotals,
     includeDividend: true,
   });
 
@@ -557,6 +631,7 @@ export function calculateThaiPersonalTax({
     profile: safeProfile,
     externalTotals,
     externalWhtTotals,
+    externalIncomeTotals,
     active,
     withDiv,
     withoutDiv,
